@@ -22,9 +22,12 @@ class SearchConfig:
     samples: int = 3
     rounds: int = 1
     prior: float = 0.08
+    # Zero retains the legacy rollout planner and its random stream.
+    worlds: int = 0
+    simulations: int = 6  # root branches per world
 
     def __post_init__(self) -> None:
-        if min(self.top_k, self.samples, self.rounds) < 1 or self.prior < 0:
+        if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
             raise ValueError("Invalid search budget or prior")
 
 
@@ -184,6 +187,9 @@ class SearchBot:
         p = game.current_player
         view = game.state.public_view(p)
         moves = list(map(int, legal_actions))
+        if self.config.worlds:
+            from .tree import plan
+            return plan(self, view, moves).action
         if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD, Phase.ROBBER):
             return self.fast.choose(view, moves)
         cfg = self.config
