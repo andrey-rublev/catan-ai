@@ -1,0 +1,17 @@
+device: cuda
+workers: 28
+publish: true
+hours: 23
+generations: 512
+window: 3
+gate_games: 800
+final_games: 2000
+serving: {worlds: 4, simulations: 6, seed: 7301}
+sampling:
+  games: 4480
+  shard: 16
+  mixed: 0.24
+  noise: 0.12
+  explore: 0.18
+  search: {worlds: 2, simulations: 4, seed: 8311}
+training: {epochs: 1, batch: 1024, lr: 0.00002, value_weight: 1.0}
