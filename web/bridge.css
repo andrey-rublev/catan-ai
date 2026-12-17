@@ -1,0 +1,327 @@
+.bridge-back,
+.bot-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+.bridge {
+  max-width: 1150px;
+  margin: 0 auto;
+  padding: 34px 4% 52px;
+}
+.bridge h1 {
+  font-size: clamp(36px, 4vw, 48px);
+}
+.bridge > p {
+  margin-top: 6px;
+  color: #dceff0;
+  font-size: 17px;
+}
+.bridge-grid {
+  display: grid;
+  grid-template-columns: minmax(345px, 0.84fr) minmax(0, 1.16fr);
+  gap: clamp(20px, 3vw, 44px);
+  align-items: start;
+  margin-top: 26px;
+}
+.bridge-paper {
+  background: var(--paper);
+  border-radius: 22px;
+  color: var(--ink);
+  padding: clamp(20px, 2.2vw, 30px);
+  box-shadow:
+    0 5px 0 #d6cdb6,
+    0 12px 26px #032c4340;
+}
+.bridge form,
+.bridge-fleet,
+.bot-card {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+}
+.bridge form {
+  font-size: 15px;
+  grid-template-columns: 100%;
+}
+.bridge label,
+.bridge legend {
+  display: block;
+  font-weight: 820;
+}
+.bridge label > input.entry,
+.bridge select {
+  display: block;
+  margin-top: 5px;
+  height: 44px;
+  width: 100%;
+  background: #fffdf9;
+  border: 1px solid #c7c8bb;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-weight: 680;
+  color: var(--ink);
+  font-size: 16px;
+}
+.bridge-fields {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 14px;
+}
+.bridge-fields label,
+.bridge form > label {
+  min-width: 0;
+}
+.bridge .mode,
+.bridge .consent,
+.bridge-row,
+.bridge-tools li,
+.bot-actions,
+.bot-hand div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bridge .mode {
+  margin-top: 5px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #ebe8dc;
+}
+.mode label {
+  flex: 1;
+  text-align: center;
+  position: relative;
+  cursor: pointer;
+  border-radius: 9px;
+  line-height: 1.2;
+  padding: 11px 3px;
+}
+.mode label:last-child {
+  flex: 1.9;
+}
+.mode label:has(:checked) {
+  background: #18586d;
+  color: white;
+  box-shadow: 0 2px 3px #163b4755;
+}
+.mode label:focus-within {
+  outline: 3px solid #e68a28;
+}
+.mode input {
+  position: absolute;
+  opacity: 0;
+}
+.bridge .consent {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+  cursor: pointer;
+}
+.consent input {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: #18586d;
+}
+.bridge small {
+  color: #496071;
+  font-size: 13px;
+}
+.bridge small a {
+  text-decoration: underline;
+  font-weight: 900;
+}
+.bridge-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bridge-row span {
+  font-size: 15px;
+  color: #d0eef0;
+}
+.harbor,
+.bridge-tools {
+  border-radius: 20px;
+  background: #0c344a82;
+  border: 1px solid #c8fcff44;
+}
+.harbor {
+  text-align: center;
+  padding: 14px 22px 26px;
+  background: linear-gradient(180deg, #13465db3, #0c344a99);
+}
+.harbor img {
+  display: block;
+  width: min(100%, 370px);
+  margin: 0 auto;
+}
+.harbor h3 {
+  font: 700 25px var(--display);
+  justify-content: center;
+  margin: 4px 0 6px;
+}
+.harbor p,
+.bridge-tools p {
+  color: #def2f2;
+  line-height: 1.45;
+}
+.harbor p {
+  max-width: 345px;
+  margin: auto;
+}
+.bridge-tools {
+  padding: 14px 22px 20px;
+  display: grid;
+  gap: 10px;
+}
+.bridge-tools ul {
+  display: flex;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  font-size: 14px;
+}
+.bridge-tools li {
+  gap: 6px;
+}
+.bridge-tools li svg,
+.bridge-tools button svg,
+.bot-actions svg {
+  width: 17px;
+  height: 17px;
+}
+.bridge-tools li svg.lucide-circle-check {
+  color: #84efc6;
+}
+.bridge-tools button {
+  min-height: 40px;
+  font-size: 14px;
+  justify-self: start;
+}
+.bridge-tools button:hover {
+  text-decoration: underline;
+}
+.bridge-tools .glass {
+  background: #216076;
+}
+.bot-card {
+  overflow-wrap: anywhere;
+  grid-template-columns: 100%;
+  gap: 12px;
+}
+.bot-card h3 {
+  font: 700 26px var(--display);
+}
+.bot-card strong {
+  color: #116252;
+}
+.bot-card p {
+  font-size: 14px;
+}
+.bot-hand,
+.bridge-notice,
+.bridge [role='alert'] {
+  border-radius: 10px;
+  padding: 12px;
+}
+.bot-hand {
+  background: #e1f0ea;
+  font-size: 14px;
+}
+.bot-hand div,
+.bot-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bot-actions > *,
+.bot-card .glass {
+  font-size: 14px;
+  min-height: 42px;
+  border: 1px solid #bccec9;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: var(--ink);
+  background: #fffef8;
+}
+.bot-actions > :first-child,
+.bot-actions > *:hover {
+  background: #18586d;
+  color: white;
+}
+.bridge-notice {
+  background: #ffedbc;
+}
+.bridge-notice button {
+  margin-top: 10px;
+}
+.bridge-problem {
+  position: sticky;
+  top: 12px;
+  z-index: 2;
+}
+.bridge .entry::placeholder {
+  color: #5b6b73;
+}
+.bot-actions button:hover {
+  transition: none;
+}
+.bridge [role='alert'] {
+  background: #ffe1d0;
+  color: #7e270a;
+}
+.bot-card summary {
+  cursor: pointer;
+  font-weight: 850;
+}
+.bot-card ol {
+  max-height: 185px;
+  overflow: auto;
+  font-size: 14px;
+}
+.bot-card li {
+  border-top: 1px solid #dedacd;
+  padding: 7px 0;
+}
+.bot-card time {
+  font-variant-numeric: tabular-nums;
+  color: #526977;
+  margin-right: 12px;
+}
+.bridge a:focus-visible,
+.bridge summary:focus-visible,
+.bridge-back:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (max-width: 799px) {
+  .bridge {
+    max-width: 570px;
+    padding-top: 24px;
+  }
+  .bridge-grid {
+    grid-template-columns: 100%;
+    gap: 32px;
+  }
+  .bridge-fleet {
+    scroll-margin: 16px;
+  }
+  .bridge-tools {
+    padding: 16px;
+  }
+  .bridge-tools h3 {
+    font-size: 16px;
+  }
+  .bridge-tools h3 svg {
+    display: none;
+  }
+  .bridge-fields {
+    gap: 10px;
+    grid-template-columns: 1.3fr 1fr;
+  }
+  .bridge .mode {
+    font-size: 14px;
+  }
+}

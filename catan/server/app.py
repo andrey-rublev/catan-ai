@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from catan.engine import Board
 
 from .policies import models
+from .bridge import routes as bridge_routes
 from .room import Config, Room
 from .views import board_data
 
@@ -103,6 +104,7 @@ def create_app(directory: Path | None = None) -> FastAPI:
                 if not room.clients:
                     room.wake.set()
 
+    api.include_router(bridge_routes(DIST))
     if DIST.is_dir():
         api.mount("/", StaticFiles(directory=DIST, html=True), name="web")
     return api

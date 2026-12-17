@@ -394,4 +394,9 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+if (location.pathname === '/bridge') {
+  void import('./Bridge').then(({ Bridge }) => root.render(<Bridge />))
+} else {
+  root.render(<App />)
+}
