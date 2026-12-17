@@ -65,6 +65,7 @@ start x11vnc -display "$DISPLAY" -listen 127.0.0.1 -no6 -rfbport "$vnc" -forever
 start websockify --web /usr/share/novnc "127.0.0.1:$view" "127.0.0.1:$vnc"
 start google-chrome --user-data-dir="$profile" --no-first-run --no-default-browser-check \
   --start-maximized --mute-audio --ozone-platform=x11 --remote-debugging-address=127.0.0.1 \
+  --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader \
   --remote-debugging-port="$cdp" about:blank
 while true; do
   for pid in "${children[@]}"; do kill -0 "$pid" || exit 1; done
