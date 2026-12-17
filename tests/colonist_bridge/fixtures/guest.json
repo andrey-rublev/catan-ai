@@ -1,0 +1,21 @@
+{
+  "dom": [
+    [
+      "DIV",
+      "scene_room_container",
+      false
+    ],
+    [
+      "DIV",
+      "room_center_link",
+      false
+    ],
+    [
+      "INPUT",
+      "room_center_checkbox_ready",
+      false
+    ]
+  ],
+  "visible": "4 Player\n10\n1\n3\nEasy\nMedium\nHard",
+  "challenge": true
+}

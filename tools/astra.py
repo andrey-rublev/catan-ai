@@ -161,11 +161,13 @@ def acceptance(name: str) -> tuple[bool, str]:
     return r.returncode == 0, tail
 
 
-def cmd_run(brief: Path, name: str, resume: str | None = None) -> int:
+def cmd_run(brief: Path, name: str, resume: str | None = None, message: Path | None = None) -> int:
     LOGS.mkdir(parents=True, exist_ok=True)
     thread_id, text = resume, brief.read_text(encoding="utf-8")
     if resume:
         text = "Usage has reset. Re-check the repo state, then continue the original task until it is fully done."
+        if message:
+            text = message.read_text(encoding="utf-8")
     log(name, f"starting {brief.name} on {MODEL} via {CODEX}")
     for attempt in range(1, MAX_ATTEMPTS + 1):
         args = [*BASE_ARGS, "resume", thread_id, "-"] if thread_id else [*BASE_ARGS, "-"]
@@ -219,11 +221,12 @@ def main() -> int:
     r.add_argument("brief", type=Path)
     r.add_argument("--name")
     r.add_argument("--resume", help="Codex thread id to continue")
+    r.add_argument("--message", type=Path, help="with --resume: file whose text is sent instead of the default")
     sub.add_parser("status")
     a = p.parse_args()
     if a.cmd == "status":
         return cmd_status()
-    return cmd_run(a.brief, a.name or a.brief.stem, a.resume)
+    return cmd_run(a.brief, a.name or a.brief.stem, a.resume, a.message)
 
 
 if __name__ == "__main__":
