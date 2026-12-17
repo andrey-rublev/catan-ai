@@ -1,0 +1,29 @@
+device: cpu
+seed: 7
+workers: 2
+games_per_worker: 2
+updates: 3
+hidden: 32
+init_checkpoint: checkpoints/{run}/bc.pt
+lr: 0.0001
+warmup_updates: 2
+bc_kl_coef: 0.1
+bc_kl_anneal_updates: 2
+epochs: 2
+batch_size: 256
+shaping: 0.0
+heuristic_prob: 0.4
+past_prob: 0.25
+snapshot_every: 1
+pool_size: 2
+eval_every: 3
+eval_games: 4
+imitation:
+  games: 24
+  shard_games: 4
+  jitter_prob: 0.2
+  validation_fraction: 0.1667
+  epochs: 4
+  patience: 2
+  batch_size: 256
+  lr: 0.003

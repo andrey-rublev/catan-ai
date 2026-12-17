@@ -1,0 +1,44 @@
+device: cuda
+seed: 1000042
+workers: 28
+games_per_worker: 12
+updates: 6000
+ppo_hours: 6.5
+hidden: 512
+blocks: 4
+init_checkpoint: checkpoints/{run}/bc.pt
+lr: 0.00005
+warmup_updates: 100
+bc_kl_coef: 0.08
+bc_kl_anneal_updates: 1200
+epochs: 3
+batch_size: 2048
+gae_lambda: 0.98
+entropy: 0.004
+shaping: 0.0
+heuristic_prob: 0.55
+past_prob: 0.15
+snapshot_every: 50
+pool_size: 24
+eval_every: 100
+eval_games: 240
+final_games: 2000
+final_seed: 3110000000
+search:
+  seed: 7301
+  top_k: 3
+  samples: 3
+  rounds: 1
+  prior: 0.08
+imitation:
+  games: 1000000
+  choices_only: true
+  shard_games: 64
+  jitter_prob: 0.25
+  validation_fraction: 0.01
+  epochs: 5
+  patience: 2
+  batch_size: 4096
+  lr: 0.0004
+  teacher: checkpoints/v2a/best.pt
+  distill: 0.25

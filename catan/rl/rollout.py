@@ -1,0 +1,161 @@
+"""Batched CPU self-play. Spawned workers have no PyTorch or CUDA dependency."""
+from dataclasses import dataclass
+from typing import NamedTuple
+
+import numpy as np
+
+from catan.engine import Game
+from .config import Config
+from .encode import TILES, TO_ENGINE, VERTICES, decision
+from .opponents import HEURISTIC, Opponent, baseline
+
+Weights = dict[str, np.ndarray]
+
+
+def predict(w: Weights, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """NumPy mirror of PolicyValue for Windows workers. Tested against torch."""
+    def linear(name: str, inputs: np.ndarray) -> np.ndarray:
+        return inputs @ w[name + ".weight"].T + w[name + ".bias"]
+
+    def normalize(name: str, inputs: np.ndarray) -> np.ndarray:
+        centered = inputs - inputs.mean(-1, keepdims=True)
+        scale = np.sqrt((centered * centered).mean(-1, keepdims=True) + 1e-5)
+        return centered / scale * w[name + ".weight"] + w[name + ".bias"]
+
+    start = TILES[0] * TILES[1]
+    sites = x[:, start:start + VERTICES[0] * VERTICES[1]].reshape(-1, *VERTICES)
+    scores = sites @ w["site.weight"].T
+    h = linear("first", x)
+    if "norm.weight" in w:
+        levels = sites[:, :, :4] + 2 * sites[:, :, 4:8]
+        income = levels.transpose(0, 2, 1) @ sites[:, :, 16:]
+        h += income.reshape(len(x), -1) @ w["production.weight"].T
+        i = 0
+        while f"blocks.{i}.0.weight" in w:
+            prefix = f"blocks.{i}."
+            z = np.maximum(linear(prefix + "1", normalize(prefix + "0", h)), 0)
+            h += linear(prefix + "3", z)
+            i += 1
+        h = normalize("norm", h)
+        context = linear("context", h).reshape(len(x), 2, -1)
+        scores += sites @ context.transpose(0, 2, 1)
+    else:
+        h = np.maximum(linear("second", np.maximum(h, 0)), 0)
+    logits = linear("policy", h)
+    logits[:, 77:185] += scores.transpose(0, 2, 1).reshape(len(x), -1)
+    logits[~mask] = -np.inf
+    return logits, 1 / (1 + np.exp(-linear("value", h)[:, 0]))
+
+
+class Step(NamedTuple):
+    x: np.ndarray
+    mask: np.ndarray
+    action: int
+    logp: float
+    value: float
+    vp: int
+
+
+class Batch(NamedTuple):
+    x: np.ndarray
+    mask: np.ndarray
+    action: np.ndarray
+    logp: np.ndarray
+    advantages: np.ndarray
+    returns: np.ndarray
+
+
+def gae(steps: list[Step], won: bool, final_vp: int, cfg: Config, bonus: float) -> np.ndarray:
+    """One complete trajectory for a single seat, even across discards."""
+    out = np.empty(len(steps), np.float32)
+    advantage = next_value = 0.0
+    for i in reversed(range(len(steps))):
+        step = steps[i]
+        reward = float(won and i == len(steps) - 1) + bonus * (final_vp - step.vp)
+        delta = reward + cfg.gamma * next_value - step.value
+        advantage = delta + cfg.gamma * cfg.gae_lambda * advantage
+        out[i] = advantage
+        next_value, final_vp = step.value, step.vp
+    return out
+
+
+@dataclass
+class Table:
+    game: Game
+    seats: list[str | Opponent]
+    history: list[list[Step]]
+
+
+def new_table(cfg: Config, seed: int, past: bool, rng: np.random.Generator) -> Table:
+    seats: list[str | Opponent] = []
+    learner = rng.integers(4)
+    for seat in range(4):
+        u = rng.random()
+        if seat == learner:
+            seats.append("current")
+        elif u < cfg.heuristic_prob:
+            seats.append(baseline(HEURISTIC, seed + seat) if HEURISTIC else "current")
+        elif past and u < cfg.heuristic_prob + cfg.past_prob:
+            seats.append("past")
+        else:
+            seats.append("current")
+    return Table(Game.new(4, seed=seed, max_turns=cfg.max_turns), seats, [[] for _ in seats])
+
+
+def collect(cfg: Config, seed: int, current: Weights, past: Weights | None,
+            bonus: float) -> tuple[Batch, int, int, int]:
+    rng = np.random.default_rng(seed)
+    tables = [new_table(cfg, seed + i, past is not None, rng) for i in range(cfg.games_per_worker)]
+    pending = tables.copy()
+    while pending:
+        groups: dict[str, list[Table]] = {"current": [], "past": []}
+        for table in pending:
+            game = table.game
+            while not game.is_over:
+                moves = game.legal_actions()
+                bot = table.seats[game.current_player]
+                if len(moves) == 1:
+                    game.step(moves[0])
+                elif isinstance(bot, str):
+                    groups[bot].append(table)
+                    break
+                else:
+                    game.step(bot.act(game, moves))
+        for role, group in groups.items():
+            if not group:
+                continue
+            weights = current if role == "current" else past
+            assert weights is not None
+            x, mask = (np.stack(a) for a in zip(*(decision(t.game) for t in group)))
+            logits, values = predict(weights, x, mask)
+            logits -= logits.max(axis=1, keepdims=True)
+            # Gumbel-max samples only supported indices, without CDF rounding.
+            actions = (logits + rng.gumbel(size=logits.shape)).argmax(axis=1)
+            logp = logits[np.arange(len(group)), actions] - np.log(np.exp(logits).sum(axis=1))
+            for i, (table, action) in enumerate(zip(group, actions)):
+                game = table.game
+                seat = game.current_player
+                if role == "current":
+                    table.history[seat].append(Step(x[i], mask[i], int(action), float(logp[i]),
+                                                    float(values[i]), game.state.victory_points(seat)))
+                game.step(int(TO_ENGINE[seat, action]))
+        pending = [t for t in pending if not t.game.is_over]
+
+    steps: list[Step] = []
+    advantages = []
+    wins = draws = seats = 0
+    for table in tables:
+        game = table.game
+        draws += int(game.winner is None)
+        for p, trajectory in enumerate(table.history):
+            if trajectory:
+                seats += 1
+                wins += int(game.winner == p)
+                steps.extend(trajectory)
+                advantages.append(gae(trajectory, game.winner == p, game.state.victory_points(p),
+                                      cfg, bonus))
+    adv = np.concatenate(advantages)
+    obs, masks, actions, logps, values, _ = zip(*steps)
+    return (Batch(np.stack(obs), np.stack(masks), np.asarray(actions, np.int64),
+                  np.asarray(logps, np.float32), adv, adv + np.asarray(values, np.float32)),
+            wins, seats, draws)

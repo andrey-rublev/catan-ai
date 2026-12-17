@@ -1,0 +1,231 @@
+"""Public-information planning. Workers need only NumPy and the engine."""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from itertools import product
+from pathlib import Path
+from random import Random
+from typing import Sequence
+
+import numpy as np
+
+from catan.bots import HeuristicBot
+from catan.engine import Game, Phase, PublicView, State
+from .encode import TO_ENGINE, encode
+from .rollout import Weights, predict
+
+
+@dataclass(frozen=True)
+class SearchConfig:
+    seed: int = 7301
+    top_k: int = 3
+    samples: int = 3
+    rounds: int = 1
+    prior: float = 0.08
+
+    def __post_init__(self) -> None:
+        if min(self.top_k, self.samples, self.rounds) < 1 or self.prior < 0:
+            raise ValueError("Invalid search budget or prior")
+
+
+def determinize(view: PublicView, rng: Random) -> Game:
+    """Reconstruct a fresh world using only a snapshot and independent entropy."""
+    p = view.player
+    if p != view.current_player or view.phase == Phase.OVER:
+        raise ValueError("Expected an acting player's view")
+    s = State(view.board, view.num_players, Random(rng.getrandbits(128)), view.max_turns)
+    for key in ("current_player", "turn_player", "phase", "turn", "dice_roll", "robber",
+                "setup_index", "setup_vertex", "free_roads", "dev_played", "largest_army",
+                "longest_road"):
+        setattr(s, key, getattr(view, key))
+    for key in ("bank", "knights", "owners", "buildings", "roads", "road_lengths",
+                "pending_discards", "bought_this_turn"):
+        setattr(s, key, list(getattr(view, key)))
+    s.trade_rates = list(map(list, view.trade_rates))
+    s.resources[p] = list(view.resources)
+    s.dev_cards[p] = list(view.dev_cards)
+    others = [i for i in range(view.num_players) if i != p]
+    cards = [r for r in range(5) for _ in range(19 - view.bank[r] - view.resources[r])]
+    if view.turn == 0 or (view.turn == 1 and not view.dice_roll and not view.dev_played):
+        # Before the first roll, each nonempty hand came from a single
+        # second settlement. Match possible sites to the public bank.
+        options = []
+        for i in others:
+            sites = [v for v, owner in enumerate(view.owners) if owner == i]
+            hands = [[view.board.resources[t] for t in view.board.vertex_tiles[v]
+                      if view.board.resources[t] >= 0] for v in sites]
+            options.append([h for h in hands if len(h) == view.resource_counts[i]]
+                           if view.resource_counts[i] else [[]])
+        deals = [deal for deal in product(*options) if sorted(sum(deal, [])) == cards]
+        for i, hand in zip(others, rng.choice(deals)):
+            s.resources[i] = [hand.count(r) for r in range(5)]
+    else:
+        rng.shuffle(cards)
+        for i in others:
+            for _ in range(view.resource_counts[i]):
+                s.resources[i][cards.pop()] += 1
+
+    # Only knight plays are counted publicly. All missing non-knights must
+    # be action cards, never points. A free road proves at least one play.
+    remaining = [a - b for a, b in zip((14 - sum(view.knights), 2, 2, 2, 5), view.dev_cards)]
+    actions = [r for r in (1, 2, 3) for _ in range(remaining[r])]
+    used = sum(remaining) - view.deck_size - sum(view.dev_counts[i] for i in others)
+    if view.phase == Phase.FREE_ROAD:
+        actions.remove(1)
+        used -= 1
+    rng.shuffle(actions)
+    deck = actions[used:] + [0] * remaining[0]
+    # No opponent could already have won on their previous turn. A newly
+    # acquired off-turn longest road is the one possible exception.
+    caps = {i: min(view.dev_counts[i], max(0, 9 - view.visible_vp[i])) for i in others}
+    if sum(caps.values()) + view.deck_size < remaining[4]:
+        holder = view.longest_road
+        if holder in caps and holder != view.turn_player:
+            caps[holder] = min(view.dev_counts[holder], 11 - view.visible_vp[holder])
+    # Sample hidden points without replacement, skipping ineligible slots.
+    slots = [i for i in others for _ in range(view.dev_counts[i])] + [-1] * view.deck_size
+    rng.shuffle(slots)
+    points = remaining[4]
+    deck_points = 0
+    for i in slots:
+        if not points:
+            break
+        if i == -1:
+            deck_points += 1
+        elif s.dev_cards[i][4] < caps[i]:
+            s.dev_cards[i][4] += 1
+        else:
+            continue
+        points -= 1
+    rng.shuffle(deck)
+    for i in others:
+        for _ in range(view.dev_counts[i] - s.dev_cards[i][4]):
+            s.dev_cards[i][deck.pop()] += 1
+    deck.extend([4] * deck_points)
+    rng.shuffle(deck)
+    s.dev_deck = deck
+    return Game(s)
+
+
+def _income(view: PublicView, vertex: int) -> tuple[int, ...]:
+    board = view.board
+    pips = [0] * 5
+    for tile in board.vertex_tiles[vertex]:
+        r = board.resources[tile]
+        if r >= 0:
+            pips[r] += 6 - abs(7 - board.numbers[tile])
+    return tuple(pips)
+
+
+def _pair(view: PublicView, a: int, b: int) -> float:
+    """Value a complementary pair, including the starting hand from b."""
+    left, right = _income(view, a), _income(view, b)
+    ports = (view.board.vertex_harbor[a], view.board.vertex_harbor[b])
+    score = 0.
+    for r, (x, y) in enumerate(zip(left, right)):
+        total = x + y
+        weight = (0.78, 0.78, 1.05, 1.45, 1.55)[r]
+        score += weight * (min(5, total) + 0.45 * max(0, total - 5))
+        if r in ports:
+            score += max(0, total - 2) * 0.65
+        if y:
+            score += weight * 0.5
+    return score + 1.8 * (5 in ports)
+
+
+class SearchBot:
+    name = "search"
+
+    def __init__(self, checkpoint: str | Path | Weights, config: SearchConfig | None = None,
+                 *, seed: int | None = None):
+        if isinstance(checkpoint, dict):
+            self.weights = checkpoint
+        else:
+            from .model import load_model
+            model = load_model(checkpoint)
+            self.weights = model.cpu_weights()
+            config = config or model.search
+        config = config or SearchConfig()
+        self.config = replace(config, seed=seed) if seed is not None else config
+        self.fast = HeuristicBot()
+
+    def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
+                 prior: dict[int, float]) -> int:
+        p = view.player
+        if view.setup_index >= 4:
+            first = view.owners.index(p)
+            return max(moves, key=lambda i: _pair(view, first, i - 77) + prior[i])
+        # Solve the two placements jointly. Opponents follow the baseline
+        # between our picks. Roads cannot change eligible setup vertices.
+        def score(i: int) -> float:
+            sim = determinize(view, rng)
+            sim.step(i)
+            while sim.current_player != p or sim.state.phase != Phase.SETUP_SETTLEMENT:
+                legal = sim.legal_actions()
+                sim.step(legal[0] if sim.state.phase == Phase.SETUP_ROAD
+                         else self.fast.act(sim, legal))
+            return max(_pair(view, i - 77, j - 77) for j in sim.legal_actions()) + prior[i]
+
+        return max(moves, key=score)
+
+    def _advance(self, sim: Game, p: int, end: int) -> None:
+        while not sim.is_over:
+            s = sim.state
+            if s.turn >= end and s.turn_player == p and s.phase == Phase.MAIN:
+                return
+            moves = sim.legal_actions()
+            sim.step(self.fast.act(sim, moves))
+
+    def act(self, game: Game, legal_actions: Sequence[int]) -> int:
+        if not len(legal_actions) or game.state.num_players != 4:
+            raise ValueError("Expected a nonterminal four-player decision")
+        if len(legal_actions) == 1:
+            return int(legal_actions[0])
+        p = game.current_player
+        view = game.state.public_view(p)
+        moves = list(map(int, legal_actions))
+        if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD, Phase.ROBBER):
+            return self.fast.choose(view, moves)
+        cfg = self.config
+        rng = Random(cfg.seed + 100 * view.turn + view.setup_index * 4 + p)
+        order = TO_ENGINE[p]
+        mask = np.zeros(len(order), dtype=bool)
+        mask[moves] = True
+        logits, _ = predict(self.weights, encode(view).flat()[None], mask[order][None])
+        prob = np.exp(logits[0] - logits.max())
+        prior = dict(zip(order, (prob / prob.sum()).tolist()))
+        if view.phase == Phase.SETUP_SETTLEMENT:
+            return self._opening(view, moves, rng, prior)
+        ranked = sorted(moves, key=prior.__getitem__, reverse=True)
+        if view.phase == Phase.DISCARD:
+            return ranked[0]
+        candidates = ranked[:cfg.top_k]
+        baseline = self.fast.choose(view, moves)
+        if baseline not in candidates:
+            candidates.append(baseline)
+        if view.my_vp >= 8:
+            # Never prune an immediate deterministic win (including awards).
+            world = determinize(view, rng)
+            for i in moves:
+                if i == 3 or 5 <= i < 185:
+                    trial = world.clone()
+                    trial.step(i)
+                    if trial.winner == p:
+                        return i
+        scores = np.array([cfg.prior * (prior[i] + 0.5 * (i == baseline)) for i in candidates])
+        leaves, indices = [], []
+        for _ in range(cfg.samples):
+            world = determinize(view, rng)
+            for j, i in enumerate(candidates):
+                sim = world.clone()
+                sim.step(i)
+                self._advance(sim, p, view.turn + 4 * cfg.rounds)
+                if sim.is_over:
+                    scores[j] += (sim.winner == p) / cfg.samples
+                else:
+                    leaves.append(encode(sim.state.public_view(p)).flat())
+                    indices.append(j)
+        if leaves:
+            _, values = predict(self.weights, np.stack(leaves), np.ones((len(leaves), len(order)), bool))
+            np.add.at(scores, indices, values / cfg.samples)
+        return candidates[int(scores.argmax())]

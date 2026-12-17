@@ -1,0 +1,40 @@
+device: cpu
+seed: 19
+workers: 2
+games_per_worker: 2
+updates: 3
+max_turns: 80
+hidden: 48
+blocks: 2
+init_checkpoint: checkpoints/{run}/bc.pt
+lr: 0.0001
+warmup_updates: 2
+bc_kl_coef: 0.1
+bc_kl_anneal_updates: 2
+epochs: 2
+batch_size: 256
+shaping: 0.0
+heuristic_prob: 0.55
+past_prob: 0.15
+snapshot_every: 1
+pool_size: 2
+eval_every: 1
+eval_games: 4
+final_games: 4
+publish: false
+final_seed: 3200000000
+search:
+  top_k: 2
+  samples: 1
+imitation:
+  games: 16
+  choices_only: true
+  shard_games: 4
+  jitter_prob: 0.25
+  validation_fraction: 0.25
+  epochs: 2
+  patience: 2
+  batch_size: 256
+  lr: 0.002
+  teacher: checkpoints/v2a/best.pt
+  distill: 0.25

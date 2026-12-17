@@ -1,0 +1,35 @@
+device: auto
+seed: 42
+workers: 28
+games_per_worker: 12
+updates: 10000
+max_turns: 500
+hidden: 256
+init_checkpoint: checkpoints/{run}/bc.pt
+lr: 0.0001
+warmup_updates: 100
+bc_kl_coef: 0.1
+bc_kl_anneal_updates: 1500
+epochs: 4
+batch_size: 2048
+gamma: 1.0
+gae_lambda: 0.98
+clip: 0.2
+entropy: 0.005
+value_coef: 0.5
+shaping: 0.0
+heuristic_prob: 0.4
+past_prob: 0.25
+snapshot_every: 50
+pool_size: 40
+eval_every: 100
+eval_games: 400
+imitation:
+  games: 200000
+  shard_games: 32
+  jitter_prob: 0.2
+  validation_fraction: 0.02
+  epochs: 12
+  patience: 2
+  batch_size: 4096
+  lr: 0.001

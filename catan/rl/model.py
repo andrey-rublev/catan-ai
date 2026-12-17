@@ -1,0 +1,71 @@
+"""Shared policy and win-value network."""
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import Tensor, nn
+
+from catan.engine import ACTION_SPACE_SIZE
+from .encode import INPUT_SIZE, TILES, VERTICES
+from .search import SearchConfig
+
+
+class PolicyValue(nn.Module):
+    def __init__(self, hidden: int = 256, blocks: int = 0):
+        super().__init__()
+        self.hidden = hidden
+        self.first = nn.Linear(INPUT_SIZE, hidden)
+        self.arch = {"blocks": blocks}
+        self.search: SearchConfig | None = None
+        if blocks:
+            # Bottleneck blocks keep the CPU rollout working set small.
+            inner = max(1, hidden // 2)
+            self.blocks = nn.ModuleList([
+                nn.Sequential(nn.LayerNorm(hidden), nn.Linear(hidden, inner),
+                              nn.ReLU(), nn.Linear(inner, hidden))
+                for _ in range(blocks)
+            ])
+            self.norm = nn.LayerNorm(hidden)
+            self.production = nn.Linear(20, hidden, bias=False)
+            self.context = nn.Linear(hidden, 2 * VERTICES[1])
+        else:
+            self.second = nn.Linear(hidden, hidden)
+        self.policy = nn.Linear(hidden, ACTION_SPACE_SIZE)
+        self.value = nn.Linear(hidden, 1)
+        self.site = nn.Linear(VERTICES[1], 2, bias=False)
+        # Start close to uniform, with a prior near a four-way tie.
+        nn.init.normal_(self.policy.weight, std=0.01)
+        nn.init.zeros_(self.policy.bias)
+        nn.init.zeros_(self.site.weight)
+        nn.init.constant_(self.value.bias, -1.1)
+
+    def forward(self, x: Tensor, mask: Tensor) -> tuple[Tensor, Tensor]:
+        offset = TILES[0] * TILES[1]
+        vertices = x[..., offset:offset + VERTICES[0] * VERTICES[1]].unflatten(-1, VERTICES)
+        sites = self.site(vertices)
+        if self.arch["blocks"]:
+            levels = vertices[..., :4] + 2 * vertices[..., 4:8]
+            income = levels.transpose(-2, -1) @ vertices[..., 16:]
+            h = self.first(x) + self.production(income.flatten(-2))
+            for block in self.blocks:
+                h = h + block(h)
+            h = self.norm(h)
+            # Shared, state-dependent production/port weights at every site.
+            sites = sites + vertices @ self.context(h).unflatten(-1, (2, VERTICES[1])).transpose(-2, -1)
+        else:
+            h = torch.relu(self.second(torch.relu(self.first(x))))
+        logits = self.policy(h)
+        logits[..., 77:185] += sites.transpose(-2, -1).flatten(-2)
+        return logits.masked_fill(~mask, -torch.inf), self.value(h).squeeze(-1).sigmoid()
+
+    def cpu_weights(self) -> dict[str, np.ndarray]:
+        return {k: v.cpu().numpy().copy() for k, v in self.state_dict().items()}
+
+
+def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:
+    data = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    model = PolicyValue(data["hidden"], **data.get("arch", {}))
+    if data.get("search"):
+        model.search = SearchConfig(**data["search"])
+    model.load_state_dict(data["model"])
+    return model.to(device).eval()
