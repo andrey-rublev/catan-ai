@@ -1,5 +1,5 @@
 # Direct dependencies from the Windows venv. Force the corresponding Linux CPU wheel.
-torch==2.8.0+cpu
+torch==2.14.1+cpu
 numpy==2.5.5
 playwright==1.66.0
 msgpack==1.2.4
