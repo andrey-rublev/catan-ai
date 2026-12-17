@@ -1,0 +1,154 @@
+﻿from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+from pathlib import Path
+from random import Random
+from typing import Any, Literal
+
+from fastapi import WebSocket
+from pydantic import BaseModel, Field, model_validator
+
+from catan.engine import Board, Game, State, decode
+
+from .policies import Policy
+from .views import describe, snapshot
+
+
+class Config(BaseModel):
+    seats: list[Literal["human", "random", "heuristic", "neural"]] = Field(min_length=2, max_length=4)
+    remote: list[int] = []
+    seed: int | None = None
+    separate_red: bool = True
+    delay_ms: int = Field(default=1100, ge=0, le=5000)
+    checkpoint: str | None = None
+    colors: list[int] = [0, 1, 2, 3]
+
+    @model_validator(mode="after")
+    def validate_seats(self) -> Config:
+        humans = {i for i, s in enumerate(self.seats) if s == "human"}
+        if not set(self.remote) <= humans or (humans and not humans.difference(self.remote)):
+            raise ValueError("A human host must keep a local seat")
+        if sorted(self.colors) != list(range(4)):
+            raise ValueError("Choose four unique colors")
+        return self
+
+
+class Room:
+    def __init__(self, config: Config, code: str, entropy: int):
+        self.config, self.code, self.entropy = config, code, entropy
+        board = Board.generate(config.seed, separate_red=config.separate_red)
+        self.game = Game(State(board, len(config.seats), Random(entropy), 500))
+        self.policies = {i: Policy("heuristic" if k == "neural" and len(config.seats) != 4 else k,
+                                  config.checkpoint) for i, k in enumerate(config.seats)
+                         if k != "human"}
+        self.spectator = len(self.policies) == len(config.seats)
+        self.tokens = {secrets.token_urlsafe(24): i for i, k in enumerate(config.seats)
+                       if k == "human" and i not in config.remote}
+        if self.spectator:
+            self.tokens[secrets.token_urlsafe(24)] = None
+        self.invites = {secrets.token_hex(5).upper(): i for i in config.remote}
+        self.clients: dict[WebSocket, int | None] = {}
+        self.log: list[tuple[int, str]] = []
+        self.history: list[int] = []
+        self.roll: dict[str, Any] | None = None
+        self.paused = self.spectator
+        self.lock = asyncio.Lock()
+        self.worker: asyncio.Task | None = None
+        self.wake = asyncio.Event()
+
+    def advance(self, move: int) -> None:
+        seat = self.game.current_player
+        before = self.game.state.public_view(seat)
+        self.game.step(move)
+        after = self.game.state.public_view(seat)
+        self.history.append(move)
+        self.log.append((seat, describe(move, before, after)))
+        if decode(move).kind.name == "ROLL":
+            self.roll = dict(rev=len(self.history), total=after.dice_roll,
+                             gains=[a-b for a, b in zip(after.resource_counts, before.resource_counts)])
+
+    def message(self, seat: int | None) -> dict[str, Any]:
+        data = snapshot(self.game, seat)
+        data.update(rev=len(self.history), log=self.log[-80:], roll=self.roll,
+                    colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
+                    seats=[self.policies[i].kind if i in self.policies else "human"
+                           for i in range(len(self.config.seats))],
+                    requested=self.config.seats)
+        return data
+
+    async def send(self, ws: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(ws.send_json(self.message(self.clients[ws])), 4)
+        except (RuntimeError, TimeoutError, OSError):
+            self.clients.pop(ws, None)
+
+    async def publish(self, directory: Path | None) -> None:
+        if directory:
+            try:
+                await asyncio.to_thread(self.save, directory)
+            except OSError:
+                logging.exception("Could not save game")
+        await asyncio.gather(*(self.send(ws) for ws in self.clients))
+        self.wake.set()
+
+    async def bots(self, directory: Path | None) -> None:
+        while self.clients and not self.game.is_over:
+            self.wake.clear()
+            if self.paused or self.game.current_player not in self.policies:
+                await self.wake.wait()
+                continue
+            try:
+                await asyncio.wait_for(self.wake.wait(), self.config.delay_ms / 1000)
+                continue
+            except TimeoutError:
+                pass
+            async with self.lock:
+                if self.clients and not self.paused and self.game.current_player in self.policies:
+                    await self.bot_move()
+                    await self.publish(directory)
+
+    async def bot_move(self) -> None:
+        policy = self.policies[self.game.current_player]
+        self.advance(await asyncio.to_thread(policy.choose, self.game))
+
+    async def command(self, ws: WebSocket, msg: dict, directory: Path | None) -> None:
+        async with self.lock:
+            seat = self.clients[ws]
+            if self.game.is_over:
+                raise ValueError
+            if seat is not None:
+                if (seat != self.game.current_player or msg.get("rev") != len(self.history)
+                        or type(msg.get("action")) is not int):
+                    raise ValueError
+                self.advance(msg["action"])
+            elif msg.get("control") == "step" and self.paused:
+                await self.bot_move()
+            elif msg.get("control") in ("play", "pause"):
+                self.paused = msg["control"] == "pause"
+            elif type(msg.get("delay_ms")) is int and 0 <= msg["delay_ms"] <= 5000:
+                self.config.delay_ms = msg["delay_ms"]
+            else:
+                raise ValueError
+            await self.publish(directory)
+
+    def save(self, directory: Path) -> None:
+        """Local, trusted saves only. Tokens and RNG seed must stay server-side."""
+        path = directory / (self.code + ".json")
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(dict(config=self.config.model_dump(), entropy=self.entropy,
+                                        tokens=self.tokens, invites=self.invites, moves=self.history,
+                                        paused=self.paused)), encoding="utf-8")
+        temp.replace(path)
+
+    @classmethod
+    def load(cls, path: Path) -> Room:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        room = cls(Config(**data["config"]), path.stem, data["entropy"])
+        room.tokens, room.invites = data["tokens"], data["invites"]
+        for move in data["moves"]:
+            room.advance(move)
+        room.paused = data["paused"]
+        return room

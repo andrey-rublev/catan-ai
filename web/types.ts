@@ -1,0 +1,79 @@
+﻿export type XY = [number, number]
+export type BoardData = {
+  tile_xy: XY[]
+  vertex_xy: XY[]
+  edge_vertices: XY[]
+  harbor_edges: number[]
+  harbors: number[]
+  resources: number[]
+  numbers: number[]
+  vertex_tiles: number[][]
+}
+export type Move = { id: number; kind: string; a: number; b: number; label: string }
+export type Session = {
+  id: string
+  tokens: Record<string, number | null>
+  invites: Record<string, number>
+}
+export type Frame = {
+  board: BoardData
+  rev: number
+  phase: string
+  turn: number
+  player: number | null
+  current_player: number
+  seats: string[]
+  requested: string[]
+  colors: number[]
+  actions: Move[]
+  winner: number | null
+  owners: number[]
+  buildings: number[]
+  roads: number[]
+  robber: number
+  scores?: number[]
+  visible_vp: number[]
+  my_vp: number
+  knights: number[]
+  road_lengths: number[]
+  largest_army: number | null
+  longest_road: number | null
+  pending_discards: number[]
+  free_roads: number
+  resources: number[]
+  resource_counts: number[]
+  dev_cards: number[]
+  dev_counts: number[]
+  deck_size: number
+  bank: number[]
+  trade_rates: number[][]
+  log: [number, string][]
+  paused: boolean
+  delay_ms: number
+  roll: { rev: number; total: number; gains: number[] } | null
+}
+export const names = ['Coral', 'Blue', 'Gold', 'Violet']
+export const colors = ['#ea5946', '#3386d9', '#eea923', '#9665cf']
+export const resources = ['Wood', 'Brick', 'Sheep', 'Wheat', 'Ore']
+export const levels: Record<string, string> = {
+  heuristic: 'Medium',
+  random: 'Easy',
+  neural: 'Hard',
+  human: 'Human',
+}
+export const label = (s: Frame, i: number) =>
+  i === s.player ? 'You' : (s.seats[i] === 'human' ? '' : 'AI ') + names[s.colors[i]]
+export async function post(path: string, body: unknown): Promise<Session> {
+  const r = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok)
+    throw new Error(
+      path === 'join'
+        ? 'This invitation is invalid or has already been used.'
+        : 'Could not create the game. Check your settings.',
+    )
+  return r.json()
+}

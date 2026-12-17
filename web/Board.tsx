@@ -1,0 +1,204 @@
+﻿import { Artwork } from './Artwork'
+import { colors, label, resources, type BoardData, type Frame, type Move, type XY } from './types'
+
+const point = ([x, y]: XY): XY => [x * 32 * Math.sqrt(3), y * 32]
+function Token({ n }: { n: number }) {
+  const count = 6 - Math.abs(7 - n)
+  const ink = n === 6 || n === 8 ? '#c43d29' : '#29323a'
+  return (
+    <g fill={ink}>
+      <circle r="21" cy="2" fill="#503922" opacity=".55" />
+      <circle r="20" stroke="#c08b4b" strokeWidth="1.6" fill="#fff4d4" />
+      <circle r="17.7" stroke="#dfc28b" strokeWidth=".7" fill="none" />
+      <text y="4.5" fontSize="22" fontWeight="950">
+        {n}
+      </text>
+      {Array.from({ length: count }, (_, i) => (
+        <circle key={i} r="1.65" cy="10.4" cx={(i - (count - 1) / 2) * 4.3} />
+      ))}
+    </g>
+  )
+}
+
+function Port({ a, b, r }: { a: XY; b: XY; r: number }) {
+  const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const f = 1 + 49 / Math.hypot(x, y)
+  const hx = x * f,
+    hy = y * f
+  const name = r === 5 ? 'Any resource' : resources[r]
+  const ratio = r === 5 ? '3:1' : '2:1'
+  return (
+    <g role="img" aria-label={name + ' harbor ' + ratio}>
+      <title>
+        {name} harbor · {ratio}
+      </title>
+      <path
+        d={`M${a} L${hx} ${hy} L${b}`}
+        stroke="#f5dfad"
+        strokeWidth="3"
+        strokeDasharray="5 3"
+        fill="none"
+      />
+      <g transform={`translate(${hx} ${hy})`}>
+        <rect
+          x="-30"
+          y="-14"
+          width="60"
+          height="28"
+          rx="14"
+          fill="#113850"
+          stroke="#8fcfc9"
+          strokeWidth="1.6"
+        />
+        {r === 5 ? (
+          <g stroke="#e1f4df" strokeWidth="2" fill="none" transform="translate(-14 0)">
+            <circle cy="-6" r="2.3" />
+            <path d="M0-4V8M-5-1H5M-8 2Q0 14 8 2M-8 6V2H-5M8 6V2H5" />
+          </g>
+        ) : (
+          <g transform="translate(-14 0) scale(.17)">
+            <use href={'#land' + r} />
+          </g>
+        )}
+        <text x="11" y="5.5" fontSize="16" fontWeight="850" fill="#fff6df">
+          {ratio}
+        </text>
+      </g>
+    </g>
+  )
+}
+
+function target(title: string, fn: () => void) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': title,
+    className: 'target',
+    onClick: fn,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        fn()
+      }
+    },
+  }
+}
+
+type Props = { board: BoardData; state?: Frame; moves?: Move[]; choose?: (moves: Move[]) => void }
+export function Board({ board: b, state: s, moves = [], choose }: Props) {
+  const vertices = b.vertex_xy.map(point)
+  const edges = b.edge_vertices.map(([u, v]) => [vertices[u], vertices[v]])
+  const tiles = b.tile_xy.map(point)
+  const robber = s?.robber ?? b.resources.indexOf(-1)
+  const color = (p: number) => colors[s?.colors[p] ?? 0]
+  return (
+    <svg viewBox="-360 -313 720 626" className="island" textAnchor="middle" aria-label="Island board">
+      <Artwork />
+      {['#80d9cd35', '#9de8d555', '#145268', '#bb844b', '#ffe4a6'].map((fill, i) => (
+        <g
+          key={fill}
+          fill={fill}
+          stroke={fill}
+          strokeWidth={[49, 30, 15, 12, 10][i]}
+          transform={`translate(0 ${[0, 0, 7, 5, 0][i]})`}
+        >
+          {tiles.map(([x, y], j) => (
+            <use key={j} x={x} y={y} href="#hex" />
+          ))}
+        </g>
+      ))}
+      {tiles.map(([x, y], i) => {
+        const n = b.numbers[i],
+          title = `Tile ${i + 1}, ${resources[b.resources[i]] ?? 'Desert'} ${n || ''}${robber === i ? ', robber' : ''}`
+        const options = moves.filter((m) => m.kind === 'MOVE_ROBBER' && m.a === i)
+        return (
+          <g
+            key={i}
+            transform={`translate(${x} ${y})`}
+            {...(options.length
+              ? target('Move robber to ' + title, () => choose?.(options))
+              : { role: 'img', 'aria-label': title })}
+          >
+            <title>{title}</title>
+            <use href={'#land' + (b.resources[i] < 0 ? 5 : b.resources[i])} />
+            {n > 0 && <Token n={n} />}
+            {robber === i && <use href="#pawn" transform={n ? 'translate(26 -10) scale(.79)' : ''} />}
+            {!!options.length && <use className="spot" href="#hex" fill="transparent" strokeWidth="5" />}
+          </g>
+        )
+      })}
+      {b.harbor_edges.map((e, i) => (
+        <Port key={e} a={edges[e][0]} b={edges[e][1]} r={b.harbors[i]} />
+      ))}
+      {s &&
+        edges.map(([[x, y], [u, v]], i) => {
+          const owner = s.roads[i],
+            move = moves.find((m) => m.kind === 'BUILD_ROAD' && m.a === i)
+          if (owner < 0 && !move) return null
+          return (
+            <g
+              key={i}
+              transform={`translate(${(x + u) / 2} ${(y + v) / 2}) rotate(${(Math.atan2(v - y, u - x) * 180) / Math.PI})`}
+              {...(move
+                ? target(move.label, () => choose?.([move]))
+                : { role: 'img', 'aria-label': label(s, owner) + ' road' })}
+            >
+              <rect
+                className={move ? 'spot' : 'piece'}
+                x="-24"
+                y="-6"
+                width="48"
+                height="12"
+                rx="4"
+                fill={move ? '#12374a' : color(owner)}
+                stroke="#282233"
+                strokeWidth="3"
+              />
+              <rect x="-25" y="-15" width="50" height="30" fill="transparent" />
+            </g>
+          )
+        })}
+      {s &&
+        vertices.map(([x, y], i) => {
+          const owner = s.owners[i],
+            city = s.buildings[i] === 2
+          const move = moves.find(
+            (m) => ['BUILD_SETTLEMENT', 'BUILD_CITY'].includes(m.kind) && m.a === i,
+          )
+          if (owner < 0 && !move) return null
+          const near = b.vertex_tiles[i]
+            .map((t) => (resources[b.resources[t]] ?? 'Desert') + ' ' + (b.numbers[t] || ''))
+            .join(', ')
+          return (
+            <g
+              key={i}
+              transform={`translate(${x} ${y})`}
+              {...(move
+                ? target(move.label + ', ' + near, () => choose?.([move]))
+                : { role: 'img', 'aria-label': label(s, owner) + (city ? ' city' : ' settlement') })}
+            >
+              <title>{near}</title>
+              {move && (
+                <>
+                  <circle r="21" fill="transparent" />
+                  <circle className="spot" r={owner < 0 ? 10 : 20} fill="#14374e" strokeWidth="3.5" />
+                  <path stroke="white" strokeWidth="2" d="M-5 0H5M0-5V5" />
+                </>
+              )}
+              {owner >= 0 && (
+                <path
+                  className="piece"
+                  key={s.buildings[i]}
+                  fill={color(owner)}
+                  stroke="#292336"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                  d={city ? 'M-18 12V-4L-9-13 0-5V-16H15V12Z' : 'M-12 12V-3L0-14 12-3V12Z'}
+                />
+              )}
+            </g>
+          )
+        })}
+    </svg>
+  )
+}

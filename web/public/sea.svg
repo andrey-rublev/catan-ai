@@ -1,0 +1,6 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="285" height="214" viewBox="0 0 285 214">
+<g fill="none" stroke="#b3eadd" stroke-width="1.5" opacity=".14" stroke-linecap="round">
+<path id="wave" d="M0 0q5 5 10 0 5 5 10 0 5 5 10 0" transform="translate(25 27)"/>
+<use href="#wave" x="133" y="64"/><use href="#wave" x="41" y="130"/><use href="#wave" x="194" y="154"/>
+<path d="M227 18q5 5 10 0t10 0M86 79h6M15 120h8M199 146h6M130 201h4M115 32h4M256 85h6"/>
+</g></svg>

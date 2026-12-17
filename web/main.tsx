@@ -1,0 +1,397 @@
+﻿import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  Dices,
+  Eye,
+  Gamepad2,
+  Link2,
+  LogOut,
+  RefreshCw,
+  UsersRound,
+} from 'lucide-react'
+import '@fontsource-variable/nunito-sans'
+import '@fontsource-variable/fraunces'
+import './style.css'
+import { Board } from './Board'
+import { Table } from './Table'
+import { colors, names, post, type Session, type BoardData } from './types'
+
+import { Modal } from './Modal'
+
+function Help({ close }: { close: () => void }) {
+  return (
+    <Modal title="How to play" close={close}>
+      <div className="guide grid gap-3">
+        <p>
+          <b>Reach 10 victory points</b> on your turn. Settlements score 1, cities score 2 and each
+          victory point card adds 1.
+        </p>
+        <p>
+          <b>Settle the island.</b> Place a settlement on a highlighted corner, then connect a road.
+          Everyone places twice, in reverse order the second time. Your second site gives you starting
+          resources.
+        </p>
+        <p>
+          <b>Roll to produce.</b> Every matching tile pays nearby settlements one card and cities two.
+          More dots mean better odds. Forests give wood, hills give brick, pastures give sheep, fields
+          give wheat and mountains give ore.
+        </p>
+        <p>
+          <b>On a seven,</b> anyone with over seven cards discards half, rounded down. Move the robber
+          and steal a random card from a neighbor. The robber blocks production there.
+        </p>
+        <p>
+          <b>Build and trade.</b> Extend roads to reach new sites. Leave at least one empty corner
+          between buildings. Bank trades cost four cards of a kind. Harbors reduce that to three, or two
+          for the pictured resource.
+        </p>
+        <p>
+          <b>Development cards</b> can be played once per turn starting the turn after purchase. Knights
+          move the robber. Road Building gives two roads, Year of Plenty gives two resources and Monopoly
+          collects one resource type from everyone.
+        </p>
+        <p>
+          <b>Earn 2 extra points</b> for the longest continuous road (at least five segments) or largest
+          army (at least three knights). Beat the holder to claim an award.
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+const randomSeed = () => Math.floor(Math.random() * 900000) + 100000
+const initial = ['you', 'heuristic', 'heuristic', 'heuristic']
+const choices: Record<string, string> = {
+  you: 'You',
+  local: 'Local human',
+  remote: 'Invite friend',
+  random: 'Easy AI',
+  heuristic: 'Medium AI',
+  neural: 'Hard AI',
+}
+function Lobby({ enter }: { enter: (session: Session) => void }) {
+  const [count, setCount] = useState(4),
+    [watch, setWatch] = useState(false)
+  const [roles, setRoles] = useState(initial),
+    [palette, setPalette] = useState([0, 1, 2, 3])
+  const [seed, setSeed] = useState(() => String(randomSeed())),
+    [touch, setTouch] = useState(false)
+  const [board, setBoard] = useState<BoardData>(),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const seats = roles.slice(0, count)
+  const hard = seats.includes('neural')
+  const [models, setModels] = useState<string[]>([])
+  const [model, setModel] = useState('')
+  useEffect(() => {
+    if (!hard) return
+    const stop = new AbortController()
+    fetch('/api/checkpoints', { signal: stop.signal })
+      .then((r) => r.json())
+      .then((list) => {
+        if (!stop.signal.aborted) setModels(list)
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) setModels([])
+      })
+    return () => stop.abort()
+  }, [hard])
+  useEffect(() => {
+    const stop = new AbortController()
+    setBoard(undefined)
+    setError('')
+    if (seed)
+      fetch('/api/board?seed=' + seed + '&separate_red=' + !touch, { signal: stop.signal })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!stop.signal.aborted) setBoard(data)
+        })
+        .catch(() => {
+          if (!stop.signal.aborted) setError('The game server is unavailable.')
+        })
+    return () => stop.abort()
+  }, [seed, touch, retry])
+  function assign(i: number, role: string) {
+    const next = [...roles],
+      self = next.indexOf('you')
+    if (role === 'you') next[self] = next[i]
+    else if (next[i] === 'you') next[(i + 1) % count] = 'you'
+    next[i] = role
+    setRoles(next)
+  }
+  async function start() {
+    setBusy(true)
+    try {
+      enter(
+        await post('games', {
+          seats: seats.map((r) => (['you', 'local', 'remote'].includes(r) ? 'human' : r)),
+          remote: seats.flatMap((v, i) => (v === 'remote' ? [i] : [])),
+          colors: palette,
+          seed: Number(seed),
+          separate_red: !touch,
+          checkpoint: hard && model ? model : null,
+        }),
+      )
+    } catch (e) {
+      setError(String(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="lobby">
+      <section className="map" aria-label="Board preview">
+        {board ? (
+          <Board board={board} />
+        ) : (
+          <div className="loading">{seed ? 'Loading island…' : 'Enter a board seed'}</div>
+        )}
+        <button className="glass shuffle" onClick={() => setSeed(String(randomSeed()))}>
+          <RefreshCw size={16} />
+          Shuffle board
+        </button>
+      </section>
+      <section className="paper setup">
+        <h1>New game</h1>
+        <div className="tabs" aria-label="Game mode">
+          {[false, true].map((w) => (
+            <button
+              key={String(w)}
+              aria-pressed={w === watch}
+              onClick={() => {
+                if (w !== watch) {
+                  setWatch(w)
+                  setRoles(w ? initial.map(() => 'heuristic') : initial)
+                }
+              }}
+            >
+              {w ? <Eye /> : <Gamepad2 />}
+              {w ? 'Watch AI' : 'Play game'}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center justify-between">
+          <h3>
+            <UsersRound />
+            Players
+          </h3>
+          <div className="count">
+            {[2, 3, 4].map((n) => (
+              <button
+                key={n}
+                aria-label={n + ' players'}
+                aria-pressed={n === count}
+                onClick={() => {
+                  if (!watch && roles.indexOf('you') >= n) assign(0, 'you')
+                  setCount(n)
+                }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="seats">
+          {seats.map((role, i) => (
+            <div key={i} className="seat">
+              <label className="color">
+                <svg width="30" height="34" viewBox="0 0 32 38" aria-hidden="true">
+                  <path
+                    d="M9 15a8 8 0 1 1 14 0l-2 2q0 5 5 10 4 1 3 6-13 5-26 0-1-5 3-6 5-5 5-10Z"
+                    fill={colors[palette[i]]}
+                    stroke="#142d4050"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M12 10q0-4 4-4"
+                    stroke="white"
+                    strokeLinecap="round"
+                    strokeWidth="2.4"
+                    opacity=".7"
+                  />
+                  <path
+                    d="M6 27q10 4 20 0M10 16q6 2 12 0"
+                    stroke="#20265242"
+                    strokeWidth="2"
+                    fill="none"
+                  />
+                </svg>
+                {names[palette[i]]}
+                <ChevronDown size={15} />
+                <select
+                  aria-label={'Seat ' + (i + 1) + ' color'}
+                  value={palette[i]}
+                  onChange={(e) => {
+                    const value = Number(e.target.value)
+                    setPalette(
+                      palette.map((c) => (c === value ? palette[i] : c === palette[i] ? value : c)),
+                    )
+                  }}
+                >
+                  {names.map((name, n) => (
+                    <option key={n} value={n}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="select">
+                <select
+                  aria-label={'Seat ' + (i + 1) + ' player'}
+                  value={role}
+                  onChange={(e) => assign(i, e.target.value)}
+                >
+                  {Object.entries(choices)
+                    .filter(([k]) => !watch || ['random', 'heuristic', 'neural'].includes(k))
+                    .map(([k, v]) => (
+                      <option value={k} key={k}>
+                        {v}
+                      </option>
+                    ))}
+                </select>
+                <ChevronDown size={16} />
+              </label>
+            </div>
+          ))}
+        </div>
+        {hard && (
+          <div className="grid gap-2 min-w-0">
+            {count === 4 && models.length > 0 && (
+              <label>
+                Hard AI model
+                <select className="entry" value={model} onChange={(e) => setModel(e.target.value)}>
+                  <option value="">Automatic · newest best.pt</option>
+                  {models.map((path) => (
+                    <option key={path} value={path}>
+                      {path.replace(/^checkpoints\//, '')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <small>
+              {count !== 4
+                ? 'Hard AI needs four seats. Medium AI will play instead.'
+                : !model && !models.some((p) => p.endsWith('/best.pt'))
+                  ? 'No best.pt found. Choose a model if available, or Medium AI will play.'
+                  : 'Medium AI takes over if the model cannot play.'}
+            </small>
+          </div>
+        )}
+        <div className="settings">
+          <div className="flex items-center justify-between">
+            <label htmlFor="seed">Board seed</label>
+            <div className="seed">
+              <input
+                id="seed"
+                inputMode="numeric"
+                value={seed}
+                onChange={(e) => setSeed(e.target.value.replace(/\D/g, '').slice(0, 12))}
+              />
+              <button aria-label="Random seed" onClick={() => setSeed(String(randomSeed()))}>
+                <Dices size={20} />
+              </button>
+            </div>
+          </div>
+          <button role="switch" aria-checked={touch} onClick={() => setTouch(!touch)} className="toggle">
+            Allow 6s and 8s to touch
+            <span />
+          </button>
+        </div>
+        {error && <button onClick={() => setRetry(retry + 1)}>{error} Retry</button>}
+        <button className="primary" disabled={!board || busy} onClick={start}>
+          {busy ? 'Preparing island…' : watch ? 'Watch game' : 'Start game'}
+          <ArrowRight />
+        </button>
+      </section>
+    </main>
+  )
+}
+
+function App() {
+  const [session, setSession] = useState<Session | null>(() =>
+    JSON.parse(localStorage.getItem('game:' + location.hash.slice(1)) || 'null'),
+  )
+  const [help, setHelp] = useState(false),
+    [join, setJoin] = useState(location.hash.startsWith('#join='))
+  const [code, setCode] = useState(location.hash.slice(6)),
+    [error, setError] = useState('')
+  const [leave, setLeave] = useState(false)
+  function enter(game: Session) {
+    localStorage.setItem('game:' + game.id, JSON.stringify(game))
+    history.replaceState(null, '', '#' + game.id)
+    setJoin(false)
+    setSession(game)
+  }
+  function exit() {
+    history.replaceState(null, '', location.pathname)
+    setSession(null)
+    setLeave(false)
+  }
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <img src="/crest.svg" alt="" />
+          Tidehold
+        </div>
+        <div className="flex items-center gap-3">
+          <button className="help" aria-label="How to play" onClick={() => setHelp(true)}>
+            <BookOpen size={19} />
+            <span>How to play</span>
+          </button>
+          {session ? (
+            <button className="glass" onClick={() => setLeave(true)}>
+              <LogOut size={17} />
+              Lobby
+            </button>
+          ) : (
+            <button className="glass" onClick={() => setJoin(true)}>
+              <Link2 size={18} />
+              Join game
+            </button>
+          )}
+        </div>
+      </header>
+      {session ? <Table session={session} exit={exit} /> : <Lobby enter={enter} />}
+      {help && <Help close={() => setHelp(false)} />}
+      {leave && (
+        <Modal title="Return to lobby?" close={() => setLeave(false)}>
+          <p className="mb-4">Bookmark this page to return to your seat on this device.</p>
+          <button className="primary" onClick={exit}>
+            Return to lobby
+          </button>
+        </Modal>
+      )}
+      {join && (
+        <Modal title="Join a game" close={() => setJoin(false)}>
+          <form
+            className="grid gap-4"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                enter(await post('join', { code }))
+              } catch (e) {
+                setError(String(e))
+              }
+            }}
+          >
+            <label>
+              Invitation code
+              <input className="entry" required value={code} onChange={(e) => setCode(e.target.value)} />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary">
+              Join game <ArrowRight />
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
