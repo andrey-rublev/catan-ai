@@ -1,0 +1,11 @@
+logs/
+__pycache__/
+*.pyc
+.venv/
+runs/
+checkpoints/
+.pytest_cache/
+.python/
+data/
+Users*/
+node_modules/
