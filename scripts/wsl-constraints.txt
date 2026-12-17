@@ -1,0 +1,10 @@
+# Direct dependencies from the Windows venv. Force the corresponding Linux CPU wheel.
+torch==2.8.0+cpu
+numpy==2.5.5
+playwright==1.66.0
+msgpack==1.2.4
+PyYAML==6.0.5
+fastapi==0.168.1
+pydantic==2.14.4
+uvicorn==0.57.0
+websockets==17.4
