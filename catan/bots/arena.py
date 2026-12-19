@@ -10,7 +10,7 @@ from multiprocessing import Pool
 from random import Random
 
 from catan.engine import Game
-from . import Bot, HeuristicBot, RandomBot
+from . import STYLES, Bot, HeuristicBot, RandomBot
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,11 +113,11 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
-    types = {"random": RandomBot, "heuristic": HeuristicBot}
+    types = {"random": RandomBot, "heuristic": HeuristicBot, **STYLES}
     try:
         bots = [types[name.strip()]() for name in args.bots.split(",")]
     except KeyError as exc:
-        parser.error(f"Unknown bot {exc.args[0]!r}. Choose heuristic or random.")
+        parser.error(f"Unknown bot {exc.args[0]!r}. Choose from {', '.join(types)}.")
     try:
         result = play_match(bots, args.games, args.seed, args.workers)
     except ValueError as exc:
