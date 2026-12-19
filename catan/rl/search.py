@@ -25,6 +25,8 @@ class SearchConfig:
     # Zero retains the legacy rollout planner and its random stream.
     worlds: int = 0
     simulations: int = 6  # root branches per world
+    draft: bool = False
+    routes: bool = False
 
     def __post_init__(self) -> None:
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
@@ -155,6 +157,9 @@ class SearchBot:
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
         p = view.player
+        if self.config.draft:
+            from .draft import opening
+            return opening(view, moves, prior)
         if view.setup_index >= 4:
             first = view.owners.index(p)
             return max(moves, key=lambda i: _pair(view, first, i - 77) + prior[i])
@@ -190,6 +195,15 @@ class SearchBot:
         if self.config.worlds:
             from .tree import plan
             return plan(self, view, moves).action
+        if self.config.draft and view.phase == Phase.ROBBER:
+            from .tree import _robber
+            return _robber(view, moves)
+        route, award = None, False
+        if self.config.routes and any(5 <= i < 77 for i in moves):
+            from .routes import extension
+            route, award = extension(view, moves)
+            if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD):
+                return route
         if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD, Phase.ROBBER):
             return self.fast.choose(view, moves)
         cfg = self.config
@@ -207,6 +221,8 @@ class SearchBot:
             return ranked[0]
         candidates = ranked[:cfg.top_k]
         baseline = self.fast.choose(view, moves)
+        if route is not None and (5 <= baseline < 77 or award):
+            baseline = route
         if baseline not in candidates:
             candidates.append(baseline)
         if view.my_vp >= 8:
@@ -219,6 +235,8 @@ class SearchBot:
                     if trial.winner == p:
                         return i
         scores = np.array([cfg.prior * (prior[i] + 0.5 * (i == baseline)) for i in candidates])
+        if route in candidates:
+            scores[candidates.index(route)] += .18 if award else .055 if baseline == route else 0.
         leaves, indices = [], []
         for _ in range(cfg.samples):
             world = determinize(view, rng)
