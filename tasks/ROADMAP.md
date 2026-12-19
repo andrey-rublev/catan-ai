@@ -31,8 +31,24 @@ usage must stay small.
 - [ ] Laptop: `tasks/13_ui_polish.md` (name `ui_polish`). Premium UI pass with Playwright review.
 - [ ] Laptop then PC: write `tasks/14_rl_v5.md` (Claude, short) once trading is in. Train with trades and the style pool as opponents,
       start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
-- [ ] If the queue is empty: have Astra write and run its own next improvement brief (stronger search within latency,
-      endgame tactics, opening book, evaluation vs styles), one at a time.
+- [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
+      the laptop and one training run at a time on the PC, both always busy:
+  - **Next brief:** Astra writes the next improvement brief itself. Give it the latest numbers and this list, and have it write
+    `tasks/NN_<name>.md` before running it.
+  - **Plateaus:** a plateau, or a run that doesn't beat the champion, is not a reason to stop. It means change the approach, then try again.
+  - **Ideas to rotate through:**
+    - new search methods within the latency limits
+    - a bigger or different network
+    - more and varied self-play opponents
+    - better value targets (for example, VP margin)
+    - an opening book
+    - endgame tactics
+    - trade negotiation policy
+    - learning from human-style bots
+    - longer training
+    - hyperparameter sweeps
+    - fixing weaknesses found by the gauntlet
+  - **Champion:** always gate new models against the current champion, and install only measured improvements.
 
 ## Log
 - 2026-12-19: autopilot set up. v3a-plus is the Hard AI (27.5% vs 3×v3a, 41.7% vs heuristics, 2400 fresh games each).
