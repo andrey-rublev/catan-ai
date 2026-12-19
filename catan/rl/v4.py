@@ -14,9 +14,12 @@ import yaml
 from .expert import Sampling, generate, learn
 from .league import Player, export, match
 from .search import SearchConfig
+from .serving import pinned_latency, within_budget
 from .train import run_directory, save, save_json, worker_pool
 
 TRAIN = 11_000_000_000
+PRE = 121_000_000_000
+RAW = 131_000_000_000
 GATE = 21_000_000_000
 SELECT = 31_000_000_000
 CONFIRM = 41_000_000_000
@@ -24,7 +27,8 @@ STRIDE = 1_000_000
 
 
 def _seed(cfg: dict, base: int, generation: int = 0) -> int:
-    return base + generation * STRIDE + (0 if cfg["publish"] else 50_000_000_000)
+    offset = cfg.get("seed_offset", 0)
+    return base + offset + generation * STRIDE + (0 if cfg["publish"] else 50_000_000_000)
 
 
 def _read(path: Path) -> dict:
@@ -43,6 +47,47 @@ def qualified(pair: dict) -> bool:
     return passed(pair["v3a"]) and _candidate(pair["heuristic"])["rate"] >= .42
 
 
+def gate_candidate(pool: Executor, cfg: dict, logs: Path, n: int, candidate: Player,
+                   champion: Player) -> dict:
+    """Cache each match independently. Only a fresh full gate can promote."""
+    def run(label: str, base: int, games: int, raw: bool = False) -> dict:
+        path = logs / f"{label}-{n}.json"
+        if not path.exists():
+            players = dict(candidate=candidate, champion=champion)
+            if raw:
+                players = {k: Player(v.weights) for k, v in players.items()}
+            print(f"{label} generation={n} games={games}", flush=True)
+            report = match(pool, cfg["workers"], players, ["candidate"] + ["champion"] * 3,
+                           games, _seed(cfg, base, n))
+            save_json(report, path)
+        return _read(path)
+
+    quick = cfg.get("pre_games", cfg["gate_games"])
+    pre = run("pre", PRE, quick)
+    raw = run("raw", RAW, cfg.get("raw_games", quick), True)
+    skip = _candidate(pre)["high"] < .25
+    full = None if skip else run("gate", GATE, cfg["gate_games"])
+    result = {key: None for key in _candidate(pre)} if skip else _candidate(full)
+    return dict(**result, accepted=bool(full and passed(full)), skipped=skip,
+                pre_seed=pre["seed"], pre_wins=_candidate(pre)["wins"],
+                pre_rate=_candidate(pre)["rate"], pre_seconds=pre["seconds"],
+                raw_seed=raw["seed"], raw_wins=_candidate(raw)["wins"],
+                raw_rate=_candidate(raw)["rate"], raw_seconds=raw["seconds"],
+                gate_seed=None if skip else full["seed"], gate_seconds=0. if skip else full["seconds"])
+
+
+def split_replay(logs: Path, n: int, window: int, holdout: int) -> tuple[list[Path], tuple[Path, ...]]:
+    """Reserve whole shards. Previous validation games never enter replay."""
+    files = []
+    for j in range(max(1, n - window + 1), n + 1):
+        shards = sorted((logs / f"play-{j}").glob("*.npz"))
+        split = len(shards) - holdout
+        if split <= 0:
+            raise ValueError("No training shards")
+        files.extend(shards[:split])
+    return files, tuple(shards[split:])
+
+
 def _csv(logs: Path, rows: list[dict]) -> None:
     if rows:
         tmp = logs / "generations.tmp"
@@ -59,7 +104,9 @@ def stop(cfg: dict, rows: list[dict], elapsed: float) -> bool:
         return False
     next_cost = max(row["seconds"] for row in rows[-3:])
     # The first gate includes three legacy rollout bots, as does selection.
-    per_game = max(rows[0]["gate_seconds"], rows[-1]["gate_seconds"]) / cfg["gate_games"]
+    per_game = max(max(r["gate_seconds"] / cfg["gate_games"],
+                       r.get("pre_seconds", 0) / cfg.get("pre_games", cfg["gate_games"]))
+                   for r in (rows[0], *rows[-3:]))
     reserve = 8 * cfg["final_games"] * per_game
     return (len(rows) >= cfg["generations"] or
             elapsed + next_cost + reserve >= 3600 * cfg["hours"])
@@ -103,6 +150,14 @@ def _final(pool: Executor, cfg: dict, logs: Path, players: dict[str, Player],
                    smoke=not cfg["publish"],
                    selection=selection, confirmation=confirmation, search=asdict(serving),
                    training_seconds=state["elapsed"], generations=len(state["rows"]))
+    if winner and cfg.get("check_latency"):
+        # The pool is idle after confirmation. No further games use the pinned worker.
+        timing = pool.submit(pinned_latency, logs / f"gen-{winner}.pt",
+                             _seed(cfg, CONFIRM, 1)).result()
+        summary["latency_ms"] = timing
+        print(f"latency_ms={timing}", flush=True)
+        publish = publish and within_budget(timing)
+        summary["published"] = publish
     if publish:
         import torch
         directory.mkdir(parents=True, exist_ok=True)
@@ -117,16 +172,21 @@ def _final(pool: Executor, cfg: dict, logs: Path, players: dict[str, Player],
 def pipeline(cfg: dict, run: str, root: Path = Path(".")) -> dict:
     import torch
     directory = run_directory(root, run)
-    if run.rstrip(".").lower() in ("v3a", "v2a", "full-v1") or run.endswith("."):
+    if run.rstrip(".").lower() in ("v3a", "v2a", "full-v1", "v4a", "v3a-plus") or run.endswith("."):
         raise ValueError("Reserved run name")
     sampling = Sampling(**{**cfg["sampling"], "search": SearchConfig(**cfg["sampling"]["search"])})
     serving = SearchConfig(**cfg["serving"])
     if not (0 < cfg["generations"] < 10000 and 0 < sampling.games <= STRIDE
             and min(cfg["window"], sampling.shard, cfg["workers"], cfg["hours"],
-                    serving.worlds, sampling.search.worlds) > 0):
+                    cfg["training"]["epochs"], cfg["training"]["batch"]) > 0
+            and 0 <= cfg.get("validation_shards", 0) * sampling.shard < sampling.games):
         raise ValueError("Invalid training budget")
     for key, minimum in (("gate_games", 800), ("final_games", 2000)):
         if cfg[key] % 4 or not (minimum if cfg["publish"] else 4) <= cfg[key] <= STRIDE:
+            raise ValueError(f"Invalid {key}")
+    for key in ("pre_games", "raw_games"):
+        games = cfg.get(key, cfg["gate_games"])
+        if games % 4 or not 4 <= games <= STRIDE:
             raise ValueError(f"Invalid {key}")
     logs = root / "runs" / run
     logs.mkdir(parents=True, exist_ok=True)
@@ -184,16 +244,14 @@ def pipeline(cfg: dict, run: str, root: Path = Path(".")) -> dict:
                 commit()
                 print(f"games/hour={row['games_hour']:.1f}", flush=True)
             if "policy_ce" not in row:
-                shards = [p for j in range(max(1, n - cfg["window"] + 1), n + 1)
-                          for p in sorted((logs / f"play-{j}").glob("*.npz"))]
-                row.update(learn(source, path, shards, n, cfg["device"], serving, **cfg["training"]))
+                shards, validation = split_replay(logs, n, cfg["window"], cfg.get("validation_shards", 0))
+                row.update(learn(source, path, shards, n, cfg["device"], serving,
+                                 validation=validation, **cfg["training"]))
                 commit()
                 print(f"policy_ce={row['policy_ce']:.5f} value_mse={row['value_mse']:.5f}", flush=True)
-            field = dict(candidate=export(path, path.with_suffix(".npz")), champion=champion)
-            gate = match(pool, cfg["workers"], field, ["candidate"] + ["champion"] * 3,
-                         cfg["gate_games"], _seed(cfg, GATE, n))
-            row.update(**_candidate(gate), accepted=passed(gate), gate_seed=gate["seed"],
-                       gate_seconds=gate["seconds"], seconds=state["elapsed"] + perf_counter() - tick - row["start"])
+            candidate = export(path, path.with_suffix(".npz"))
+            row.update(gate_candidate(pool, cfg, logs, n, candidate, champion))
+            row["seconds"] = state["elapsed"] + perf_counter() - tick - row["start"]
             rows.append(row)
             state["pending"] = {}
             commit()
@@ -204,14 +262,15 @@ def pipeline(cfg: dict, run: str, root: Path = Path(".")) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", required=True)
+    parser.add_argument("--run")
     parser.add_argument("--config", type=Path, default=Path("configs/v4.yaml"))
     parser.add_argument("--log", type=Path)
     args = parser.parse_args()
     if args.log:
         sys.stdout = sys.stderr = args.log.open("a", encoding="utf-8", buffering=1)
     start = perf_counter()
-    pipeline(yaml.safe_load(args.config.read_text()), args.run)
+    cfg = yaml.safe_load(args.config.read_text())
+    pipeline(cfg, args.run or cfg["run"])
     print(f"Pipeline complete in {perf_counter() - start:.2f}s", flush=True)
 
 

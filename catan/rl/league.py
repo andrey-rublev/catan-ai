@@ -89,15 +89,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--field", default="candidate,v3a,v3a,v3a")
-    parser.add_argument("--tree", action="store_true", help="override candidate with v4 serving preset")
+    parser.add_argument("--tree", action="store_true", help="override candidate with original v4a tree")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--games", type=int, default=200)
     parser.add_argument("--seed", type=int, default=4_200_000_000)
     args = parser.parse_args()
     search = None
     if args.tree:
-        import yaml
-        search = SearchConfig(**yaml.safe_load(Path("configs/v4.yaml").read_text())["serving"])
+        search = SearchConfig(worlds=4, simulations=6)
     with TemporaryDirectory() as folder, worker_pool(args.workers) as pool:
         dest = Path(folder)
         players = {"candidate": export(args.checkpoint, dest / "candidate.npz", search),
