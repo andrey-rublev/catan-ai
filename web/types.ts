@@ -1,4 +1,4 @@
-﻿export type XY = [number, number]
+export type XY = [number, number]
 export type BoardData = {
   tile_xy: XY[]
   vertex_xy: XY[]
@@ -23,6 +23,8 @@ export type Frame = {
   player: number | null
   current_player: number
   seats: string[]
+  search: boolean[]
+  setup_index: number
   requested: string[]
   colors: number[]
   actions: Move[]
@@ -56,9 +58,9 @@ export const names = ['Coral', 'Blue', 'Gold', 'Violet']
 export const colors = ['#ea5946', '#3386d9', '#eea923', '#9665cf']
 export const resources = ['Wood', 'Brick', 'Sheep', 'Wheat', 'Ore']
 export const levels: Record<string, string> = {
-  heuristic: 'Medium',
-  random: 'Easy',
-  neural: 'Hard',
+  heuristic: 'Medium · Strategy bot',
+  random: 'Easy · Random',
+  neural: 'Hard · Trained AI with search',
   human: 'Human',
 }
 export const label = (s: Frame, i: number) =>

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -17,7 +17,7 @@ import '@fontsource-variable/fraunces'
 import './style.css'
 import { Board } from './Board'
 import { Table } from './Table'
-import { colors, names, post, type Session, type BoardData } from './types'
+import { colors, levels, names, post, type Session, type BoardData } from './types'
 
 import { Modal } from './Modal'
 
@@ -28,6 +28,11 @@ function Help({ close }: { close: () => void }) {
         <p>
           <b>Reach 10 victory points</b> on your turn. Settlements score 1, cities score 2 and each
           victory point card adds 1.
+        </p>
+        <p>
+          <b>Keyboard controls.</b> Tab to the island, then use the arrow keys to explore legal sites.
+          Page Up and Page Down cycle through every option. Home and End jump to the first and last
+          sites. Enter or Space confirms a move. Escape cancels a build or closes a menu.
         </p>
         <p>
           <b>Settle the island.</b> Place a settlement on a highlighted corner, then connect a road.
@@ -68,9 +73,9 @@ const choices: Record<string, string> = {
   you: 'You',
   local: 'Local human',
   remote: 'Invite friend',
-  random: 'Easy AI',
-  heuristic: 'Medium AI',
-  neural: 'Hard AI',
+  random: levels.random,
+  heuristic: levels.heuristic,
+  neural: levels.neural,
 }
 function Lobby({ enter }: { enter: (session: Session) => void }) {
   const [count, setCount] = useState(4),
@@ -131,6 +136,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
           seats: seats.map((r) => (['you', 'local', 'remote'].includes(r) ? 'human' : r)),
           remote: seats.flatMap((v, i) => (v === 'remote' ? [i] : [])),
           colors: palette,
+          delay_ms: watch ? 1100 : 550,
           seed: Number(seed),
           separate_red: !touch,
           checkpoint: hard && model ? model : null,
@@ -155,8 +161,11 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
         </button>
       </section>
       <section className="paper setup">
-        <h1>New game</h1>
-        <div className="tabs" aria-label="Game mode">
+        <div className="lobby-heading">
+          <h1>New game</h1>
+          <span>First to 10 VP</span>
+        </div>
+        <div className="tabs" role="group" aria-label="Game mode">
           {[false, true].map((w) => (
             <button
               key={String(w)}
@@ -178,7 +187,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
             <UsersRound />
             Players
           </h3>
-          <div className="count">
+          <div className="count" role="group" aria-label="Number of players">
             {[2, 3, 4].map((n) => (
               <button
                 key={n}
@@ -238,7 +247,12 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
                   ))}
                 </select>
               </label>
-              <label className="select">
+              <label className="select" title={choices[role]}>
+                {role === 'neural' && (
+                  <span className="wrapped" aria-hidden="true">
+                    {choices[role]}
+                  </span>
+                )}
                 <select
                   aria-label={'Seat ' + (i + 1) + ' player'}
                   value={role}
@@ -277,7 +291,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
                 ? 'Hard AI needs four seats. Medium AI will play instead.'
                 : !model && !models.some((p) => p.endsWith('/best.pt'))
                   ? 'No best.pt found. Choose a model if available, or Medium AI will play.'
-                  : 'Medium AI takes over if the model cannot play.'}
+                  : 'Search depends on the model. Medium takes over if the model cannot play.'}
             </small>
           </div>
         )}
@@ -324,10 +338,12 @@ function App() {
     localStorage.setItem('game:' + game.id, JSON.stringify(game))
     history.replaceState(null, '', '#' + game.id)
     setJoin(false)
+    window.scrollTo(0, 0)
     setSession(game)
   }
   function exit() {
     history.replaceState(null, '', location.pathname)
+    window.scrollTo(0, 0)
     setSession(null)
     setLeave(false)
   }

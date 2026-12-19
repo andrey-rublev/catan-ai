@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import asyncio
 import json
@@ -76,6 +76,8 @@ class Room:
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],
+                    search=[getattr(self.policies[i].bot, "planner", None) is not None
+                            if i in self.policies else False for i in range(len(self.config.seats))],
                     requested=self.config.seats)
         return data
 

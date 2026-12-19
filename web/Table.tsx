@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
@@ -6,7 +6,8 @@ import {
   BrickWall,
   Castle,
   Copy,
-  Crown,
+  ScrollText,
+  ArrowLeftRight,
   Dices,
   House,
   Landmark,
@@ -15,15 +16,15 @@ import {
   Pause,
   Play,
   Route,
-  Shield,
   SkipForward,
   TreePine,
   UsersRound,
   Wheat,
 } from 'lucide-react'
+import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
 import { Modal } from './Modal'
-import { colors, label, levels, names, resources, type Frame, type Move, type Session } from './types'
+import { colors, label, names, resources, type Frame, type Move, type Session } from './types'
 
 type Send = (data: object) => void
 type Act = (move: Move) => void
@@ -214,61 +215,17 @@ export function Table({ session, exit }: { session: Session; exit: () => void })
   )
 }
 
-function Players({ s }: { s: Frame }) {
-  return (
-    <section className="panel roster">
-      <h3>
-        <UsersRound />
-        Players
-      </h3>
-      {s.seats.map((role, i) => (
-        <div key={i} className={'player ' + (s.current_player === i ? 'active' : '')}>
-          <div className="flex items-center gap-2">
-            <span className="dot" style={{ background: colors[s.colors[i]] }} />
-            <b>{label(s, i)}</b>
-            <strong className="ml-auto">{s.player === i ? s.my_vp : s.visible_vp[i]} VP</strong>
-          </div>
-          <div className="stats">
-            <span title="Resource cards" aria-label={s.resource_counts[i] + ' resources'}>
-              <Boxes />
-              {s.resource_counts[i]}
-            </span>
-            <span title="Development cards" aria-label={s.dev_counts[i] + ' development cards'}>
-              <Layers />
-              {s.dev_counts[i]}
-            </span>
-            <span title="Road length" aria-label={'Road length ' + s.road_lengths[i]}>
-              <Route />
-              {s.road_lengths[i]}
-            </span>
-            <span title="Knights played" aria-label={s.knights[i] + ' knights'}>
-              <Shield />
-              {s.knights[i]}
-            </span>
-          </div>
-          <div className="flex gap-2 flex-wrap text-xs">
-            {role !== 'human' && (
-              <span>
-                {levels[role]}
-                {role !== s.requested[i] ? ' · fallback' : ''}
-              </span>
-            )}
-            {s.longest_road === i && <b>★ Longest road</b>}
-            {s.largest_army === i && <b>★ Largest army</b>}
-          </div>
-        </div>
-      ))}
-      <small>10 VP to win</small>
-    </section>
-  )
-}
-
 function Stock({ values }: { values: number[] }) {
   return (
     <div className="stock">
       {resources.map((name, i) => (
         <span key={name}>
-          <b className={'resource r' + i}>{values[i]}</b>
+          <b className={'resource r' + i}>
+            <span aria-hidden="true">
+              <ResourceSymbol id={i} />
+            </span>
+            {values[i]}
+          </b>
           {name}
         </span>
       ))}
@@ -279,7 +236,7 @@ function Stock({ values }: { values: number[] }) {
 function ResourceSymbol({ id }: { id: number }) {
   const Icon = [TreePine, BrickWall, null, Wheat, Mountain][id]
   return (
-    <span className={'resource r' + id} role="img" title={resources[id]} aria-label={resources[id]}>
+    <span className={'symbol r' + id} role="img" title={resources[id]} aria-label={resources[id]}>
       {Icon ? (
         <Icon size={14} strokeWidth={2.5} />
       ) : (
@@ -318,15 +275,30 @@ function Roll({ s }: { s: Frame }) {
   const lo = Math.max(total - 6, 1),
     a = lo + (rev % (Math.min(6, total - 1) - lo + 1))
   return (
-    <div className="roll" key={rev} aria-live="polite">
-      <div className="dice" role="img" aria-label={'Rolled ' + total}>
+    <div className="roll" key={rev}>
+      <div className="dice" role="img" aria-label={'Last roll ' + total}>
         <Die value={a} />
         <Die value={total - a} />
       </div>
-      <div className="flex flex-wrap gap-2" aria-label="Cards gained">
+      <strong>{total}</strong>
+      <div className="gains" role="group" aria-label="Cards gained">
         {gains.map((n, i) => (
-          <span key={i} title={label(s, i) + ' gained ' + n} aria-label={label(s, i) + ' gained ' + n}>
-            <i style={{ background: colors[s.colors[i]] }} />+{n}
+          <span
+            role="img"
+            key={i}
+            title={label(s, i) + ' gained ' + n}
+            aria-label={label(s, i) + ' gained ' + n}
+          >
+            <i
+              style={{
+                borderColor: colors[s.colors[i]],
+                background: colors[s.colors[i]] + '38',
+                color: '#fff',
+              }}
+            >
+              {i === s.player ? 'Y' : names[s.colors[i]][0]}
+            </i>
+            +{n}
           </span>
         ))}
       </div>
@@ -334,42 +306,9 @@ function Roll({ s }: { s: Frame }) {
   )
 }
 
-function Finish({ s, exit }: { s: Frame; exit: () => void }) {
-  return (
-    <Modal
-      title={
-        s.winner === null ? 'Draw' : s.winner === s.player ? 'You won!' : label(s, s.winner) + ' wins!'
-      }
-    >
-      <div className="grid gap-4">
-        {s.scores?.map((points, i) => {
-          const buildings = s.buildings.filter((_, v) => s.owners[v] === i)
-          return (
-            <div key={i}>
-              <h3>
-                {i === s.winner && <Crown />}
-                {label(s, i)} · {points} VP
-              </h3>
-              <p>
-                Settlements {buildings.filter((n) => n === 1).length} · Cities{' '}
-                {2 * buildings.filter((n) => n === 2).length} · Cards {points - s.visible_vp[i]}
-                {s.longest_road === i ? ' · Longest road 2' : ''}
-                {s.largest_army === i ? ' · Largest army 2' : ''}
-              </p>
-            </div>
-          )
-        })}
-        <button className="primary" onClick={exit}>
-          Play again <ArrowRight />
-        </button>
-      </div>
-    </Modal>
-  )
-}
-
 function Playback({ s, send }: { s: Frame; send: Send }) {
   return (
-    <section className="panel grid gap-3">
+    <section className="panel playback grid gap-3">
       <h3>Playback</h3>
       <div className="flex gap-2">
         <button className="primary" onClick={() => send({ control: s.paused ? 'play' : 'pause' })}>
@@ -430,6 +369,97 @@ function Choices({ s, moves, act, close }: { s: Frame; moves: Move[]; act: Act; 
   )
 }
 
+function Bank({ s }: { s: Frame }) {
+  return (
+    <section className="panel bank">
+      <h3>
+        <Landmark />
+        Bank <small>{s.deck_size} dev cards</small>
+      </h3>
+      <Stock values={s.bank} />
+    </section>
+  )
+}
+
+function Turn({
+  s,
+  kind,
+  cancel,
+  summary,
+}: {
+  s: Frame
+  kind: string
+  cancel: () => void
+  summary: () => void
+}) {
+  const actor = s.current_player
+  const current = s.player === actor
+  const thinking = s.seats[actor] !== 'human' && !s.paused
+  const round = s.setup_index < s.seats.length ? 1 : 2
+  const step = s.turn ? 'Turn ' + s.turn : 'Setup ' + round + ' of 2'
+  const prompt = kind ? 'Choose a ' + kind.split('_')[1].toLowerCase() + ' site' : phaseText[s.phase]
+  const hints: Record<string, string> = {
+    SETUP_SETTLEMENT:
+      round === 1
+        ? 'Pick a marked corner next to productive tiles.'
+        : 'Collect starting cards from adjacent tiles.',
+    SETUP_ROAD: 'Choose a highlighted edge beside your settlement.',
+    PRE_ROLL: 'Roll to collect resources from matching tiles.',
+    ROBBER: 'Choose a highlighted tile to block production.',
+    FREE_ROAD:
+      s.free_roads +
+      ' free road' +
+      (s.free_roads === 1 ? '' : 's') +
+      ' left. Choose a highlighted edge.',
+    MAIN: kind
+      ? 'Choose a highlighted spot on the island.'
+      : 'Choose an available action or finish your turn.',
+  }
+  const name = label(s, actor)
+  const phase = s.phase.startsWith('SETUP')
+    ? s.phase === 'SETUP_ROAD'
+      ? 'Road placement'
+      : 'Settlement placement'
+    : (
+        {
+          MAIN: 'Building and trading',
+          PRE_ROLL: 'Dice roll',
+          ROBBER: 'Robber move',
+          DISCARD: 'Discarding cards',
+          FREE_ROAD: 'Free road placement',
+        } as Record<string, string>
+      )[s.phase]
+  return (
+    <div className="turn" role="status">
+      {s.scores ? (
+        <button className="glass" onClick={summary}>
+          View final scores
+        </button>
+      ) : (
+        <>
+          <div className="turn-line">
+            <span>
+              <i className="dot" style={{ background: colors[s.colors[actor]] }} />
+              {step} · {current ? 'Your turn' : name}
+            </span>
+            <strong>
+              {current
+                ? prompt
+                : s.paused
+                  ? 'Playback paused'
+                  : thinking
+                    ? 'Thinking…'
+                    : 'Waiting for player'}
+            </strong>
+            {kind && <button onClick={cancel}>Cancel</button>}
+          </div>
+          <p>{current ? hints[s.phase] : phase}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Game({
   s,
   send,
@@ -455,147 +485,184 @@ function Game({
     if (moves[0].kind === 'MOVE_ROBBER' && moves[0].b >= 0) setChoices(moves)
     else act(moves[0])
   }
-  const prompt = kind ? 'Choose a ' + kind.split('_')[1].toLowerCase() + ' site' : phaseText[s.phase]
+  const [panel, setPanel] = useState('')
+  const [showSummary, setShowSummary] = useState(true)
+  const main = useRef<HTMLElement>(null)
+  const placements = s.phase === 'MAIN' ? find(kind) : s.actions
+  const cancel = () => {
+    setKind('')
+    main.current?.querySelector<HTMLButtonElement>('.cost[aria-pressed="true"]')?.focus()
+  }
+  // Keep keyboard play moving when the previous action disappears.
+  useEffect(() => {
+    if (!current || document.querySelector('dialog[open]')) return
+    const focus = document.activeElement
+    if (!kind && focus !== document.body && !focus?.closest('.island')) return
+    main.current
+      ?.querySelector<HTMLElement | SVGGElement>('.target[tabindex="0"], .hand .primary:enabled')
+      ?.focus()
+  }, [current, s.phase, kind, s.rev])
+  const menu = [
+    { title: 'Players', icon: UsersRound, content: <Players s={s} /> },
+    { title: 'Game log', icon: ScrollText, content: <Journal s={s} /> },
+    { title: 'Bank', icon: Landmark, content: <Bank s={s} /> },
+  ]
   return (
-    <main className="game">
-      <aside className="left">
-        <Players s={s} />
-        {invite && (
-          <button className="glass" onClick={invite}>
-            Invitations
-          </button>
-        )}
-        <section className="panel journal">
-          <h3>Game log</h3>
-          <ol aria-live="polite">
-            {s.log.length === 0 && <li>Island ready. Setup begins.</li>}
-            {s.log
-              .slice()
-              .reverse()
-              .map(([i, text], j) => (
-                <li key={s.rev - j}>
-                  <b>{label(s, i)}</b> {text}
-                </li>
-              ))}
-          </ol>
-        </section>
-      </aside>
-      <section className="playfield">
-        <div className="turn" role="status">
-          <i className="dot" style={{ background: colors[s.colors[s.current_player]] }} />
-          <span>
-            {s.turn ? 'Turn ' + s.turn : 'Setup'} · {current ? 'Your turn' : label(s, s.current_player)}
-          </span>
-          <strong>
-            {prompt}
-            {s.phase === 'FREE_ROAD' ? ' (' + s.free_roads + ' left)' : ''}
-          </strong>
-          {kind && <button onClick={() => setKind('')}>Cancel</button>}
+    <main
+      className="game"
+      ref={main}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && kind && !(e.target as Element).closest('dialog')) cancel()
+      }}
+    >
+      <section className="playfield" aria-label="Game board">
+        <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
+        <Board board={s.board} state={s} moves={placements} choose={choose} />
+        <div className="result" aria-live="polite">
+          {s.roll ? (
+            <Roll s={s} />
+          ) : (
+            <span>
+              {s.turn ? 'Waiting for the first roll' : 'More dots on a tile mean better odds.'}
+            </span>
+          )}
         </div>
-        <Board
-          board={s.board}
-          state={s}
-          moves={s.phase === 'MAIN' ? find(kind) : s.actions}
-          choose={choose}
-        />
-        <Roll s={s} />
       </section>
-      <aside className="right">
+      <nav className="quick" aria-label="Table details">
+        {menu.map(({ title, icon: Icon }) => (
+          <button key={title} onClick={() => setPanel(title)}>
+            <Icon />
+            {title}
+          </button>
+        ))}
+        {invite && <button onClick={invite}>Invites</button>}
+      </nav>
+      <aside className="right" aria-label="Game controls">
         {watch ? (
           <Playback s={s} send={send} />
         ) : (
-          <>
-            <section className="panel grid gap-3">
-              <h3>
-                <Boxes />
-                My hand
-              </h3>
-              <Stock values={s.resources} />
+          <section className="panel hand">
+            <h3>
+              <Boxes />
+              My hand{' '}
+              <small>
+                {s.my_vp} VP · {s.resource_counts[s.player!]}{' '}
+                {s.resource_counts[s.player!] === 1 ? 'resource' : 'resources'}
+              </small>
+            </h3>
+            <Stock values={s.resources} />
+            <div className="actions">
               {find('ROLL').map((m) => (
                 <button className="primary" key={m.id} onClick={() => act(m)}>
                   <Dices />
                   Roll dice
                 </button>
               ))}
-              <div className="flex gap-2">
-                <button
-                  className="secondary grow"
-                  disabled={!find('TRADE').length}
-                  onClick={() => setChoices(find('TRADE'))}
-                >
-                  Trade
-                </button>
-                <button
-                  className="secondary grow"
-                  disabled={!find('END_TURN').length}
-                  onClick={() => act(find('END_TURN')[0])}
-                >
-                  End turn
-                </button>
-              </div>
-            </section>
-            <section className="panel">
-              <h3>
-                <Award />
-                Development
-              </h3>
-              {s.dev_counts[s.player!] === 0 ? (
-                <p className="muted">No cards yet</p>
-              ) : (
-                cards.map((name, i) => {
-                  const options = find(devKinds[i])
-                  return (
-                    s.dev_cards[i] > 0 && (
-                      <button
-                        key={i}
-                        className="card"
-                        disabled={!options.length}
-                        onClick={() => (i >= 2 ? setChoices(options) : act(options[0]))}
-                      >
-                        {name} × {s.dev_cards[i]}{' '}
-                        <b>{options.length ? 'Play' : i === 4 ? '+ VP' : ''}</b>
-                      </button>
-                    )
-                  )
-                })
+              {!find('ROLL').length && (
+                <>
+                  <button
+                    className="secondary"
+                    disabled={!find('TRADE').length}
+                    onClick={() => setChoices(find('TRADE'))}
+                  >
+                    <ArrowLeftRight size={16} />
+                    Trade
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={!find('END_TURN').length}
+                    onClick={() => act(find('END_TURN')[0])}
+                  >
+                    End turn <ArrowRight />
+                  </button>
+                </>
               )}
-            </section>
-          </>
+            </div>
+          </section>
         )}
-        <section className="panel">
+        <section className="panel builds">
           <h3>
             <House />
             Build costs
           </h3>
-          {costs.map(({ name, kind: k, icon: Icon, cost }) => (
-            <button
-              key={k}
-              className="cost"
-              aria-pressed={kind === k}
-              disabled={!find(k).length || s.phase !== 'MAIN'}
-              onClick={() => (k === 'BUY_DEV' ? act(find(k)[0]) : setKind(kind === k ? '' : k))}
-            >
-              <Icon size={16} />
-              {name}
-              <span className="ml-auto" />
-              {cost.flatMap((n, i) =>
-                Array.from({ length: n }, (_, j) => <ResourceSymbol key={i * 10 + j} id={i} />),
-              )}
-            </button>
-          ))}
+          {costs.map(({ name, kind: k, icon: Icon, cost }) => {
+            const available = s.phase === 'MAIN' && find(k).length > 0
+            const price = cost.flatMap((n, i) => (n ? [n + ' ' + resources[i]] : [])).join(', ')
+            return (
+              <button
+                key={k}
+                className="cost"
+                aria-label={name + ', ' + price}
+                title={price}
+                aria-pressed={k === 'BUY_DEV' ? undefined : kind === k}
+                disabled={!available}
+                onClick={() => (k === 'BUY_DEV' ? act(find(k)[0]) : setKind(kind === k ? '' : k))}
+              >
+                <span>
+                  <Icon size={16} />
+                  {name}
+                </span>
+                <span className="price">
+                  {cost.map(
+                    (n, i) =>
+                      n > 0 && (
+                        <span key={i} className={'ingredient r' + i}>
+                          {n > 1 && n}
+                          <ResourceSymbol id={i} />
+                        </span>
+                      ),
+                  )}
+                </span>
+              </button>
+            )
+          })}
         </section>
-        <section className="panel">
-          <h3>
-            <Landmark />
-            Bank
-          </h3>
-          <Stock values={s.bank} />
-          <small>{s.deck_size} development cards</small>
-        </section>
+        {!watch && (
+          <section className="panel development">
+            <h3>
+              <Award />
+              Development{' '}
+              <small>
+                {s.dev_counts[s.player!] || 'No'} {s.dev_counts[s.player!] === 1 ? 'card' : 'cards'}
+              </small>
+            </h3>
+            {cards.map((name, i) => {
+              const options = find(devKinds[i])
+              return (
+                s.dev_cards[i] > 0 && (
+                  <button
+                    key={i}
+                    className="card"
+                    disabled={!options.length}
+                    onClick={() => (i >= 2 ? setChoices(options) : act(options[0]))}
+                  >
+                    {name} × {s.dev_cards[i]}{' '}
+                    <b>{options.length ? 'Play' : i === 4 ? '+ VP' : 'Unavailable'}</b>
+                  </button>
+                )
+              )
+            })}
+          </section>
+        )}
+        <Bank s={s} />
       </aside>
+      <aside className="left" aria-label="Standings and activity">
+        <Players s={s} />
+        {invite && (
+          <button className="glass" onClick={invite}>
+            Invitations
+          </button>
+        )}
+        <Journal s={s} />
+      </aside>
+      {panel && (
+        <Modal title={panel} close={() => setPanel('')}>
+          {menu.find((item) => item.title === panel)?.content}
+        </Modal>
+      )}
       {current && s.phase === 'DISCARD' && <Choices s={s} moves={s.actions} act={act} />}
       {!!choices.length && <Choices s={s} moves={choices} act={act} close={() => setChoices([])} />}
-      {s.scores && <Finish s={s} exit={exit} />}
+      {s.scores && showSummary && <Finish s={s} exit={exit} close={() => setShowSummary(false)} />}
     </main>
   )
 }

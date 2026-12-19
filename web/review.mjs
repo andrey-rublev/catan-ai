@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { chromium } from 'playwright'
 
@@ -98,7 +98,7 @@ try {
     await button('Start game').click()
     await placePair(page)
     await page.locator('.piece').nth(3).waitFor()
-    await page.getByText('Hard', { exact: true }).waitFor()
+    await page.getByText(/^Hard · Trained AI/).first().waitFor()
     console.log('Neural opponent made setup moves')
   }
 
