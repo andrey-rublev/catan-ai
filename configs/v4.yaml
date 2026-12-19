@@ -1,17 +1,24 @@
+run: v4b
+seed_offset: 200000000000
 device: cuda
 workers: 28
 publish: true
+check_latency: true
 hours: 23
 generations: 512
-window: 3
-gate_games: 800
+window: 1
+validation_shards: 8
+pre_games: 160
+raw_games: 400
+# Resolve a roughly three-point improvement while keeping the small pre-gate.
+gate_games: 2400
 final_games: 2000
-serving: {worlds: 4, simulations: 6, seed: 7301}
+serving: &rollouts {draft: true, samples: 5, top_k: 3, seed: 7301}
 sampling:
-  games: 4480
+  games: 2240
   shard: 16
   mixed: 0.24
-  noise: 0.12
-  explore: 0.18
-  search: {worlds: 2, simulations: 4, seed: 8311}
-training: {epochs: 1, batch: 1024, lr: 0.00002, value_weight: 1.0}
+  noise: 0
+  explore: 0
+  search: *rollouts
+training: {epochs: 3, batch: 1024, lr: 0.000002, value_weight: 0.5, kl_weight: 12, max_kl: 0.01}

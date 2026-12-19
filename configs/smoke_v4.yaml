@@ -1,3 +1,4 @@
+run: smoke-v4b
 device: cpu
 workers: 4
 publish: false
@@ -5,13 +6,15 @@ hours: 0.07
 generations: 2
 window: 2
 gate_games: 4
+pre_games: 4
+raw_games: 4
 final_games: 4
-serving: {worlds: 2, simulations: 3}
+serving: &rollouts {samples: 1, top_k: 2, draft: true}
 sampling:
   games: 4
   shard: 1
   mixed: 0.25
-  noise: 0.12
-  explore: 0.18
-  search: {worlds: 1, simulations: 3}
-training: {epochs: 1, batch: 256, lr: 0.00002, value_weight: 1.0}
+  noise: 0
+  explore: 0
+  search: *rollouts
+training: {epochs: 1, batch: 256, lr: 0.000004, value_weight: 0.5, kl_weight: 4}

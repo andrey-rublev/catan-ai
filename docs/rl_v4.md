@@ -1,80 +1,128 @@
-# RL v4 expert iteration
+# RL v4b
 
-The CPU checks verified the pipeline and latency. They did **not** establish a stronger Hard AI. No new best checkpoint was published. The full 28-worker CUDA run and the 2,000-game tournaments remain for the training PC.
+## Why v4a stalled
 
-## Run and monitor
+All 53 gates started from v3a and rejected the challenger. The pooled count was 9,112/42,400 (21.49%). Wins ranged from 154 to 189 per 800 games. The first ten gates averaged 166.6 wins and the last ten 175.9. Passing required 225. Each rejection reset the weights, so the generation number mostly tracks a change in sampled data. Each generation averaged 682,809 choices. Mean value MSE was 0.1680.
 
-From the repository root in PowerShell, use the existing environment or run the setup script on the CUDA machine. Keep the actual v2a and v3a checkpoints in place. Both are gitignored.
+**The gate measured deployed strength, with a planner mismatch.** Inspection of the actual three checkpoints confirms that v3a used the rollout planner with top three plus heuristic, three samples, one round. Gen‑1 and gen‑53 used the short tree with four worlds and up to six actions. Both used seed 7301 and prior weight 0.08. The self-play teacher was cheaper still, two worlds, four actions, seed 8311, 12% prior noise and 18% sampling. This comparison answers which bot to serve. It cannot isolate weight quality. The earlier same-weight tree check was 82/320 (25.6%) against three default v3a bots and 250/640 (39.1%) against heuristics.
+
+**Raw play fell most clearly in gen‑1.** I disabled all search and rotated each board through four seats. The heuristic column starts at 5,200,000,000 and the raw v3a column at 5,250,000,000. Each column uses identical boards across rows. The v3a mirror is exactly 25% in decisive games by rotation.
+
+| Raw candidate | Three heuristics | Three raw v3a | Relative weight L2 | KL from v3a | Greedy moves changed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v3a | 277/800 (34.63%) | mirror | 0 | 0 | 0 |
+| PC gen‑1 | 226/800 (28.25%) | 76/400 (19.0%) | 1.35% | 0.613 | 27.21% |
+| PC gen‑53 | 250/800 (31.25%) | 94/400 (23.5%) | 2.02% | 0.590 | 26.21% |
+| v3a + one pass on both shards | 282/800 (35.25%) | — | 0.028% | 0.0057 | 1.70% |
+
+KL is mean legal-action KL(v3a ‖ candidate) in nats on 4,579 play‑53 decisions. The small replay fit used the old batch size 1,024, LR 0.00002 and value weight 1. It did **not** reproduce a loss in strength. It is much smaller than even gen‑1 (676,586 examples). KL(target ‖ net) fell from 3.588 on v3a to 0.538 and 0.443 on the PC challengers, while raw wins fell. Better imitation of these soft targets was a poor proxy for play. Gen‑53 includes these shards in training. Its raw head-to-head interval (19.6–27.9%) includes parity, unlike gen‑1 (15.5–23.1%). The evidence supports limiting drift and changing the teacher. It does not identify a single harmful term in the loss.
+
+Two fresh controls isolate the planner. With search off, gen‑1 won 322/1,600 (20.13%, 18.23–22.16%) and gen‑53 won 377/1,600 (23.56%, 21.55–25.70%) against three raw v3a bots from 5,700,000,000. With default v3a rollout settings on **all** seats from 5,750,000,000 they won 74/320 (23.13%) and 80/320 (25%). The larger raw deficit is clear for gen‑1. Gen‑53 is compatible with parity in both controls. The v4a gate measured the combined effect of the changed weights and the tree.
+
+**Value audit.** Replaying seeds 11,053,000,000 through 11,053,000,031 reproduced every observation, mask, seat and outcome exactly. Illegal target mass was zero and the largest absolute target difference was 0.0000084. The positive label fraction was 26.23% of decisions. This is decision-weighted and includes mixed games. The sigmoid predicts the recorded seat's win indicator. Losses and draws get zero. Terminal leaves bypass prediction and credit only the root winner. No alternating sign or seat reversal was found. The old tree encoded the root player correctly, but at 19,574 of 31,297 nonterminal leaves (62.5%) someone else was acting. Another 74 leaves were terminal. Off-turn evaluation differs from the acting-seat training distribution. The rollout planner returns to the root seat's main phase or a terminal outcome. The audit checks this mismatch without assigning it a causal effect size.
+
+Reproduce the checks from the repo root with the supplied gitignored files in place.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = '1'
+.venv\Scripts\python.exe -m catan.rl.diagnose_v4 --workers 6
+```
+
+## Search experiments
+
+Each row uses unchanged v3a weights. All rates are per candidate seat. One board supplies four games, rotating seats. Intervals are nominal Wilson 95% intervals since rotations can correlate. The development screens reuse boards within a seed range.
+
+| Variant | First seed | Three v3a default | Three heuristics |
+| --- | ---: | ---: | ---: |
+| Top four, nine samples, one round | 5,300,000,000 | 72/320 (22.5%) | — |
+| Top three, five samples, two rounds | 5,300,000,000 | 81/320 (25.3%) | — |
+| Extra development and ore priority, five samples | 5,300,000,000 | 67/320 (20.9%) | 120/320 (37.5%) |
+| Two opening forecasts, five samples, one round | 5,400,000,000 | 88/320 (27.5%) | 144/320 (45.0%) |
+| Same plus road extension bonuses | 5,400,000,000 | 84/320 (26.3%) | 148/320 (46.3%) |
+| Selected preset, fresh test | 5,500,000,000 | 270/1,000 (27.0%, 24.34–29.84%) | 422/1,000 (42.2%, 39.17–45.29%) |
+| Same preset, independent larger test | 5,600,000,000 | 669/2,400 (27.88%, 26.12–29.70%) | 1,059/2,400 (44.13%, 42.15–46.12%) |
+
+The first fresh result was inconclusive. I kept the settings fixed and used a larger independent sample. Only the larger test cleared the head-to-head threshold. The selected preset is the strongest tested by head-to-head point estimate. The screen does not establish an optimum or isolate a gain from sample count alone.
+
+The new `draft` option estimates the intervening picks twice, with greedy opponents and opponents who also plan their pair. For each legal opening it scores expected production, ports, starting cards and the strength left to rivals. It uses the existing leader-aware robber scorer. For main play and pre-roll it uses v3 rollouts over five common public determinizations per candidate, one round, top three plus heuristic and the existing immediate-win check. Zero worlds still selects rollouts. Both new flags default off for old files. No live hidden hands or future random stream enter planning.
+
+### One-core serving
+
+Non-forced `NeuralBot.act` calls over 20 games against heuristics with rotated seats, single-thread BLAS and PyTorch, pinned to one logical processor. Excludes loading, queuing and networking.
+
+| Checkpoint and settings | Decisions | Mean ms | p95 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Default v3a, prior check | 1,090 | 4.17 | 8.47 | 33.90 |
+| Original tree on v3a, prior check | 1,006 | 4.40 | 8.93 | 26.31 |
+| New preset, first fresh test | 895 | 6.98 | 14.92 | 54.20 |
+| New preset, independent test | 973 | 6.30 | 13.52 | 55.80 |
+| Mini generation 2 | 978 | 6.83 | 14.34 | 41.59 |
+
+### Publish or audit
+
+The independent test produced `checkpoints/v3a-plus/best.pt` and `best.json` here. After reloading I checked every parameter for exact equality with v3a. The source remains unchanged. The new checkpoint can become the server's newest best. Weights and reports are gitignored. Run this on a machine with the original v3a file to reproduce it. Omit `--publish-plus` for evaluation alone. The command refuses to overwrite an existing best.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = '1'
+.venv\Scripts\python.exe -m catan.rl.serving --seed 5600000000 --games 2400 --workers 6 --publish-plus
+Get-Content runs/serving-5600000000/audit.json
+```
+
+Publication requires at least 1,000 games against each field, a head-to-head lower bound strictly above 25%, the original v3a file digest and mean/p95/max at most 150/400/2,000 ms. The command accepts `--checkpoint` and a YAML `--config` with a `serving` mapping to audit another model or budget. Use a fresh seed for a new audit. For instance, the optional `routes: true` adds a road extension preference to the chosen preset. The prior tree remains available via `.venv\Scripts\python.exe -m catan.rl.league checkpoints/v3a/best.pt --tree`.
+
+## What the fixed loop measures
+
+- **Teacher.** The production preset uses exactly the audited rollout planner for self-play and serving. The action selected by the planner becomes a one-hot legal target in relative policy order. No Dirichlet perturbation or soft exploration changes the label. Search uses only the acting seat's public snapshot. In 24% of games one learner plays against a shuffled heuristic, v2a and default v3a. In the remainder all four seats use the teacher. Forced decisions and opponent labels are omitted.
+- **Update.** Each generation restarts from the accepted champion with fresh AdamW state. Production uses 2,240 games in shards of 16. The last eight full shards (128 games) are held out. The other 2,112 games supply training rows. Past validation shards remain excluded if the replay window increases. On each legal mask the objective is teacher CE + 0.5 × outcome MSE + 12 × KL(frozen champion ‖ student). LR is 0.000002 and batch size 1,024. Up to three epochs run. Restore the last improving epoch if validation loss stops improving or validation KL exceeds 0.01 nats. Epoch zero is eligible. Check `best_epoch`, `val_kl` and `last_kl` to catch rollbacks. CSV training losses refer to the last attempted epoch and `examples` counts all passes.
+- **Promotion.** Each side uses its own serving settings. Generation zero is original v3a. After a promotion both use the same rollout budget. The 160-game screen skips the full gate if its upper 95% bound is below 25% (at most 29 wins). The separate raw-versus-raw check always runs for 400 games. Skipped full-gate columns stay empty and no data is deleted. Only the independent 2,400-game gate can promote (at least 642 wins). Raw comparisons are diagnostic. A win over generation zero can come from the planner alone.
+- **Finals.** The last three accepted generations, or all if fewer, play 2,000 games per field against three original v3a and three heuristics. Rank qualifying pairs first, then head-to-head, then heuristic rate. Freeze the selection before independent confirmation. Both stages require at least 538 head-to-head wins and 840 heuristic wins per 2,000. The selected model also has to pass the one-core limits. Production publishes only a qualifying accepted model. If none are accepted, production writes a summary with no winner. A nonpublishing run still evaluates the last challenger in that case. Repeated gates can produce chance promotions.
+
+## Six-worker mini-run
+
+The local run used the actual v3a and v2a weights, six workers, 960 games per generation and 32 held-out games. Both generations trained from v3a and selected epoch three. The mini used LR 0.000004, KL weight 4 and cap 0.04. The two generations took 639 and 708 seconds before finals. Total elapsed including finals was 38.02 minutes (2,281.26 seconds). Additional CPU controls shared this machine during part of the run.
+
+| Gen | Choices | Games/h | Validation before → after | KL | Pre /160 | Raw /400 | Gate /480 | Wilson 95% | v3a-plus control /480 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 150,373 | 11,907 | 1.626 → 1.396 | 0.0121 | 41 | 89 | 131 (27.29%) | 23.50–31.45% | 132 |
+| 2 | 151,708 | 10,141 | 1.798 → 1.527 | 0.0134 | 46 | 86 | 138 (28.75%) | 24.88–32.96% | 134 |
+
+Neither passed. The cutoff was 139 wins. Replaying the exact gate boards with v3a-plus gives the control column. Across both gates the fitted weights added only three wins over the same planner with v3a weights (269 versus 266 in 960). This does not demonstrate a learned improvement.
+
+The nonpublishing diagnostic therefore took generation 2 into the finals. Selection on 1,000 games per field gave 269 against default v3a (26.9%, 24.24–29.73%) and 411 against heuristics (41.1%, 38.09–44.18%). Independent confirmation gave 293 (29.3%, 26.56–32.20%) and 420 (42.0%, 38.98–45.08%). Confirmation cannot reverse the failed gate or selection. No trained checkpoint was published.
+
+**Budget choice.** At the independent teacher estimate of 27.875%, the expected count in 480 games is 133.8. Even 800 gives 223 expected wins against a threshold of 225. Production uses 2,400 with 669 expected wins and a cutoff of 642. Assuming independent games at this fixed rate, the nominal chance of passing rises from 31% (480) or 45% (800) to 90% (2,400). The rates are estimates and seat rotations are correlated.
+
+**Update choice.** I retrained from v3a for one pass on the same 146,220 generation 2 training decisions with LR 0.000002, KL weight 12, cap 0.01 and the same validation split. Validation KL fell to 0.000872 and the anchored objective improved from 1.7985 to 1.7596. Losses with different penalty weights are not directly comparable. On 1,600 fresh raw games starting at 5,800,000,000 the smaller update went 404/1,600 (25.25%) versus the three-epoch mini's 398/1,600 (24.88%). Both intervals include 25%. I chose the smaller update's LR, penalty and cap for the larger PC dataset to limit drift. Production allows up to three improving epochs. This exact combination with 2,240 games has not run locally. If `best_epoch` repeatedly stays zero, reduce LR first and inspect `last_kl`. If raw stays flat and only the first promotion wins, compare the weights to v3a-plus with identical serving settings before attributing further gains to learning.
+
+## Launch and monitor
+
+Keep the gitignored `checkpoints/v2a/best.pt` and `checkpoints/v3a/best.pt` in place. The plus checkpoint is optional. From the repo root in PowerShell on the training PC run
 
 ```powershell
 .\scripts\setup_train_machine.ps1
-Get-Item checkpoints/v2a/best.pt, checkpoints/v3a/best.pt
-.\scripts\train_v4.ps1 -Run v4a
+.\scripts\train_v4.ps1
 ```
 
-The launcher holds an exclusive lock and runs in the foreground. In another terminal use
+The default `configs/v4.yaml` names the run `v4b` and requires CUDA. Leave the locked foreground process open. Check for `device=cuda workers=28`. Monitor from another terminal.
 
 ```powershell
-Get-Content runs/v4a/train.log -Tail 20 -Wait
-Import-Csv runs/v4a/generations.csv | Select-Object -Last 5
-Get-Content runs/v4a/progress.json -Tail 25
+Get-Content runs/v4b/train.log -Tail 20 -Wait
+Import-Csv runs/v4b/generations.csv | Select-Object -Last 5 generation,champion,best_epoch,val_kl,pre_wins,skipped,raw_rate,wins,accepted,seconds
+Get-Content runs/v4b/progress.json -Tail 25
 nvidia-smi
-Get-Content runs/v4a/summary.json
+Get-Content runs/v4b/summary.json
 ```
 
-Check for `device=cuda workers=28`. GPU use comes in bursts between CPU self-play and matches. Check the CSV for sampled decisions, games/hour, replay examples, cross-entropy, value MSE, gate results, acceptance and elapsed seconds. Generation zero denotes v3a. The default run allows 512 generations or about 23 hours, whichever comes first. After each gate it estimates the cost of another generation and reserves eight full matches at measured gate speed for the largest possible shortlist and confirmation. This is an estimate. A running generation and the final matches finish even if they take longer.
+The target is 23 hours, including a reserve for up to eight final matches estimated from the pre-gate and gate times. The 512-generation cap is a backstop. A running generation or final match may overrun the estimate. GPU utilization is bursty. The 28-worker RTX 3060 run has not been timed. Retain the full run directory for restart. Repeat the same command after interruption. The manifest checks settings and source hashes. Completed shards, training stages and individual matches are reused. Changed settings require a new run name. Use a different seed offset for a separate experiment.
 
-Repeat the same command to resume. Keep the whole run directory, including compressed replay shards, model files and NumPy exports. Budget roughly 200 MB per generation based on local shard sizes, with headroom for longer games. Only the newest three generations feed the learner. The manifest checks settings and both input digests. Use a fresh run name for changes. Progress is saved during generation and at stage boundaries. Completed shards and final matches are reused. An interrupted learner or gate restarts that stage. Elapsed time excludes downtime and can omit the unfinished portion since the last progress write.
-
-## What changed
-
-- The existing `NeuralBot` reads the embedded search settings. Zero or absent `worlds` preserves the previous planner. The v4 preset searches four sampled worlds with up to six root actions each. Self-play uses two worlds and four actions. The architecture stays at width 512 and four residual blocks. The local results give no evidence that model capacity is the bottleneck.
-- The planner starts from the acting seat's public view and legal IDs. The v3 determinizer deals opponent resources subject to public counts and the bank, samples hidden development cards and deck order, and seeds future rolls and theft independently of the live game. It approximates missing history, including spent non-knight cards. Siblings share the same world. Fixed budgets and seeds make decisions reproducible.
-- The policy prior and heuristic choice order the root actions. A tactical scan checks immediate scoring wins before pruning. A shallow tree branches again during the same turn, typically comparing an immediate purchase with saving resources. The NumPy mirror scores all nonterminal leaves from the root seat's perspective in one batch. The planner takes the best child value within each world, averages across worlds, adds prior and build preferences and applies a softmax with temperature 0.045. This is a limited approximation. Some leaves are off-turn positions and the value head learns from acting positions. Opening settlements retain v3's pair search. Free and setup roads use the heuristic. Robber scoring considers production, visible points and development counts. Those specialized phases use softened scores around the selected move.
-- Each generation starts from the accepted champion, initially v3a. Workers play 4,480 games in shards of 16. In 76% of games all four seats search. The rest mix one searching learner with a heuristic, v2a and v3a in shuffled seats. Only non-forced learner decisions produce examples. The root prior mixes in 12% Dirichlet noise and play samples the improved distribution 18% of the time. Replay stores public features, the mask, relative action probabilities, seat and terminal win indicator. Losses and draws have target zero.
-- The CUDA learner shuffles shards and rows and trains for one epoch on the replay window with AdamW, masked soft-target cross-entropy and outcome MSE. Each challenger plays 800 games with three copies of the incumbent using their serving searches. Promotion requires the lower 95% Wilson bound to exceed 25%. Rejected weights never become the next teacher. Their self-play data remains eligible for replay.
-
-## League and publication
-
-Each board seed is played four times, rotating every entry through every seat. Fields share the same boards across candidates. The table reports per-seat wins, appearances, rate, Wilson endpoints and share of game wins. Draws stay in the denominators. Wilson intervals are nominal because rotations on one board can be correlated. Repeated gates also give multiple opportunities for a chance promotion.
-
-For generation g, training starts at 11,000,000,000 + 1,000,000 g and gating at 21,000,000,000 + 1,000,000 g. Selection starts at 31,000,000,000 and confirmation at 41,000,000,000. Nonpublishing runs add 50,000,000,000 to these bases. Use a fresh seed for each separate audit.
+For production generation g, add 1,000,000 × g to each of 211 billion (training), 321 billion (pre-gate), 331 billion (raw) and 221 billion (full gate). Selection and confirmation start at 231 and 241 billion. Mini adds 50 billion to each. These ranges exclude v4a, development screens and serving audits. Evaluation uses four rotations per board with draws retained in the denominator.
 
 ```powershell
-.venv\Scripts\python.exe -m catan.rl.league checkpoints/v3a/best.pt --tree --games 320 --workers 6 --seed 4200000000
-.venv\Scripts\python.exe -m catan.rl.league runs/v4a/gen-1.pt --field candidate,candidate,v3a,v3a --seed 4500000000
-.venv\Scripts\python.exe -m catan.rl.league runs/v4a/gen-1.pt --field candidate,v3a,heuristic,v2a --seed 4600000000
-```
-
-The first command overrides the candidate's search with the v4 serving preset. The others use embedded settings. The default field is one candidate and three v3a search bots.
-
-The last three accepted generations, or all if fewer, each play 2,000 games against three v3a search bots and 2,000 against three heuristics. Candidates qualifying on both measures rank first, then head-to-head win rate, then heuristic win rate. The choice freezes before another 2,000 games per field on independent boards. Both stages require a head-to-head lower bound above 25% and at least 42% against heuristics. The aspirational rates are 32% and 48%. Only a qualifying, confirmed champion gets `checkpoints/<run>/best.pt` and `best.json`. Otherwise read `published: false` in the run summary. Smoke always disables publication and exercises the final stages with the latest challenger if none passed.
-
-## CPU measurements
-
-```powershell
-.\scripts\train_v4.ps1 -Run smoke-v4-verified -Config configs/smoke_v4.yaml
+.\scripts\train_v4.ps1 -Config configs/smoke_v4.yaml
+.\scripts\train_v4.ps1 -Config configs/mini_v4.yaml
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-The final smoke run took 16.32 seconds on Windows with CPU PyTorch 2.8.0. A repeat skipped the completed run in 1.75 seconds. Four games per generation produced 559 and 884 examples. Gate scores were 0/4 and 1/4. Generation two scored 1/4 against v3a and 2/4 against heuristics in diagnostic selection, then 1/4 and 3/4 in confirmation. Neither generation passed. All 116 tests passed with a workspace pytest temporary directory and the cache plugin disabled.
+I also checked the original checkpoint files with rotating learner seats over four games each from seed 5,900,000,000. All 154 v1 and 188 v2a decisions matched direct greedy inference. All 207 v3a decisions matched the original rollout implementation from git.
 
-A separate six-worker pilot with production search and mixing, 96 games and eight games per shard recorded 14,507 decisions at **18,895 games/hour** including shard writes. The pilot challenger lost its small gate with 6/32 wins. This measures local self-play throughput only. The RTX 3060 and 28-worker throughput are unmeasured.
-
-All comparisons below used unchanged v3a weights. The first two rows use the legacy evaluator's 320 consecutive seeds starting at 4,100,000,000 with rotating seats. The last two use the league's four rotations per seed.
-
-| Search | Opponents | First seed | Wins | Rate | 95% Wilson |
-| --- | --- | ---: | ---: | ---: | ---: |
-| v3 | 3 heuristic | 4,100,000,000 | 138/320 | 43.1% | 37.8-48.6% |
-| v4 | 3 heuristic | 4,100,000,000 | 128/320 | 40.0% | 34.8-45.5% |
-| v4 | 3 v3a with search | 4,200,000,000 | 82/320 | 25.6% | 21.2-30.7% |
-| v4 | 3 heuristic | 4,400,000,000 | 250/640 | 39.1% | 35.4-42.9% |
-
-An ore-heavy static opening won 103/320 against heuristics. Restoring the original opening raised that to 126/320. Build preferences and leader-aware robber scoring yielded 128/320. A second opening variant using two rankings of intervening picks scored 122/320 and tied the direct result at 82/320. Extra trade and development bonuses won 129/320, too little improvement to retain. These are development comparisons on reused seeds. The fresh heuristic result remains below the requested floor.
-
-Single-core timings cover non-forced `NeuralBot.act` calls over 20 games per planner against three heuristics, rotating seats from seed 4,300,000,000. The process was pinned to logical CPU 0 with single-thread BLAS and Torch. Set `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `OMP_NUM_THREADS` to 1 before starting the server. Loading, networking and queues are excluded.
-
-| Planner | Decisions | Mean | p95 | Max |
-| --- | ---: | ---: | ---: | ---: |
-| v3 | 1,090 | 4.17 ms | 8.47 ms | 33.90 ms |
-| v4 | 1,006 | 4.40 ms | 8.93 ms | 26.31 ms |
+The two-generation smoke completed through both final fields. The full suite passed 125 tests using a workspace temporary directory and the pytest cache disabled. The first concurrent run timed out in the existing browser-loop test. The idle rerun passed with one Starlette deprecation warning.

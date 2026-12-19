@@ -1,0 +1,23 @@
+run: v4b-mini
+seed_offset: 200000000000
+device: cpu
+workers: 6
+publish: false
+check_latency: true
+hours: 1.5
+generations: 2
+window: 1
+validation_shards: 4
+pre_games: 160
+raw_games: 400
+gate_games: 480
+final_games: 1000
+serving: &rollouts {draft: true, samples: 5, top_k: 3, seed: 7301}
+sampling:
+  games: 960
+  shard: 8
+  mixed: 0.24
+  noise: 0
+  explore: 0
+  search: *rollouts
+training: {epochs: 3, batch: 1024, lr: 0.000004, value_weight: 0.5, kl_weight: 4, max_kl: 0.04}
