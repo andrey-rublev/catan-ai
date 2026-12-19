@@ -12,7 +12,7 @@ usage must stay small.
    - If green, commit in about 3 focused commits, push, and mark it `[x]` with a one-line result.
    - If red, relaunch it with a `--message` file that pastes the failures. Use `--resume <thread>` (the thread id is in `logs/agents/<name>.jsonl`).
 3. Launch the next unchecked laptop item with `powershell -File tools\launch_astra.ps1 -Brief tasks\<file> -Name <name>`.
-   It runs detached and survives the session. `astra.py` waits for Codex usage resets by itself.
+   It runs through Windows Task Scheduler (task `catan-astra-<name>`) and survives the session. To resume a dead or failed agent, add `-Resume <thread> [-Message <file>]`. An agent whose status log has no DONE and no running `astra.py` process has died: resume it. `astra.py` waits for Codex usage resets by itself.
 4. PC training:
    - **Run finished** (summary.json exists):
      - Evaluate its `best.pt`, if any, on the PC with `catan.rl.serving --checkpoint <best> --seed <fresh> --games 2400 --workers 28`
@@ -52,3 +52,4 @@ usage must stay small.
 
 ## Log
 - 2026-12-19: autopilot set up. v3a-plus is the Hard AI (27.5% vs 3×v3a, 41.7% vs heuristics, 2400 fresh games each).
+- 2026-12-19 06:47: bot_styles agent died at 03:32 with its launching session. The launcher now uses Task Scheduler. Resumed it. v4b: 57 generations, 1 accepted (gen 1), later gates 573-611/2400 (642 needed).
