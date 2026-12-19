@@ -1,0 +1,38 @@
+# Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
+
+The orchestrator (Claude) wakes twice a day, runs `python tools/autopilot_status.py`, and advances this queue.
+Astra (Codex `gpt-6.3-astra`) does all coding. Claude only launches, verifies (pytest), commits (~3 commits per large
+change, no Claude attribution), pushes, deploys to the PC and records progress here. Codex usage can be spent fully. Claude
+usage must stay small.
+
+## Rules for each wake-up
+1. Run `python tools/autopilot_status.py`. If an Astra agent is running, don't start another one that touches the same directories.
+2. If an agent finished (its status log ends in DONE) and isn't yet marked done below:
+   - Run `.venv\Scripts\python.exe -m pytest -q`.
+   - If green, commit in about 3 focused commits, push, and mark it `[x]` with a one-line result.
+   - If red, relaunch it with a `--message` file that pastes the failures. Use `--resume <thread>` (the thread id is in `logs/agents/<name>.jsonl`).
+3. Launch the next unchecked laptop item with `powershell -File tools\launch_astra.ps1 -Brief tasks\<file> -Name <name>`.
+   It runs detached and survives the session. `astra.py` waits for Codex usage resets by itself.
+4. PC training:
+   - **Run finished** (summary.json exists):
+     - Evaluate its `best.pt`, if any, on the PC with `catan.rl.serving --checkpoint <best> --seed <fresh> --games 2400 --workers 28`
+       against v3a-plus.
+     - Install it on the laptop under `checkpoints/<run>/` only if it beats v3a-plus head to head with a lower 95% bound above 25%,
+       and stays ≥ 41% vs heuristics.
+     - Then start the next PC item.
+   - **PC rebooted and the run died unfinished:** relaunch the same command. It resumes.
+   - **0 accepted generations after about 12 h:** let it finish anyway, but note it here.
+5. Append a dated line to the log at the bottom. Keep wake-ups short.
+
+## Queue
+- [ ] PC: v4b training (started 2026-12-19 ~02:30, ~23 h). Evaluate and install if it beats v3a-plus.
+- [ ] Laptop: `tasks/11_bot_styles.md` (name `bot_styles`). Varied opponent styles + gauntlet eval.
+- [ ] Laptop: `tasks/12_trading.md` (name `trading`). Player-to-player trading in engine, bots, UI; old models stay compatible.
+- [ ] Laptop: `tasks/13_ui_polish.md` (name `ui_polish`). Premium UI pass with Playwright review.
+- [ ] Laptop then PC: write `tasks/14_rl_v5.md` (Claude, short) once trading is in. Train with trades and the style pool as opponents,
+      start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
+- [ ] If the queue is empty: have Astra write and run its own next improvement brief (stronger search within latency,
+      endgame tactics, opening book, evaluation vs styles), one at a time.
+
+## Log
+- 2026-12-19: autopilot set up. v3a-plus is the Hard AI (27.5% vs 3×v3a, 41.7% vs heuristics, 2400 fresh games each).
