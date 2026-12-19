@@ -6,7 +6,8 @@ change, no Claude attribution), pushes, deploys to the PC and records progress h
 usage must stay small.
 
 ## Rules for each wake-up
-1. Run `python tools/autopilot_status.py`. If an Astra agent is running, don't start another one that touches the same directories.
+1. Run `python tools/autopilot_status.py`. Codex usage is to be used heavily. Keep up to 3 Astra agents running at once, as long as
+   no two own the same files or directories. When committing while others run, `git add` only the finished agent's paths.
 2. If an agent finished (its status log ends in DONE) and isn't yet marked done below:
    - Run `.venv\Scripts\python.exe -m pytest -q`.
    - If green, commit in about 3 focused commits, push, and mark it `[x]` with a one-line result.
@@ -28,6 +29,7 @@ usage must stay small.
 - [ ] PC: v4b training (started 2026-12-19 ~02:30, ~23 h). Evaluate and install if it beats v3a-plus.
 - [ ] Laptop: `tasks/11_bot_styles.md` (name `bot_styles`). Varied opponent styles + gauntlet eval.
 - [ ] Laptop: `tasks/12_trading.md` (name `trading`). Player-to-player trading in engine, bots, UI; old models stay compatible.
+- [ ] Laptop: `tasks/15_search_v2.md` (name `search_v2`). Smarter serving search using the unused latency budget.
 - [ ] Laptop: `tasks/13_ui_polish.md` (name `ui_polish`). Premium UI pass with Playwright review.
 - [ ] Laptop then PC: write `tasks/14_rl_v5.md` (Claude, short) once trading is in. Train with trades and the style pool as opponents,
       start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
@@ -53,3 +55,4 @@ usage must stay small.
 ## Log
 - 2026-12-19: autopilot set up. v3a-plus is the Hard AI (27.5% vs 3×v3a, 41.7% vs heuristics, 2400 fresh games each).
 - 2026-12-19 06:47: bot_styles agent died at 03:32 with its launching session. The launcher now uses Task Scheduler. Resumed it. v4b: 57 generations, 1 accepted (gen 1), later gates 573-611/2400 (642 needed).
+- 2026-12-19 ~07:00: Codex reset. Running 3 agents in parallel: bot_styles, ui_polish, search_v2. trading waits for bot_styles and ui_polish, since it shares bots/, web/ and server/.
