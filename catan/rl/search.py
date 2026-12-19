@@ -27,6 +27,10 @@ class SearchConfig:
     simulations: int = 6  # root branches per world
     draft: bool = False
     routes: bool = False
+    economy: bool = False
+    adaptive: bool = False
+    connect: bool = False
+    forecast: bool = False
 
     def __post_init__(self) -> None:
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
@@ -157,9 +161,13 @@ class SearchBot:
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
         p = view.player
-        if self.config.draft:
+        if self.config.forecast:
+            from .forecast import forecast
+            return forecast(self, view, moves, rng, prior)
+        if self.config.draft or self.config.economy or self.config.connect:
             from .draft import opening
-            return opening(view, moves, prior)
+            return opening(view, moves, prior, economy=self.config.economy,
+                           connect=self.config.connect)
         if view.setup_index >= 4:
             first = view.owners.index(p)
             return max(moves, key=lambda i: _pair(view, first, i - 77) + prior[i])
@@ -176,13 +184,21 @@ class SearchBot:
 
         return max(moves, key=score)
 
-    def _advance(self, sim: Game, p: int, end: int) -> None:
+    def _advance(self, sim: Game, p: int, end: int, dice: Random | None = None) -> None:
         while not sim.is_over:
             s = sim.state
             if s.turn >= end and s.turn_player == p and s.phase == Phase.MAIN:
                 return
             moves = sim.legal_actions()
-            sim.step(self.fast.act(sim, moves))
+            action = self.fast.act(sim, moves)
+            if dice is not None and action == 0:
+                # Steals may consume a different number of random bits in each
+                # branch. Keep the nth roll paired even after such divergence.
+                s.rng, dice = dice, s.rng
+                sim.step(action)
+                s.rng, dice = dice, s.rng
+            else:
+                sim.step(action)
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         if not len(legal_actions) or game.state.num_players != 4:
@@ -199,9 +215,9 @@ class SearchBot:
             from .tree import _robber
             return _robber(view, moves)
         route, award = None, False
-        if self.config.routes and any(5 <= i < 77 for i in moves):
-            from .routes import extension
-            route, award = extension(view, moves)
+        if (self.config.routes or self.config.connect) and any(5 <= i < 77 for i in moves):
+            from .routes import connection, extension
+            route, award = (connection if self.config.connect else extension)(view, moves)
             if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD):
                 return route
         if view.phase in (Phase.SETUP_ROAD, Phase.FREE_ROAD, Phase.ROBBER):
@@ -225,6 +241,8 @@ class SearchBot:
             baseline = route
         if baseline not in candidates:
             candidates.append(baseline)
+        if cfg.connect and route is not None and route not in candidates:
+            candidates.append(route)
         if view.my_vp >= 8:
             # Never prune an immediate deterministic win (including awards).
             world = determinize(view, rng)
@@ -237,6 +255,15 @@ class SearchBot:
         scores = np.array([cfg.prior * (prior[i] + 0.5 * (i == baseline)) for i in candidates])
         if route in candidates:
             scores[candidates.index(route)] += .18 if award else .055 if baseline == route else 0.
+            if cfg.connect:
+                # Prefer extending a useful trail to an arbitrary road, without
+                # forcing a purchase instead of saving for a settlement.
+                for j, move in enumerate(candidates):
+                    if 5 <= move < 77 and move != route:
+                        scores[j] -= .14
+        if cfg.adaptive:
+            from .adaptive import race
+            return race(self, view, candidates, scores, rng)
         leaves, indices = [], []
         for _ in range(cfg.samples):
             world = determinize(view, rng)

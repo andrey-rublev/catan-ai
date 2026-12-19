@@ -7,7 +7,32 @@ from catan.engine import PublicView
 from .search import _income
 
 
-def opening(view: PublicView, moves: Sequence[int], prior: dict[int, float]) -> int:
+def _economy(total: np.ndarray, right: np.ndarray, generic: np.ndarray,
+             match: np.ndarray) -> np.ndarray:
+    """Estimate purchasing power over 36 rolls, including the second hand."""
+    supply = total + 1.35 * (right > 0)
+    rates = np.where(match, 2, np.where(generic[..., None], 3, 4))
+    # Two alternative early build plans. Discount surplus at actual trade
+    # rates and credit flexible pairs that support either path.
+    def plan(demand: list[int]) -> np.ndarray:
+        wanted = np.minimum(supply, demand)
+        trades = ((supply - wanted) / rates).sum(-1)
+        return wanted.sum(-1) + 1.3 * trades
+
+    army = plan([1, 1, 5, 9, 11])  # two cities, five cards and a road
+    expand = plan([6, 6, 5, 7, 6])  # four roads, two sites, three cards, one city
+    return (.65 * np.maximum(army, expand) + .35 * army
+            + .4 * np.minimum(total[..., 3], total[..., 4]) + 1.3 * generic)
+
+
+def opening(view: PublicView, moves: Sequence[int], prior: dict[int, float],
+            *, economy: bool = False, connect: bool = False) -> int:
+    scores = opening_scores(view, moves, prior, economy=economy, connect=connect)
+    return moves[int(scores.argmax())]
+
+
+def opening_scores(view: PublicView, moves: Sequence[int], prior: dict[int, float],
+                   *, economy: bool = False, connect: bool = False) -> np.ndarray:
     vertices = np.asarray(moves) - 77
     income = np.array([_income(view, i) for i in range(54)])
     ports = np.array(view.board.vertex_harbor)
@@ -23,10 +48,27 @@ def opening(view: PublicView, moves: Sequence[int], prior: dict[int, float]) -> 
     value += (match * np.maximum(total - 2, 0)).sum(-1) * .8 + 2.3 * generic
     value += .65 * ((right > 0) @ weights)
     value += .6 * np.minimum(total.min(-1), 2)
+    if economy:
+        value = .22 * value + .88 * _economy(total, right, generic, match)
+    if connect:
+        from .routes import distances
+        # A pair producing both road inputs can race for expansion. The first
+        # road is fixed by our return pick, so use its actual endpoint then.
+        value += 1.05 * np.minimum(5, total[..., :2].min(-1))
+        value += .35 * np.minimum(4, total.min(-1))
+        if view.setup_index < 4:
+            distance = np.array([distances(view, v) for v in range(54)])
+            value += .7 * np.clip(6 - distance, 0, 3)
+        else:
+            first = view.owners.index(view.player)
+            edge = view.roads.index(view.player)
+            tip = sum(view.board.edge_vertices[edge]) - first
+            distance = np.array(distances(view, tip, blocked=first))
+            value[first] += 1.25 * np.clip(5 - distance, 0, 3)
     policy = np.array([prior[i] for i in moves])
     if view.setup_index >= 4:
         first = view.owners.index(view.player)
-        return moves[int((value[first, vertices] + policy).argmax())]
+        return value[first, vertices] + policy
 
     available = np.zeros(54, bool)
     available[vertices] = True
@@ -72,4 +114,4 @@ def opening(view: PublicView, moves: Sequence[int], prior: dict[int, float]) -> 
         return np.where(free, value[vertices], -np.inf).max(-1) - .65 * cost
 
     score = .55 * forecast(True) + .45 * forecast(False)
-    return moves[int((score + policy).argmax())]
+    return score + policy
