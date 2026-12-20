@@ -12,12 +12,13 @@ from time import perf_counter
 import numpy as np
 
 from catan.bots import STYLES, HeuristicBot
-from catan.engine import ActionType as K, Game, decode
+from catan.engine import TRADE_ACTION_SPACE_SIZE, ActionType as K, Game, decode
 from .encode import TO_ENGINE, decision
 from .evaluate import wilson
 from .rollout import predict
 from .search import SearchBot, SearchConfig
 from .train import worker_pool
+from .trading import TradeBot, room_moves
 
 
 @dataclass(frozen=True)
@@ -33,12 +34,14 @@ class Player:
             if self.weights is not None or self.search is not None:
                 raise ValueError("A bot style cannot also specify model weights or search")
 
-    def build(self) -> HeuristicBot | SearchBot:
+    def build(self, *, player_trades: bool = False) -> HeuristicBot | SearchBot | TradeBot:
         if self.style is not None:
             return STYLES[self.style]()
         if self.weights is None:
             return HeuristicBot()
         with np.load(self.weights) as data:
+            if player_trades or len(data["policy.bias"]) == TRADE_ACTION_SPACE_SIZE:
+                return TradeBot(dict(data), self.search)
             return SearchBot(dict(data), self.search) if self.search else Greedy(dict(data))
 
 
@@ -85,17 +88,18 @@ def _lineup(field: list[str], board_seed: int) -> list[str]:
 
 
 def _matches(entries: dict[str, Player], field: list[str], seed: int, indices: range,
-             mixed: bool, profile: bool) -> _Results:
-    bots = {player: player.build() for player in dict.fromkeys(entries.values())}
+             mixed: bool, profile: bool, player_trades: bool = False) -> _Results:
+    bots = {player: player.build(player_trades=player_trades)
+            for player in dict.fromkeys(entries.values())}
     results = _Results()
     for index in indices:
         board_seed = seed + index // 4
         names = _lineup(field, board_seed) if mixed else field
         seats = [bots[entries[name]] for name in names]
         results.seats.update(names)
-        game = Game.new(seed=board_seed)
+        game = Game.new(seed=board_seed, player_trades=player_trades)
         while not game.is_over:
-            moves = game.legal_actions()
+            moves = room_moves(game) if player_trades else game.legal_actions()
             entry = (game.current_player - index) % 4
             move = moves[0] if len(moves) == 1 else seats[entry].act(game, moves)
             if profile and entry == 0:
@@ -118,7 +122,8 @@ def _rate(wins: int, seats: int) -> dict:
 
 
 def match(pool: Executor, workers: int, players: dict[str, Player], field: list[str],
-          games: int, seed: int, *, mixed: bool = False, profile: bool = False) -> dict:
+          games: int, seed: int, *, mixed: bool = False, profile: bool = False,
+          player_trades: bool = False) -> dict:
     """In mixed mode, field[0] faces three distinct draws from field[1:] per board."""
     if workers < 1 or games < 4 or games % 4:
         raise ValueError("Expected positive workers and complete seat rotations")
@@ -130,7 +135,8 @@ def match(pool: Executor, workers: int, players: dict[str, Player], field: list[
     start = perf_counter()
     count = min(games, workers)
     entries = {k: players[k] for k in field}
-    tasks = [pool.submit(_matches, entries, field, seed, range(i, games, count), mixed, profile)
+    tasks = [pool.submit(_matches, entries, field, seed, range(i, games, count), mixed, profile,
+                         player_trades)
              for i in range(count)]
     totals = _Results()
     for task in tasks:
@@ -144,6 +150,8 @@ def match(pool: Executor, workers: int, players: dict[str, Player], field: list[
              for name in entries if totals.seats[name]}
     result = dict(field=field, seed=seed, games=games, draws=games - totals.wins.total(),
                   table=table, seconds=perf_counter() - start)
+    if player_trades:
+        result["player_trades"] = True
     if mixed:
         result["mixed"] = True
         result["candidate_against"] = {
@@ -163,6 +171,7 @@ def main() -> None:
                         help="styles for three random opponents, or four comma-separated names "
                              f"(candidate, heuristic, v2a, v3a, {', '.join(STYLES)})")
     parser.add_argument("--profile", action="store_true", help="count first entry actions and awards")
+    parser.add_argument("--player-trades", action="store_true")
     parser.add_argument("--tree", action="store_true", help="override candidate with original v4a tree")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--games", type=int, default=200)
@@ -192,7 +201,7 @@ def main() -> None:
             if name in field:
                 players[name] = export(Path("checkpoints") / name / "best.pt", dest / f"{name}.npz")
         match(pool, args.workers, players, field, args.games, args.seed,
-              mixed=mixed, profile=args.profile)
+              mixed=mixed, profile=args.profile, player_trades=args.player_trades)
 
 
 if __name__ == "__main__":

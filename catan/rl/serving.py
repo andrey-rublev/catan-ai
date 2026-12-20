@@ -40,15 +40,22 @@ def _pin() -> None:
         raise RuntimeError("This platform does not support the one-core audit")
 
 
-def latency(checkpoint: Path, seed: int, games: int = 20) -> dict:
+def load_bot(checkpoint: Path, *, trades: bool = True):
+    """Load the same checkpoint adapter used by four-seat rooms."""
     from .agent import NeuralBot
-    bot = NeuralBot(checkpoint)
+    return NeuralBot(checkpoint, trades=trades)
+
+
+def latency(checkpoint: Path, seed: int, games: int = 20) -> dict:
+    from .trading import room_moves
+    bot = load_bot(checkpoint)
+    trades = bot.model.trades
     rival = HeuristicBot()
     timings = []
     for i in range(games):
-        game = Game.new(seed=seed + i)
+        game = Game.new(seed=seed + i, player_trades=trades)
         while not game.is_over:
-            moves = game.legal_actions()
+            moves = room_moves(game) if trades else game.legal_actions()
             if len(moves) == 1:
                 action = moves[0]
             elif game.current_player == i % 4:
@@ -199,11 +206,24 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--games", type=int, default=1000)
     parser.add_argument("--search2", choices=SEARCH2)
+    parser.add_argument("--player-trades", action="store_true",
+                        help="audit a trade-enabled candidate against Hard and the styles")
     publish = parser.add_mutually_exclusive_group()
     publish.add_argument("--publish-plus", action="store_true")
     publish.add_argument("--publish-search2", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
+    if args.player_trades:
+        if args.publish_plus or args.publish_search2 or args.search2:
+            parser.error("Trade audits cannot publish legacy presets")
+        from .v5 import evaluate_candidate
+        with TemporaryDirectory() as folder, worker_pool(args.workers) as pool:
+            dest = Path(folder)
+            candidate = export(args.checkpoint, dest / "candidate.npz")
+            champion = export(Path("checkpoints/v3a-search2/best.pt"), dest / "champion.npz")
+            evaluate_candidate(pool, args.workers, candidate, champion, args.games,
+                               args.games, args.seed, dest)
+        return
     if args.publish_search2 and not args.search2:
         parser.error("--publish-search2 requires --search2")
     if args.search2:
