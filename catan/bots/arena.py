@@ -43,11 +43,12 @@ def _wilson(wins: int, n: int) -> tuple[float, float]:
             1.0 if wins == n else (center + radius) / total)
 
 
-def _play(index: int, *, bots: tuple[Bot, ...], seed: int) -> tuple[int | None, int, tuple[int, ...]]:
+def _play(index: int, *, bots: tuple[Bot, ...], seed: int,
+          player_trades: bool) -> tuple[int | None, int, tuple[int, ...]]:
     # Seeds depend on entry and game index, never on process scheduling.
     rng = Random(f"{seed}:{index}")
     n = len(bots)
-    game = Game.new(n, seed=rng.getrandbits(128))
+    game = Game.new(n, seed=rng.getrandbits(128), player_trades=player_trades)
     players = []
     for bot in bots:
         policy_seed = rng.getrandbits(128)
@@ -63,7 +64,8 @@ def _play(index: int, *, bots: tuple[Bot, ...], seed: int) -> tuple[int | None, 
     return game.winner, game.state.turn, scores
 
 
-def play_match(bots: Sequence[Bot], n_games: int, seed: int = 0, workers: int = 1) -> MatchResult:
+def play_match(bots: Sequence[Bot], n_games: int, seed: int = 0, workers: int = 1,
+               *, player_trades: bool = False) -> MatchResult:
     """Return one row per input entry. Draws count in every denominator.
 
     Use stateless bots or implement for_game(seed) to return a fresh policy.
@@ -75,7 +77,7 @@ def play_match(bots: Sequence[Bot], n_games: int, seed: int = 0, workers: int = 
     if n_games < 1 or workers < 1:
         raise ValueError("Games and workers must be positive")
 
-    play = partial(_play, bots=tuple(bots), seed=seed)
+    play = partial(_play, bots=tuple(bots), seed=seed, player_trades=player_trades)
     if workers == 1:
         results = map(play, range(n_games))
     else:
@@ -112,14 +114,17 @@ def main() -> None:
     parser.add_argument("--games", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--player-trades", action="store_true")
     args = parser.parse_args()
-    types = {"random": RandomBot, "heuristic": HeuristicBot, **STYLES}
+    types = {"random": RandomBot, "heuristic": HeuristicBot, **STYLES,
+             "disabled": partial(HeuristicBot, trades=False),
+             "responder": partial(HeuristicBot, propose=False)}
     try:
         bots = [types[name.strip()]() for name in args.bots.split(",")]
     except KeyError as exc:
         parser.error(f"Unknown bot {exc.args[0]!r}. Choose from {', '.join(types)}.")
     try:
-        result = play_match(bots, args.games, args.seed, args.workers)
+        result = play_match(bots, args.games, args.seed, args.workers, player_trades=args.player_trades)
     except ValueError as exc:
         parser.error(str(exc))
     print(f"{result.n_games} games, seed {args.seed}, {result.draws} draws, "

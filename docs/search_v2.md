@@ -95,6 +95,11 @@ digests against the audit, reloads the staged checkpoint, compares every
 parameter with v3a and verifies the embedded settings. It refuses an existing
 `checkpoints/v3a-search2` directory. All new flags default off.
 
+Publication stages files directly under `checkpoints` so they inherit the
+same Windows permissions as other models. The existing search2 directory
+and both files had inheritance restored. The server lists readable models
+and automatically selects the newest `best.pt` it can open.
+
 In a replay of the real checkpoints against three heuristics, all 233 v3a
 and 194 v3a-plus non-forced choices matched the pre-change planner. The four
 games per checkpoint rotated seats from 7,011,000,000. The tests also compare

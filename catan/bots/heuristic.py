@@ -2,7 +2,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from catan.engine import DESERT, GENERIC, Game, Phase, PublicView, decode
+from catan.engine import DESERT, GENERIC, Game, Phase, PublicView, bundle, decode
+from catan.engine import actions as A
 from catan.engine import ActionType as K
 
 # Costs and production vectors are in Resource order.
@@ -138,11 +139,74 @@ class _Position:
                                            self.income[decode(i).b]), default=None)
 
 
+def _leader(view: PublicView, seat: int) -> bool:
+    scores = view.visible_vp
+    return scores[seat] >= 8 or (scores[seat] == max(scores) > min(scores))
+
+
+def _value(hand: Sequence[int], goals: list[Cost]) -> int:
+    """Value affordable and nearly affordable builds in priority order."""
+    total = 0
+    for cost in goals:
+        gap = sum(max(0, c - h) for c, h in zip(cost, hand))
+        if gap <= 2:
+            priority = 4 if cost in (CITY, SETTLEMENT) else 2 if cost == DEV else 1
+            total += priority * (8, 3, 1)[gap]
+    return total
+
+
+def _reply(view: PublicView, moves: Sequence[int], weights: HeuristicWeights) -> int:
+    if view.player == view.turn_player:
+        partners = [i for i in moves if i >= A.CONFIRM and not _leader(view, i - A.CONFIRM)]
+        return min(partners, key=lambda i: view.visible_vp[i - A.CONFIRM], default=A.CANCEL)
+    if A.ACCEPT not in moves or _leader(view, view.turn_player):
+        return A.DECLINE
+    assert view.pending_offer is not None
+    _, give, want = decode(view.pending_offer)
+    receive, n = bundle(give)
+    pay, price = bundle(want)
+    if price > n:
+        return A.DECLINE
+    after = list(view.resources)
+    after[receive] += n
+    after[pay] -= price
+    goals = _Position(view, weights).goals()
+    return A.ACCEPT if _value(after, goals) > _value(view.resources, goals) else A.DECLINE
+
+
+def _offer(pos: _Position, moves: Sequence[int], goals: list[Cost]) -> int | None:
+    """Ask once, using surplus to finish a build. Only infer aggregate supply."""
+    v = pos.view
+    if v.offers or not any(q != v.player and count and not _leader(v, q)
+                           for q, count in enumerate(v.resource_counts)):
+        return None
+    hand = v.resources
+    for cost in goals:
+        need = pos.missing(cost)
+        if not 1 <= len(need) <= 2 or need[0] != need[-1]:
+            continue
+        r = need[0]
+        if 19 - v.bank[r] - hand[r] < len(need):
+            continue
+        surplus = [j for j in range(5) if hand[j] - cost[j] >= len(need)]
+        if not surplus:
+            continue
+        give = max(surplus, key=lambda j: (hand[j] - cost[j], pos.income[j]))
+        offset = 5 * (len(need) - 1)
+        offer = A.encode(A.Action(K.OFFER, give + offset, r + offset))
+        if offer in moves:
+            return offer
+    return None
+
+
 class HeuristicBot:
     name = "heuristic"
 
-    def __init__(self, weights: HeuristicWeights = HeuristicWeights()) -> None:
+    def __init__(self, weights: HeuristicWeights = HeuristicWeights(), *,
+                 trades: bool = True, propose: bool = True) -> None:
         self.weights = weights
+        self.trades = trades
+        self.propose = propose
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         if len(legal_actions) == 1:
@@ -151,6 +215,10 @@ class HeuristicBot:
 
     def choose(self, view: PublicView, legal_actions: Sequence[int]) -> int:
         """Snapshot-only entry point for callers that already encode a view."""
+        if view.pending_offer is not None:
+            if not self.trades:
+                return A.CANCEL if view.player == view.turn_player else A.DECLINE
+            return _reply(view, legal_actions, self.weights)
         moves: dict[K, list[int]] = {}
         for i in legal_actions:
             moves.setdefault(decode(i).kind, []).append(i)
@@ -220,6 +288,10 @@ class HeuristicBot:
                 trade = pos.trade(moves[K.TRADE], cost)
                 if trade is not None:
                     return trade
+        if self.trades and self.propose and K.OFFER in moves:
+            offer = _offer(pos, moves[K.OFFER], goals)
+            if offer is not None:
+                return offer
         return moves[K.END_TURN][0]
 
     def _robber(self, view: PublicView, i: int) -> tuple[bool, float]:

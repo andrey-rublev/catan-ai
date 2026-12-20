@@ -8,8 +8,8 @@ from .heuristic import CITY, DEV, HeuristicBot, HeuristicWeights, _Position
 class CityBot(HeuristicBot):
     name = "city"
 
-    def __init__(self) -> None:
-        super().__init__(HeuristicWeights(resource_value=(0.95, 0.95, 1.0, 1.45, 1.55)))
+    def __init__(self, *, trades: bool = True) -> None:
+        super().__init__(HeuristicWeights(resource_value=(0.95, 0.95, 1.0, 1.45, 1.55)), trades=trades)
 
     def choose(self, view: PublicView, legal_actions: Sequence[int]) -> int:
         choice = super().choose(view, legal_actions)
@@ -24,9 +24,9 @@ class CityBot(HeuristicBot):
 class RoadBot(HeuristicBot):
     name = "road"
 
-    def __init__(self) -> None:
+    def __init__(self, *, trades: bool = True) -> None:
         super().__init__(HeuristicWeights(resource_value=(1.2, 1.2, 1.0, 1.23, 1.12),
-                                          road_discount=0.85))
+                                          road_discount=0.85), trades=trades)
 
     def choose(self, view: PublicView, legal_actions: Sequence[int]) -> int:
         choice = super().choose(view, legal_actions)
@@ -55,8 +55,8 @@ class RoadBot(HeuristicBot):
 class ArmyBot(HeuristicBot):
     name = "army"
 
-    def __init__(self) -> None:
-        super().__init__(HeuristicWeights(resource_value=(0.95, 0.95, 1.1, 1.35, 1.3)))
+    def __init__(self, *, trades: bool = True) -> None:
+        super().__init__(HeuristicWeights(resource_value=(0.95, 0.95, 1.1, 1.35, 1.3)), trades=trades)
 
     def choose(self, view: PublicView, legal_actions: Sequence[int]) -> int:
         # Resume normal building once we have enough knights to take the award.
@@ -81,10 +81,10 @@ class ArmyBot(HeuristicBot):
 class PortBot(HeuristicBot):
     name = "port"
 
-    def __init__(self) -> None:
+    def __init__(self, *, trades: bool = True) -> None:
         # Favor high output and discounted conversions over resource diversity.
         super().__init__(HeuristicWeights(diversity=0.6, scarcity=2.0, generic_port=4.0,
-                                          specific_port=0.95, road_discount=0.8))
+                                          specific_port=0.95, road_discount=0.8), trades=trades)
 
 
 class RaiderBot(HeuristicBot):

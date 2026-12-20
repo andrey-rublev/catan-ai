@@ -5,8 +5,10 @@ import json
 import os
 from dataclasses import asdict
 from pathlib import Path
+from shutil import rmtree
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from uuid import uuid4
 
 import numpy as np
 import yaml
@@ -115,16 +117,23 @@ def publish_search2(root: Path, report: dict) -> bool:
         if hashlib.sha256(path.read_bytes()).hexdigest() != report[key]:
             raise ValueError(f"Checkpoint changed since audit: {path}")
     data = torch.load(source, map_location="cpu", weights_only=True)
-    with TemporaryDirectory(dir=checkpoints) as folder:
-        stage = Path(folder) / "verified"
-        stage.mkdir()
+    # A private TemporaryDirectory's ACL survives a Windows rename. Create a
+    # normal sibling instead so both the directory and files inherit access.
+    stage = checkpoints / f".v3a-search2-{uuid4().hex}"
+    stage.mkdir()
+    try:
+        candidate = stage / "best.pending"
         save_json(report, stage / "best.json")
-        save({**data, "search": report["search"], "metrics": report}, stage / "best.pt")
-        model = load_model(stage / "best.pt")
+        save({**data, "search": report["search"], "metrics": report}, candidate)
+        model = load_model(candidate)
         if model.search != SEARCH2[report["variant"]] or any(
                 not torch.equal(data["model"][k], v) for k, v in model.state_dict().items()):
             raise ValueError("Candidate failed checkpoint round-trip")
+        candidate.rename(stage / "best.pt")
         stage.rename(dest)
+    except BaseException:
+        rmtree(stage)
+        raise
     return True
 
 
