@@ -2,6 +2,7 @@
 from pathlib import Path
 from typing import Sequence
 
+import numpy as np
 import torch
 
 from catan.bots import HeuristicBot
@@ -9,6 +10,7 @@ from catan.engine import ACTION_SPACE_SIZE, Game, actions as A
 from .encode import TO_ENGINE, decision
 from .model import load_model
 from .search import SearchBot
+from .trading import TradeBot
 
 
 class NeuralBot:
@@ -19,6 +21,11 @@ class NeuralBot:
         self.model = load_model(checkpoint, device)
         self.device = device
         self.greedy = greedy
+        self.v5 = None
+        if self.model.trades:
+            self.v5 = TradeBot(self.model.cpu_weights(), self.model.search if greedy else None)
+            self.rng = None if greedy else np.random.default_rng()
+            return
         self.trader = HeuristicBot() if trades else None
         self.planner = (SearchBot(self.model.cpu_weights(), self.model.search)
                         if greedy and self.model.search else None)
@@ -27,6 +34,8 @@ class NeuralBot:
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         if game.state.num_players != 4 or not len(legal_actions):
             raise ValueError("Expected a nonterminal four-player decision")
+        if self.v5 is not None:
+            return self.v5.choose(game, legal_actions, self.rng)[0]
         if game.state.pending_offer is not None:
             if self.trader:
                 return self.trader.act(game, legal_actions)

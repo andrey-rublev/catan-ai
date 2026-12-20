@@ -5,17 +5,20 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
-from catan.engine import ACTION_SPACE_SIZE
-from .encode import INPUT_SIZE, TILES, VERTICES
+from catan.engine import ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE
+from .encode import INPUT_SIZE, TRADE_INPUT_SIZE, TILES, VERTICES
 from .search import SearchConfig
 
 
 class PolicyValue(nn.Module):
-    def __init__(self, hidden: int = 256, blocks: int = 0):
+    def __init__(self, hidden: int = 256, blocks: int = 0, *, trades: bool = False):
         super().__init__()
         self.hidden = hidden
-        self.first = nn.Linear(INPUT_SIZE, hidden)
+        self.trades = trades
+        self.first = nn.Linear(TRADE_INPUT_SIZE if trades else INPUT_SIZE, hidden)
         self.arch = {"blocks": blocks}
+        if trades:
+            self.arch["trades"] = True
         self.search: SearchConfig | None = None
         if blocks:
             # Bottleneck blocks keep the CPU rollout working set small.
@@ -30,7 +33,7 @@ class PolicyValue(nn.Module):
             self.context = nn.Linear(hidden, 2 * VERTICES[1])
         else:
             self.second = nn.Linear(hidden, hidden)
-        self.policy = nn.Linear(hidden, ACTION_SPACE_SIZE)
+        self.policy = nn.Linear(hidden, TRADE_ACTION_SPACE_SIZE if trades else ACTION_SPACE_SIZE)
         self.value = nn.Linear(hidden, 1)
         self.site = nn.Linear(VERTICES[1], 2, bias=False)
         # Start close to uniform, with a prior near a four-way tie.
@@ -60,6 +63,21 @@ class PolicyValue(nn.Module):
 
     def cpu_weights(self) -> dict[str, np.ndarray]:
         return {k: v.cpu().numpy().copy() for k, v in self.state_dict().items()}
+
+
+@torch.no_grad()
+def warm_start_v5(source: PolicyValue) -> PolicyValue:
+    """Preserve every legacy parameter. New public inputs initially have no effect."""
+    if source.trades:
+        raise ValueError("Expected a legacy checkpoint")
+    model = PolicyValue(source.hidden, **source.arch, trades=True)
+    model.first.weight.zero_()
+    model.policy.weight[ACTION_SPACE_SIZE:].normal_(std=.001)
+    dest = model.state_dict()
+    for key, tensor in source.state_dict().items():
+        dest[key][tuple(slice(n) for n in tensor.shape)].copy_(tensor)
+    model.search = source.search
+    return model.eval()
 
 
 def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:

@@ -5,7 +5,7 @@ from typing import NamedTuple
 import numpy as np
 
 from catan.engine import ACTION_SPACE_SIZE, ActionType, Board, Game, Phase, PublicView
-from catan.engine import decode, encode as action_id
+from catan.engine import actions as A, decode, encode as action_id
 
 
 class Observation(NamedTuple):
@@ -23,6 +23,28 @@ VERTICES = (54, 21)
 EDGES = (72, 4)
 GLOBALS = 20 + 4 * 14 + len(Phase) + 7
 INPUT_SIZE = sum(n * d for n, d in (TILES, VERTICES, EDGES)) + GLOBALS
+# Enabled, budget, pending bundles, accepters, last bundles, participants and turn.
+TRADE_INPUT_SIZE = INPUT_SIZE + 2 + 20 + 4 + 20 + 8 + 1
+
+
+def trade_features(view: PublicView) -> np.ndarray:
+    x = np.zeros(TRADE_INPUT_SIZE - INPUT_SIZE, np.float32)
+    if not view.player_trades:
+        return x
+    x[:2] = 1, (A.MAX_OFFERS - len(view.offers)) / A.MAX_OFFERS
+    if view.pending_offer is not None:
+        _, give, take = decode(view.pending_offer)
+        x[2 + give] = x[12 + take] = 1
+        for seat in view.accepted:
+            x[22 + (seat - view.player) % 4] = 1
+    if view.last_trade is not None:
+        turn, proposer, partner, offer = view.last_trade
+        _, give, take = decode(offer)
+        x[26 + give] = x[36 + take] = 1
+        x[46 + (proposer - view.player) % 4] = 1
+        x[50 + (partner - view.player) % 4] = 1
+        x[54] = turn / view.max_turns
+    return x
 
 
 @lru_cache(maxsize=64)
@@ -42,7 +64,7 @@ def _terrain(board: Board) -> tuple[np.ndarray, np.ndarray]:
     return tiles, vertices
 
 
-def encode(view: PublicView) -> Observation:
+def encode(view: PublicView, *, trades: bool = False) -> Observation:
     if view.num_players != 4:
         raise ValueError("Neural policies require four seats")
     me = view.player
@@ -75,6 +97,8 @@ def encode(view: PublicView) -> Observation:
     features.extend((view.my_vp / 10, view.turn / view.max_turns, view.dice_roll / 12,
                      view.setup_index / 8, view.free_roads / 2, view.deck_size / 25,
                      view.dev_played))
+    if trades:
+        features.extend(trade_features(view))
     return Observation(tiles, vertices, edges, np.asarray(features, dtype=np.float32))
 
 
@@ -87,8 +111,16 @@ def _absolute(index: int, seat: int) -> int:
 
 # Maps policy indices (relative victims) to the engine's absolute action IDs.
 TO_ENGINE = np.array([[_absolute(i, p) for i in range(ACTION_SPACE_SIZE)] for p in range(4)])
+TRADE_TO_ENGINE = np.tile(np.arange(A.TRADE_ACTION_SPACE_SIZE), (4, 1))
+TRADE_TO_ENGINE[:, :ACTION_SPACE_SIZE] = TO_ENGINE
+for _seat in range(4):
+    TRADE_TO_ENGINE[_seat, A.CONFIRM:] = A.CONFIRM + (np.arange(4) + _seat) % 4
 
 
-def decision(game: Game) -> tuple[np.ndarray, np.ndarray]:
+def decision(game: Game, *, trades: bool = False) -> tuple[np.ndarray, np.ndarray]:
     seat = game.current_player
-    return encode(game.state.public_view(seat)).flat(), game.legal_mask()[TO_ENGINE[seat]]
+    mask = game.legal_mask()
+    if trades and len(mask) == ACTION_SPACE_SIZE:
+        mask = np.pad(mask, (0, A.TRADE_ACTION_SPACE_SIZE - ACTION_SPACE_SIZE))
+    order = TRADE_TO_ENGINE if trades else TO_ENGINE
+    return encode(game.state.public_view(seat), trades=trades).flat(), mask[order[seat]]
