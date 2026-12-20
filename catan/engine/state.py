@@ -5,6 +5,7 @@ from copy import copy
 from dataclasses import dataclass
 from enum import IntEnum
 from random import Random
+from typing import NamedTuple
 
 from .board import DESERT, Board
 
@@ -30,6 +31,13 @@ class DevCard(IntEnum):
 
 DECK = (0,) * 14 + (1, 2, 3) * 2 + (4,) * 5
 Vector = tuple[int, ...]
+
+
+class Exchange(NamedTuple):
+    turn: int
+    proposer: int
+    partner: int
+    offer: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,14 +75,25 @@ class PublicView:
     longest_road: int | None
     visible_vp: Vector
     my_vp: int
+    player_trades: bool = False
+    offers: Vector = ()
+    pending_offer: int | None = None
+    accepted: Vector = ()
+    last_trade: Exchange | None = None
 
 
 class State:
-    def __init__(self, board: Board, num_players: int, rng: Random, max_turns: int):
+    def __init__(self, board: Board, num_players: int, rng: Random, max_turns: int,
+                 *, player_trades: bool = False):
         self.board = board
         self.num_players = n = num_players
         self.rng = rng
         self.max_turns = max_turns
+        self.player_trades = player_trades
+        self.offers: Vector = ()
+        self.pending_offer: int | None = None
+        self.accepted: Vector = ()
+        self.last_trade: Exchange | None = None
         self.dev_deck = list(DECK)
         rng.shuffle(self.dev_deck)
         self.resources = [[0] * 5 for _ in range(n)]
@@ -130,4 +149,5 @@ class State:
             tuple(map(sum, self.dev_cards)), len(self.dev_deck), self.dev_played,
             tuple(self.knights), self.largest_army, tuple(self.road_lengths), self.longest_road,
             visible, visible[player] + self.dev_cards[player][DevCard.VICTORY_POINT],
+            self.player_trades, self.offers, self.pending_offer, self.accepted, self.last_trade,
         )

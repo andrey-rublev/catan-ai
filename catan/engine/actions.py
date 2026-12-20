@@ -18,6 +18,11 @@ class ActionType(IntEnum):
     PLAY_YEAR_OF_PLENTY = 10
     TRADE = 11
     MOVE_ROBBER = 12
+    OFFER = 13
+    DECLINE = 14
+    ACCEPT = 15
+    CANCEL = 16
+    CONFIRM = 17
 
 
 class Action(NamedTuple):
@@ -53,6 +58,25 @@ ACTIONS = (
 ACTION_SPACE_SIZE = len(ACTIONS)
 _INDICES = {action: i for i, action in enumerate(ACTIONS)}
 
+# Preserve the legacy policy width and its invalid sentinel (330).
+# Bundle r is one card of type r, r + 5 is a pair of that type.
+OFFER = ACTION_SPACE_SIZE + 1
+_PLAYER_ACTIONS = (
+    *(Action(K.OFFER, a, b) for a in range(10) for b in range(10) if a % 5 != b % 5),
+    Action(K.DECLINE), Action(K.ACCEPT), Action(K.CANCEL),
+    *(Action(K.CONFIRM, p) for p in range(4)),
+)
+_INDICES.update((action, i) for i, action in enumerate(_PLAYER_ACTIONS, OFFER))
+DECLINE = _INDICES[Action(K.DECLINE)]
+ACCEPT, CANCEL, CONFIRM = DECLINE + 1, DECLINE + 2, DECLINE + 3
+TRADE_ACTION_SPACE_SIZE = OFFER + len(_PLAYER_ACTIONS)
+MAX_OFFERS = 3
+
+
+def bundle(code: int) -> tuple[int, int]:
+    """Return resource index and quantity."""
+    return code % 5, 1 + code // 5
+
 
 def encode(action: Action) -> int:
     try:
@@ -63,6 +87,8 @@ def encode(action: Action) -> int:
 
 def decode(action_int: int) -> Action:
     i = index(action_int)
+    if OFFER <= i < TRADE_ACTION_SPACE_SIZE:
+        return _PLAYER_ACTIONS[i - OFFER]
     if not 0 <= i < ACTION_SPACE_SIZE:
         raise ValueError(f"Invalid action index {i}")
     return ACTIONS[i]

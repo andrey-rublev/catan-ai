@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from . import actions as A
 from .board import Board, DESERT, GENERIC, VERTEX_EDGES, VERTEX_TILES
 from .roads import BoardIndex, holder
-from .state import DevCard, Phase, State
+from .state import DevCard, Exchange, Phase, State
 
 SETUP, INITIAL_ROAD, PRE, DISCARD, ROBBER, MAIN, FREE, OVER = Phase
 _ROLLS = tuple(i + j for i in range(1, 7) for j in range(1, 7))
@@ -19,6 +19,7 @@ _TRADES = tuple(tuple((A.TRADE + 4 * i + k, j)
                 for i in range(5))
 _TRADE_IDS = tuple(tuple(i for i, _ in pairs) for pairs in _TRADES)
 _ROLL_ONLY = [A.ROLL]
+_OFFERS = tuple(tuple(range(A.OFFER + 8 * a, A.OFFER + 8 * (a + 1))) for a in range(10))
 _COSTS = {
     A.ROAD: ((0, 1), (1, 1)),
     A.SETTLEMENT: ((0, 1), (1, 1), (2, 1), (3, 1)),
@@ -144,6 +145,44 @@ def _road_moves(s: State, board: BoardIndex, p: int) -> list[int]:
     return [A.ROAD + e for e in sorted(board.frontiers[p])]
 
 
+def _replies(s: State, p: int, offer: int) -> list[int]:
+    _, give, want = A.decode(offer)
+    r, n = A.bundle(want)
+    if p != s.turn_player:
+        return [A.DECLINE, A.ACCEPT] if s.resources[p][r] >= n else [A.DECLINE]
+    g, count = A.bundle(give)
+    moves = [A.CANCEL]
+    if s.resources[p][g] >= count:
+        moves.extend(A.CONFIRM + q for q in s.accepted if s.resources[q][r] >= n)
+    return moves
+
+
+def _negotiate(s: State, p: int, i: int) -> None:
+    """Suspend ordinary MAIN moves until everyone replies and the owner decides."""
+    owner = s.turn_player
+    if s.pending_offer is None:
+        s.offers += (i,)
+        s.pending_offer = i
+        s.current_player = (owner + 1) % s.num_players
+        return
+    if p != owner:
+        if i == A.ACCEPT:
+            s.accepted += (p,)
+        s.current_player = (p + 1) % s.num_players
+        if s.current_player != owner or s.accepted:
+            return
+    elif i != A.CANCEL:
+        q = i - A.CONFIRM
+        _, give, want = A.decode(s.pending_offer)
+        for source, target, code in ((p, q, give), (q, p, want)):
+            r, count = A.bundle(code)
+            s.resources[source][r] -= count
+            s.resources[target][r] += count
+        s.last_trade = Exchange(s.turn, p, q, s.pending_offer)
+    s.pending_offer = None
+    s.accepted = ()
+
+
 def _legal(s: State, board: BoardIndex) -> list[int]:
     p, phase = s.current_player, s.phase
     hand = s.resources[p]
@@ -152,6 +191,8 @@ def _legal(s: State, board: BoardIndex) -> list[int]:
             return _ROLL_ONLY
         moves = [A.ROLL]
     elif phase == MAIN:
+        if s.pending_offer is not None:
+            return _replies(s, p, s.pending_offer)
         moves = [A.END_TURN]
         wood, brick, sheep, wheat, ore = hand
         if wood and brick:
@@ -199,6 +240,12 @@ def _legal(s: State, board: BoardIndex) -> list[int]:
                         moves.append(i)
         if cards[3] > new[3]:
             moves.extend(range(A.MONOPOLY, A.PLENTY))
+    if phase == MAIN and s.player_trades and len(s.offers) < A.MAX_OFFERS:
+        for r, count in enumerate(hand):
+            if count:
+                moves.extend(_OFFERS[r])
+                if count >= 2:
+                    moves.extend(_OFFERS[r + 5])
     return moves
 
 
@@ -229,6 +276,9 @@ def _play_card(s: State, p: int, i: int, a: int, b: int) -> None:
 
 def _apply(s: State, board: BoardIndex, i: int) -> None:
     p = s.current_player
+    if i >= A.OFFER:
+        _negotiate(s, p, i)
+        return
     if i == A.ROLL:
         _roll(s, board)
         return
@@ -237,6 +287,7 @@ def _apply(s: State, board: BoardIndex, i: int) -> None:
             s.phase = OVER
             return
         s.turn += 1
+        s.offers = ()
         s.current_player = s.turn_player = (p + 1) % s.num_players
         s.dice_roll = 0
         s.dev_played = False
@@ -316,12 +367,13 @@ class Game:
 
     @classmethod
     def new(cls, num_players: int = 4, seed: int | None = None, *,
-            beginner: bool = False, separate_red: bool = True, max_turns: int = 500) -> Game:
+            beginner: bool = False, separate_red: bool = True, max_turns: int = 500,
+            player_trades: bool = False) -> Game:
         if not 2 <= index(num_players) <= 4 or index(max_turns) < 1:
             raise ValueError("Expected 2 to 4 players and a positive turn limit")
         rng = Random(seed)
         board = Board._generate(rng, beginner, separate_red)
-        return cls(State(board, num_players, rng, max_turns))
+        return cls(State(board, num_players, rng, max_turns, player_trades=player_trades))
 
     @property
     def current_player(self) -> int:
@@ -344,7 +396,8 @@ class Game:
         return self._moves.copy()
 
     def legal_mask(self) -> NDArray[np.bool_]:
-        mask = np.zeros(A.ACTION_SPACE_SIZE, dtype=np.bool_)
+        size = A.TRADE_ACTION_SPACE_SIZE if self.state.player_trades else A.ACTION_SPACE_SIZE
+        mask = np.zeros(size, dtype=np.bool_)
         mask[self.legal_actions()] = True
         return mask
 
