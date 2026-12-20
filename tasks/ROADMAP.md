@@ -1,4 +1,4 @@
-# Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
+﻿# Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
 
 The orchestrator (Claude) wakes twice a day, runs `python tools/autopilot_status.py`, and advances this queue.
 Astra (Codex `gpt-6.3-astra`) does all coding. Claude only launches, verifies (pytest), commits (~3 commits per large
@@ -28,10 +28,10 @@ usage must stay small.
 ## Queue
 - [ ] PC: v4b training (started 2026-12-19 ~02:30, ~23 h). Evaluate and install if it beats v3a-plus.
 - [x] Laptop: `tasks/11_bot_styles.md` (name `bot_styles`). Varied opponent styles + gauntlet eval. Done, committed ea4290c.
-- [ ] (running since 2026-12-19 ~08:00) Laptop: `tasks/12_trading.md` (name `trading`). Player-to-player trading in engine, bots, UI; old models stay compatible.
+- [x] Laptop: `tasks/12_trading.md` (name `trading`). Player-to-player trading in engine, bots, UI; old models stay compatible. Done (fb3893b..6a53d41): opt-in flag, 418-action space, sole heuristic proposer 31.3% vs 26.1% control.
 - [x] Laptop: `tasks/15_search_v2.md` (name `search_v2`). Smarter serving search using the unused latency budget. Done (d830d18): v3a-search2 30.0% vs 3x v3a-plus (LB 28.2%), 48.5% vs heuristics, p95 15 ms; new champion. Resumed once to fix an unreadable checkpoint ACL.
 - [x] Laptop: `tasks/13_ui_polish.md` (name `ui_polish`). Premium UI pass with Playwright review. Done, committed cc27848.
-- [ ] Laptop then PC: write `tasks/14_rl_v5.md` (Claude, short) once trading is in. Train with trades and the style pool as opponents,
+- [ ] (laptop part running since 2026-12-19 21:10, name `rl_v5`) Laptop then PC: `tasks/14_rl_v5.md`. Train with trades and the style pool as opponents,
       start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
 - [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
       the laptop and one training run at a time on the PC, both always busy:
@@ -57,3 +57,4 @@ usage must stay small.
 - 2026-12-19 06:47: bot_styles agent died at 03:32 with its launching session. The launcher now uses Task Scheduler. Resumed it. v4b: 57 generations, 1 accepted (gen 1), later gates 573-611/2400 (642 needed).
 - 2026-12-19 ~07:00: Codex reset. Running 3 agents in parallel: bot_styles, ui_polish, search_v2. trading waits for bot_styles and ui_polish, since it shares bots/, web/ and server/.
 - 2026-12-19 ~08:00: bot_styles, ui_polish, search_v2 DONE; 192/193 tests pass (only failure: checkpoints/v3a-search2 left unreadable by the Codex sandbox ACL). Committed as 3 commits and pushed. search_v2 resumed to fix the ACL and make checkpoint() skip unreadable files; trading launched. v4b: gen 87, 1 accepted, gates 583-619/2400.
+- 2026-12-19 21:05: trading DONE, 210/210 tests pass, committed as 3 commits and pushed. Wrote tasks/14_rl_v5.md and launched rl_v5 (laptop build + smoke test; PC run next). v4b: gen 238, still 1 accepted, gates 582-605/2400; finishes ~01:30.
