@@ -22,6 +22,11 @@ export type Frame = {
   turn: number
   player: number | null
   current_player: number
+  turn_player: number
+  offer: Move | null
+  accepted: number[]
+  offers_left: number
+  trade_result: 'DECLINE' | 'CANCEL' | 'CONFIRM' | null
   seats: string[]
   search: boolean[]
   setup_index: number

@@ -24,6 +24,7 @@ import {
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
 import { Modal } from './Modal'
+import { Trade, TradeReply, cardName } from './Trade'
 import { colors, label, names, resources, type Frame, type Move, type Session } from './types'
 
 type Send = (data: object) => void
@@ -262,7 +263,13 @@ function Die({ value }: { value: number }) {
       <svg width="30" height="30" viewBox="0 0 30 30">
         <rect width="30" height="30" rx="6" fill="#fff6db" />
         {pips[value - 1].map((i) => (
-          <circle key={i} cx={7 + (i % 3) * 8} cy={7 + Math.floor(i / 3) * 8} r="2.55" fill="#183548" />
+          <circle
+            key={i}
+            cx={7 + (i % 3) * 8}
+            cy={7 + Math.floor(i / 3) * 8}
+            r="2.55"
+            fill="#183548"
+          />
         ))}
       </svg>
     </span>
@@ -324,7 +331,11 @@ function Playback({ s, send }: { s: Frame; send: Send }) {
             </>
           )}
         </button>
-        <button className="secondary" disabled={!s.paused} onClick={() => send({ control: 'step' })}>
+        <button
+          className="secondary"
+          disabled={!s.paused}
+          onClick={() => send({ control: 'step' })}
+        >
           <SkipForward size={18} />
           Step
         </button>
@@ -345,16 +356,24 @@ function Playback({ s, send }: { s: Frame; send: Send }) {
   )
 }
 
-function Choices({ s, moves, act, close }: { s: Frame; moves: Move[]; act: Act; close?: () => void }) {
+function Choices({
+  s,
+  moves,
+  act,
+  close,
+}: {
+  s: Frame
+  moves: Move[]
+  act: Act
+  close?: () => void
+}) {
   const kind = moves[0].kind
   const title =
     kind === 'DISCARD'
       ? 'Discard · ' + s.pending_discards[s.current_player] + ' left'
       : kind === 'MOVE_ROBBER'
         ? 'Choose who to steal from'
-        : kind === 'TRADE'
-          ? 'Maritime trade'
-          : cards[devKinds.indexOf(kind)]
+        : cards[devKinds.indexOf(kind)]
   return (
     <Modal title={title} close={close}>
       <div className="grid gap-2">
@@ -397,7 +416,9 @@ function Turn({
   const thinking = s.seats[actor] !== 'human' && !s.paused
   const round = s.setup_index < s.seats.length ? 1 : 2
   const step = s.turn ? 'Turn ' + s.turn : 'Setup ' + round + ' of 2'
-  const prompt = kind ? 'Choose a ' + kind.split('_')[1].toLowerCase() + ' site' : phaseText[s.phase]
+  const prompt = kind
+    ? 'Choose a ' + kind.split('_')[1].toLowerCase() + ' site'
+    : phaseText[s.phase]
   const hints: Record<string, string> = {
     SETUP_SETTLEMENT:
       round === 1
@@ -416,6 +437,13 @@ function Turn({
       : 'Choose an available action or finish your turn.',
   }
   const name = label(s, actor)
+  const outcome =
+    s.trade_result &&
+    {
+      DECLINE: 'No one accepted the offer.',
+      CANCEL: 'Offer withdrawn.',
+      CONFIRM: 'Trade complete. Hands updated.',
+    }[s.trade_result]
   const phase = s.phase.startsWith('SETUP')
     ? s.phase === 'SETUP_ROAD'
       ? 'Road placement'
@@ -443,17 +471,29 @@ function Turn({
               {step} · {current ? 'Your turn' : name}
             </span>
             <strong>
-              {current
-                ? prompt
-                : s.paused
-                  ? 'Playback paused'
-                  : thinking
-                    ? 'Thinking…'
-                    : 'Waiting for player'}
+              {s.offer
+                ? actor === s.turn_player
+                  ? 'Choosing a partner'
+                  : 'Reviewing an offer'
+                : current
+                  ? prompt
+                  : s.paused
+                    ? 'Playback paused'
+                    : thinking
+                      ? 'Thinking…'
+                      : 'Waiting for player'}
             </strong>
             {kind && <button onClick={cancel}>Cancel</button>}
           </div>
-          <p>{current ? hints[s.phase] : phase}</p>
+          <p>
+            {s.offer
+              ? `${label(s, s.turn_player)} · ${cardName(s.offer.a)} for ${cardName(s.offer.b)}`
+              : outcome && !kind
+                ? outcome
+                : current
+                  ? hints[s.phase]
+                  : phase}
+          </p>
         </>
       )}
     </div>
@@ -486,6 +526,7 @@ function Game({
     else act(moves[0])
   }
   const [panel, setPanel] = useState('')
+  const [tradeRev, setTradeRev] = useState<number>()
   const [showSummary, setShowSummary] = useState(true)
   const main = useRef<HTMLElement>(null)
   const placements = s.phase === 'MAIN' ? find(kind) : s.actions
@@ -562,8 +603,8 @@ function Game({
                 <>
                   <button
                     className="secondary"
-                    disabled={!find('TRADE').length}
-                    onClick={() => setChoices(find('TRADE'))}
+                    disabled={!find('TRADE').length && !find('OFFER').length}
+                    onClick={() => setTradeRev(s.rev)}
                   >
                     <ArrowLeftRight size={16} />
                     Trade
@@ -655,7 +696,18 @@ function Game({
         )}
         <Journal s={s} />
       </aside>
-      {panel && (
+      {tradeRev === s.rev && (
+        <Trade
+          s={s}
+          close={() => setTradeRev(undefined)}
+          act={(m) => {
+            setTradeRev(undefined)
+            act(m)
+          }}
+        />
+      )}
+      {current && s.offer && <TradeReply s={s} offer={s.offer} act={act} />}
+      {panel && !(current && s.offer) && (
         <Modal title={panel} close={() => setPanel('')}>
           {menu.find((item) => item.title === panel)?.content}
         </Modal>

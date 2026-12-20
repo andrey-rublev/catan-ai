@@ -54,6 +54,11 @@ function Help({ close }: { close: () => void }) {
           for the pictured resource.
         </p>
         <p>
+          <b>Trade with players.</b> After rolling, offer one or two matching cards for one or two
+          of another kind. Everyone can see the offer. Choose one player who accepts or withdraw.
+          You can make three offers per turn.
+        </p>
+        <p>
           <b>Development cards</b> can be played once per turn starting the turn after purchase. Knights
           move the robber. Road Building gives two roads, Year of Plenty gives two resources and Monopoly
           collects one resource type from everyone.

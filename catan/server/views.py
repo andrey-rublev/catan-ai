@@ -1,7 +1,7 @@
 ﻿"""The public wire format is deliberately allowlisted, including spectator data."""
 from typing import Any
 
-from catan.engine import Board, Game, PublicView, decode
+from catan.engine import MAX_OFFERS, Board, Game, PublicView, bundle, decode
 
 RESOURCES = ("wood", "brick", "sheep", "wheat", "ore")
 LABELS = {
@@ -11,6 +11,8 @@ LABELS = {
     "BUILD_ROAD": "Build road", "PLAY_MONOPOLY": "Monopoly",
     "PLAY_YEAR_OF_PLENTY": "Year of Plenty", "TRADE": "Trade", "DISCARD": "Discard",
     "MOVE_ROBBER": "Move robber",
+    "OFFER": "Offer", "ACCEPT": "Accept", "DECLINE": "Decline",
+    "CANCEL": "Cancel offer", "CONFIRM": "Trade with",
 }
 PUBLIC = (
     "current_player", "turn_player", "winner", "turn", "dice_roll", "free_roads",
@@ -28,11 +30,20 @@ def board_data(board: Board) -> dict[str, Any]:
     )}
 
 
+def _cards(code: int) -> str:
+    resource, count = bundle(code)
+    return f"{count} {RESOURCES[resource]}"
+
+
 def action_data(i: int, view: PublicView) -> dict[str, Any]:
     kind, a, b = decode(i)
     name = kind.name
     label = LABELS[name]
-    if name == "TRADE":
+    if name == "OFFER":
+        label += f" {_cards(a)} for {_cards(b)}"
+    elif name == "CONFIRM":
+        label += f" seat {a+1}"
+    elif name == "TRADE":
         label += f" {view.trade_rates[view.player][a]} {RESOURCES[a]} for 1 {RESOURCES[b]}"
     elif name == "MOVE_ROBBER":
         label += f" to tile {a+1}" + (f" and steal from seat {b+1}" if b >= 0 else "")
@@ -47,6 +58,9 @@ def snapshot(game: Game, seat: int | None) -> dict[str, Any]:
     view = game.state.public_view(seat if seat is not None else 0)
     data = {k: getattr(view, k) for k in PUBLIC}
     data.update(player=seat, board=board_data(view.board), phase=view.phase.name, actions=[])
+    data.update(offers_left=MAX_OFFERS - len(view.offers) if view.player_trades else 0,
+                offer=action_data(view.pending_offer, view) if view.pending_offer else None,
+                accepted=view.accepted)
     if seat is not None:
         data.update({k: getattr(view, k) for k in PRIVATE})
         if seat == view.current_player and not game.is_over:
@@ -59,11 +73,19 @@ def snapshot(game: Game, seat: int | None) -> dict[str, Any]:
 
 def describe(i: int, before: PublicView, after: PublicView) -> str:
     kind, a, b = decode(i)
+    if kind.name == "OFFER":
+        return f"offered {_cards(a)} for {_cards(b)}"
+    if kind.name == "CONFIRM":
+        assert before.pending_offer is not None
+        _, give, want = decode(before.pending_offer)
+        return f"traded {_cards(give)} for {_cards(want)} with seat {a+1}"
     if kind.name == "TRADE":
         return "traded" + action_data(i, before)["label"][5:]
     if kind.name == "MOVE_ROBBER":
         return "moved the robber" + (f" and stole from seat {b+1}" if b >= 0 else "")
     return {
+        "ACCEPT": "accepted the offer", "DECLINE": "declined the offer",
+        "CANCEL": "withdrew the offer",
         "ROLL": f"rolled {after.dice_roll}", "END_TURN": "ended the turn",
         "BUY_DEV": "bought a development card", "PLAY_KNIGHT": "played a Knight",
         "PLAY_ROAD_BUILDING": "played Road Building", "BUILD_SETTLEMENT": "built a settlement",

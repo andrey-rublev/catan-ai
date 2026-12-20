@@ -3,40 +3,63 @@ from importlib import import_module
 from operator import index
 from pathlib import Path
 from random import Random
+from stat import S_ISREG
 from typing import Any
 
-from catan.engine import Game, decode
+from catan.engine import ACTION_SPACE_SIZE, Game, decode
 
 CHECKPOINTS = Path("checkpoints")
+
+
+def _readable_mtime(path: Path, root: Path) -> int | None:
+    """A checkpoint can be visible to stat() but denied at open time."""
+    try:
+        target = path.resolve()
+        if target.suffix != ".pt" or not target.is_relative_to(root):
+            return None
+        info = target.stat()
+        if not S_ISREG(info.st_mode):
+            return None
+        with target.open("rb"):
+            return info.st_mtime_ns
+    except OSError:
+        return None
 
 
 def models() -> list[str]:
     """Only offer local files that the server would accept for a neural seat."""
     root = CHECKPOINTS.resolve()
     return sorted(p.as_posix() for p in CHECKPOINTS.rglob("*.pt")
-                  if p.is_file() and p.resolve().is_relative_to(root))
+                  if _readable_mtime(p, root) is not None)
 
 
 def checkpoint(path: str | None) -> Path:
     root = CHECKPOINTS.resolve()
     if path:
-        file = Path(path).resolve()
-        if not file.is_relative_to(root) or file.suffix != ".pt" or not file.is_file():
-            raise ValueError("Expected a local checkpoint")
-        return file
-    return max((p for p in root.rglob("best.pt") if p.is_file() and p.resolve().is_relative_to(root)),
-               key=lambda p: p.stat().st_mtime_ns)
+        file = Path(path)
+        if _readable_mtime(file, root) is None:
+            raise ValueError("Expected a readable local checkpoint")
+        return file.resolve()
+    newest = None
+    for candidate in root.rglob("best.pt"):
+        modified = _readable_mtime(candidate, root)
+        if modified is not None and (newest is None or modified > newest[0]):
+            newest = modified, candidate
+    if newest is None:
+        raise ValueError("No readable local best checkpoint")
+    return newest[1]
 
 
 class Policy:
-    def __init__(self, kind: str, path: str | None):
+    def __init__(self, kind: str, path: str | None, *, trades: bool = False):
         self.kind = kind
         self.bot: Any = None
         self.rng = Random()
         if kind == "neural":
             try:
                 model = checkpoint(path)
-                self.bot = import_module("catan.rl.agent").NeuralBot(str(model), device="cpu")
+                self.bot = import_module("catan.rl.agent").NeuralBot(
+                    str(model), device="cpu", trades=trades)
                 return
             except Exception:
                 self.kind = "heuristic"
@@ -54,6 +77,13 @@ class Policy:
 
     def choose(self, game: Game) -> int:
         legal = game.legal_actions()
+        s = game.state
+        # Let players establish their opening before interrupting with AI offers.
+        # Uniform sampling over 80 offers would also swamp Easy's build choices.
+        if s.pending_offer is None and (self.kind == "random" or s.turn <= 3 * s.num_players):
+            legal = [i for i in legal if i < ACTION_SPACE_SIZE]
+        if len(legal) == 1:
+            return legal[0]
         if self.bot is not None:
             try:
                 choice = index(self.bot.act(game.clone(), legal.copy()))
@@ -81,6 +111,10 @@ def fallback(game: Game, legal: list[int], rng: Random) -> int:
     def score(i: int) -> float:
         kind, a, b = decode(i)
         k = kind.name
+        if k == "OFFER":
+            return -1
+        if k in ("DECLINE", "CANCEL"):
+            return 100
         if k in ("BUILD_SETTLEMENT", "BUILD_CITY"):
             tiles = board.vertex_tiles[a]
             return ((90 if k == "BUILD_CITY" else 60)

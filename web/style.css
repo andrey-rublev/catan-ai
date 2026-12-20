@@ -357,6 +357,55 @@ dialog::backdrop {
   background: #062336b0;
   backdrop-filter: blur(5px);
 }
+.trade-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+  margin: 22px 0 16px;
+}
+.trade-pair > svg {
+  width: 20px;
+  margin-bottom: 13px;
+}
+.trade-side {
+  display: grid;
+  gap: 7px;
+  font-weight: 800;
+}
+.trade-card {
+  display: grid;
+  align-items: center;
+  min-height: 50px;
+  text-align: center;
+  border-radius: 12px;
+  box-shadow: inset 0 -3px #0002;
+}
+.trade-card select {
+  cursor: pointer;
+  padding: 0 6px;
+  height: 50px;
+  font-weight: 850;
+  width: 100%;
+  font-size: 16px;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+}
+.trade-card option {
+  color: var(--ink);
+  background: white;
+}
+.trade-note {
+  color: #475867;
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+@media (max-width: 370px) {
+  .trade-pair { gap: 4px; }
+  .trade-card select { padding: 0 2px; }
+}
 .guide {
   font-size: 15px;
   line-height: 1.5;

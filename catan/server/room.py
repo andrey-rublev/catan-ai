@@ -11,7 +11,7 @@ from typing import Any, Literal
 from fastapi import WebSocket
 from pydantic import BaseModel, Field, model_validator
 
-from catan.engine import Board, Game, State, decode
+from catan.engine import ActionType, Board, Game, State, decode
 
 from .policies import Policy
 from .views import describe, snapshot
@@ -24,6 +24,7 @@ class Config(BaseModel):
     separate_red: bool = True
     delay_ms: int = Field(default=1100, ge=0, le=5000)
     checkpoint: str | None = None
+    player_trades: bool = True
     colors: list[int] = [0, 1, 2, 3]
 
     @model_validator(mode="after")
@@ -40,9 +41,11 @@ class Room:
     def __init__(self, config: Config, code: str, entropy: int):
         self.config, self.code, self.entropy = config, code, entropy
         board = Board.generate(config.seed, separate_red=config.separate_red)
-        self.game = Game(State(board, len(config.seats), Random(entropy), 500))
+        self.game = Game(State(board, len(config.seats), Random(entropy), 500,
+                               player_trades=config.player_trades))
         self.policies = {i: Policy("heuristic" if k == "neural" and len(config.seats) != 4 else k,
-                                  config.checkpoint) for i, k in enumerate(config.seats)
+                                  config.checkpoint, trades=config.player_trades)
+                         for i, k in enumerate(config.seats)
                          if k != "human"}
         self.spectator = len(self.policies) == len(config.seats)
         self.tokens = {secrets.token_urlsafe(24): i for i, k in enumerate(config.seats)
@@ -54,6 +57,7 @@ class Room:
         self.log: list[tuple[int, str]] = []
         self.history: list[int] = []
         self.roll: dict[str, Any] | None = None
+        self.trade_result: str | None = None
         self.paused = self.spectator
         self.lock = asyncio.Lock()
         self.worker: asyncio.Task | None = None
@@ -66,13 +70,18 @@ class Room:
         after = self.game.state.public_view(seat)
         self.history.append(move)
         self.log.append((seat, describe(move, before, after)))
-        if decode(move).kind.name == "ROLL":
+        kind = decode(move).kind
+        self.trade_result = None
+        if before.pending_offer is not None and after.pending_offer is None:
+            self.trade_result = kind.name
+        if kind == ActionType.ROLL:
             self.roll = dict(rev=len(self.history), total=after.dice_roll,
                              gains=[a-b for a, b in zip(after.resource_counts, before.resource_counts)])
 
     def message(self, seat: int | None) -> dict[str, Any]:
         data = snapshot(self.game, seat)
         data.update(rev=len(self.history), log=self.log[-80:], roll=self.roll,
+                    trade_result=self.trade_result,
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],
@@ -103,7 +112,10 @@ class Room:
                 await self.wake.wait()
                 continue
             try:
-                await asyncio.wait_for(self.wake.wait(), self.config.delay_ms / 1000)
+                delay = self.config.delay_ms
+                if not self.spectator and self.game.state.pending_offer is not None:
+                    delay = min(delay, 150)
+                await asyncio.wait_for(self.wake.wait(), delay / 1000)
                 continue
             except TimeoutError:
                 pass
@@ -148,6 +160,8 @@ class Room:
     @classmethod
     def load(cls, path: Path) -> Room:
         data = json.loads(path.read_text(encoding="utf-8"))
+        # Older saves were played without offers. Keep their original rules.
+        data["config"].setdefault("player_trades", False)
         room = cls(Config(**data["config"]), path.stem, data["entropy"])
         room.tokens, room.invites = data["tokens"], data["invites"]
         for move in data["moves"]:
