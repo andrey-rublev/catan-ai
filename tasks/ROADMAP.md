@@ -1,4 +1,4 @@
-﻿# Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
+# Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
 
 The orchestrator (Claude) wakes twice a day, runs `python tools/autopilot_status.py`, and advances this queue.
 Astra (Codex `gpt-6.3-astra`) does all coding. Claude only launches, verifies (pytest), commits (~3 commits per large
@@ -34,8 +34,10 @@ usage must stay small.
 - [ ] (laptop part done 7558488; PC run v5a started 2026-12-20 09:15, ~20 h, log runs\v5a-train.log, launcher runs\run-v5a.cmd) Laptop then PC: `tasks/14_rl_v5.md`. Train with trades and the style pool as opponents,
       start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
 - [x] Laptop: `tasks/22_coach_ui.md` (name `coach_ui`). Coach mode, win-chance graph, replays/history, difficulty ladder. Done (9d510cb..32943f3).
-- [ ] Laptop: `tasks/20_next_brief.md` (name `next20`, wrote `tasks/21_combined_search.md`). Combine and tune near-misses. Running.
-- [ ] Laptop then PC: `tasks/23_rl_v6.md` (name `rl_v6`). Expert iteration (search distillation) + VP-margin head; becomes the PC run after v5a (`runs\v6a\`). Running.
+- [x] Laptop: `tasks/20_next_brief.md` (name `next20`, wrote `tasks/21_combined_search.md`). Combine and tune near-misses. Done (bf229d1, 6510f8c): **v3a-combined is the new Hard AI**, 26.79% vs 3x v3a-search2 (643/2400, LB 25.06%), 50.25% vs heuristics, p95 33.8 ms.
+- [ ] Laptop then PC: `tasks/23_rl_v6.md` (name `rl_v6`). Expert iteration (search distillation) + VP-margin head. Laptop part done (a151e31). PC next after v5a: deploy HEAD, copy `checkpoints/v3a-combined/`, run the launcher block in docs/rl_v6.md (`--champion v3a-combined --games 1120`, `runs\v6a\`).
+- [ ] Laptop: `tasks/24_next_brief.md` (name `next24`, writes `tasks/25_*.md`). Smarter simulated opponents in rollouts, gated vs v3a-combined. Running.
+- [ ] Laptop: `tasks/26_play_app.md` (name `play_app`). Tutorial, hot-seat, profile/stats, settings, one-command launch. Running.
 - [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
       the laptop and one training run at a time on the PC, both always busy:
   - **Next brief:** Astra writes the next improvement brief itself. Give it the latest numbers and this list, and have it write
@@ -65,3 +67,4 @@ usage must stay small.
 - 2026-12-20 21:05: next16 DONE (task 17 balanced opening: 25.9% vs 3x v3a-search2, LB 24.2% < 25%, 48.5% vs heuristics; kept behind flag, champion unchanged). 226/226 tests, committed as 3 commits. Launched Astra next18 (tasks/18_next_brief.md: endgame tactics). v5a: gen 109, 1 accepted, gates ~614/2400 vs champion.
 - 2026-12-20 23:30: next18 (endgame tactics) committed (13ccf1d..46fde64): 26.04% vs 3x v3a-search2 (LB 24.3%), 49.9% vs heuristics; kept behind flag. 242/242 tests. The user lifted the Claude limit. Autopilot now runs every 3 h with Codex weekly pacing (user approved). Launched next20 (combine and tune near-misses, tasks/20_next_brief.md) and coach_ui (coach mode, win-chance graph, replays, difficulty ladder, tasks/22_coach_ui.md) in parallel.
 - 2026-12-21 00:20: coach_ui DONE, 266/266 tests, committed as 3 commits (9d510cb..32943f3). v5a: gen 135/~20 h, 1 accepted (gen 35), gates 590-608/2400 vs champion; ends ~05:00. Codex week 16% used at 16% elapsed (on pace, 2 agents). Wrote tasks/23_rl_v6.md (expert iteration for the next PC run) and launched rl_v6 next to next20.
+- 2026-12-21 03:07: next20 and rl_v6 DONE, 277/277 tests, committed as 3 commits (bf229d1..a151e31) and pushed. New Hard AI v3a-combined: 26.79% vs 3x v3a-search2 (LB 25.06%), 50.25% vs heuristics, p95 33.8 ms. v5a: gen 161, still 1 accepted (gen 35), gates 592-627/2400; ends ~05:30, then v6a. Codex week 20% used at 18% elapsed (on pace, 2 agents). Launched next24 (rollout opponents' win search, tasks/24) and play_app (tutorial, hot-seat, stats, settings, tasks/26).
