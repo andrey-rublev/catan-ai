@@ -94,5 +94,6 @@ def forecast(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random
         mask = np.ones((len(leaves), ACTION_SPACE_SIZE), bool)
         _, values = predict(bot.weights, np.stack(leaves), mask)
         np.add.at(estimates, indices, values)
-    combined = estimates / (2 * samples) + .008 * scores[shortlist]
+    draft_weight = .004 if balanced == "light_prior" else .008
+    combined = estimates / (2 * samples) + draft_weight * scores[shortlist]
     return moves[int(shortlist[combined.argmax()])]

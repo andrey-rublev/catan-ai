@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path
 from random import Random
-from typing import Sequence
+from typing import Literal, Sequence
 
 import numpy as np
 
@@ -31,10 +31,14 @@ class SearchConfig:
     adaptive: bool = False
     connect: bool = False
     forecast: bool = False
-    balanced_opening: bool = False
-    endgame: bool = False
+    # True preserves each original preset, including serialized checkpoints.
+    balanced_opening: bool | Literal["light_prior"] = False
+    endgame: bool | Literal["finish_only"] = False
 
     def __post_init__(self) -> None:
+        if self.balanced_opening not in (False, True, "light_prior") or self.endgame not in (
+                False, True, "finish_only"):
+            raise ValueError("Unknown opening or endgame mode")
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
             raise ValueError("Invalid search budget or prior")
 
@@ -212,7 +216,7 @@ class SearchBot:
         moves = list(map(int, legal_actions))
         if self.config.endgame:
             from .endgame import tactic
-            choice = tactic(view, moves)
+            choice = tactic(view, moves, defend=self.config.endgame != "finish_only")
             if choice is not None:
                 return choice
         if self.config.worlds:

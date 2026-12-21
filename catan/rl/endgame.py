@@ -116,10 +116,10 @@ def _block(view: PublicView, moves: list[int], rival: int) -> int | None:
     return threat
 
 
-def tactic(view: PublicView, moves: list[int]) -> int | None:
+def tactic(view: PublicView, moves: list[int], *, defend: bool = True) -> int | None:
     if line := winning_line(view, moves):
         return line[0]
-    if view.phase not in (Phase.MAIN, Phase.FREE_ROAD, Phase.ROBBER):
+    if not defend or view.phase not in (Phase.MAIN, Phase.FREE_ROAD, Phase.ROBBER):
         return None
     rivals = [q for q, vp in enumerate(view.visible_vp) if q != view.player and vp >= 8]
     if not rivals:
