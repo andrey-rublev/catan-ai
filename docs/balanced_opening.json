@@ -1,0 +1,88 @@
+{
+  "search": {
+    "seed": 7301,
+    "top_k": 3,
+    "samples": 5,
+    "rounds": 1,
+    "prior": 0.08,
+    "worlds": 0,
+    "simulations": 6,
+    "draft": true,
+    "routes": false,
+    "economy": false,
+    "adaptive": false,
+    "connect": false,
+    "forecast": true,
+    "balanced_opening": true
+  },
+  "champion_sha256": "f8040bd9cbbd9adbb0750d35b003c641270eec347acaf20b309ad4b36ed20ac4",
+  "champion": {
+    "field": [
+      "candidate",
+      "champion",
+      "champion",
+      "champion"
+    ],
+    "seed": 8317000000,
+    "games": 2400,
+    "draws": 0,
+    "table": {
+      "candidate": {
+        "wins": 622,
+        "seats": 2400,
+        "rate": 0.25916666666666666,
+        "low": 0.24203089657962915,
+        "high": 0.27707216416584757,
+        "share": 0.25916666666666666
+      },
+      "champion": {
+        "wins": 1778,
+        "seats": 7200,
+        "rate": 0.24694444444444444,
+        "low": 0.23712031113545576,
+        "high": 0.2570384622314776,
+        "share": 0.7408333333333333
+      }
+    },
+    "seconds": 1621.380760600092
+  },
+  "heuristic": {
+    "field": [
+      "candidate",
+      "heuristic",
+      "heuristic",
+      "heuristic"
+    ],
+    "seed": 8317000000,
+    "games": 2400,
+    "draws": 0,
+    "table": {
+      "candidate": {
+        "wins": 1163,
+        "seats": 2400,
+        "rate": 0.4845833333333333,
+        "low": 0.46462964942980256,
+        "high": 0.504586290444908,
+        "share": 0.4845833333333333
+      },
+      "heuristic": {
+        "wins": 1237,
+        "seats": 7200,
+        "rate": 0.17180555555555554,
+        "low": 0.1632681535303912,
+        "high": 0.18069297789994,
+        "share": 0.5154166666666666
+      }
+    },
+    "seconds": 584.6785114000086
+  },
+  "latency_ms": {
+    "seed": 8317002400,
+    "games": 20,
+    "choices": 1007,
+    "mean": 15.56460913689206,
+    "p95": 16.518689948134096,
+    "maximum": 348.6044000601396
+  },
+  "passed": false
+}
