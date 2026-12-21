@@ -137,7 +137,10 @@ class Room:
             seat = self.clients[ws]
             if self.game.is_over:
                 raise ValueError
-            if seat is not None:
+            if (set(msg) == {"delay_ms"} and seat not in self.config.remote
+                    and type(msg["delay_ms"]) is int and 0 <= msg["delay_ms"] <= 5000):
+                self.config.delay_ms = msg["delay_ms"]
+            elif seat is not None:
                 if (seat != self.game.current_player or msg.get("rev") != len(self.history)
                         or type(msg.get("action")) is not int):
                     raise ValueError
@@ -146,8 +149,6 @@ class Room:
                 await self.bot_move()
             elif msg.get("control") in ("play", "pause"):
                 self.paused = msg["control"] == "pause"
-            elif type(msg.get("delay_ms")) is int and 0 <= msg["delay_ms"] <= 5000:
-                self.config.delay_ms = msg["delay_ms"]
             else:
                 raise ValueError
             await self.publish(directory)

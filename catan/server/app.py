@@ -15,6 +15,7 @@ from catan.engine import Board
 from . import history
 from .coach import advisor, suggest
 from .policies import models
+from .profile import profile
 from .bridge import routes as bridge_routes
 from .room import Config, Room
 from .views import board_data
@@ -70,6 +71,10 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
                 room.worker.cancel()
 
     api = FastAPI(lifespan=lifespan)
+
+    @api.get("/api/profile")
+    def player_profile() -> dict:
+        return profile(games)
 
     @api.get("/api/checkpoints")
     def checkpoints() -> list[str]:

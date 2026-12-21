@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from random import Random
 import secrets
-from typing import Annotated, Literal, TYPE_CHECKING
+from typing import Annotated, Iterator, Literal, TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -166,6 +166,14 @@ def analyze(replay: Replay, decisions: list[Decision], directory: Path, code: st
     replay.save(directory, code)
 
 
+def archives(directory: Path) -> Iterator[tuple[str, Replay]]:
+    for path in directory.glob("????????.json"):
+        try:
+            yield path.stem, Replay.model_validate_json(path.read_bytes())
+        except (ValidationError, OSError):
+            logging.warning("Skipping unreadable replay %s", path.name)
+
+
 def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
     api = APIRouter(prefix="/api/history")
 
@@ -183,13 +191,7 @@ def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
 
     @api.get("")
     def games() -> list[dict]:
-        items = []
-        for path in directory.glob("????????.json"):
-            try:
-                replay = Replay.model_validate_json(path.read_bytes())
-                items.append(replay.summary(path.stem))
-            except (ValidationError, OSError):
-                logging.warning("Skipping unreadable replay %s", path.name)
+        items = [replay.summary(code) for code, replay in archives(directory)]
         return sorted(items, key=lambda item: item["date"], reverse=True)
 
     @api.post("/import")
