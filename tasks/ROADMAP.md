@@ -33,6 +33,9 @@ usage must stay small.
 - [x] Laptop: `tasks/13_ui_polish.md` (name `ui_polish`). Premium UI pass with Playwright review. Done, committed cc27848.
 - [ ] (laptop part done 7558488; PC run v5a started 2026-12-20 09:15, ~20 h, log runs\v5a-train.log, launcher runs\run-v5a.cmd) Laptop then PC: `tasks/14_rl_v5.md`. Train with trades and the style pool as opponents,
       start from the best champion, gate against v3a-plus and the gauntlet, ~20 h on the PC.
+- [x] Laptop: `tasks/22_coach_ui.md` (name `coach_ui`). Coach mode, win-chance graph, replays/history, difficulty ladder. Done (9d510cb..32943f3).
+- [ ] Laptop: `tasks/20_next_brief.md` (name `next20`, wrote `tasks/21_combined_search.md`). Combine and tune near-misses. Running.
+- [ ] Laptop then PC: `tasks/23_rl_v6.md` (name `rl_v6`). Expert iteration (search distillation) + VP-margin head; becomes the PC run after v5a (`runs\v6a\`). Running.
 - [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
       the laptop and one training run at a time on the PC, both always busy:
   - **Next brief:** Astra writes the next improvement brief itself. Give it the latest numbers and this list, and have it write
@@ -61,3 +64,4 @@ usage must stay small.
 - 2026-12-20 09:20: rl_v5 laptop part DONE, 216/216 tests pass, committed as 3 commits and pushed. v4b finished (285 gens, 1 accepted, confirm 27.6% vs v3a / 39.6% vs heuristics): not installed. Deployed to PC, copied v3a-plus/v3a-search2 checkpoints, started v5a (20 h). Launched Astra `next16` (tasks/16_next_brief.md: writes tasks/17_*.md, laptop-only improvement gated vs v3a-search2).
 - 2026-12-20 21:05: next16 DONE (task 17 balanced opening: 25.9% vs 3x v3a-search2, LB 24.2% < 25%, 48.5% vs heuristics; kept behind flag, champion unchanged). 226/226 tests, committed as 3 commits. Launched Astra next18 (tasks/18_next_brief.md: endgame tactics). v5a: gen 109, 1 accepted, gates ~614/2400 vs champion.
 - 2026-12-20 23:30: next18 (endgame tactics) committed (13ccf1d..46fde64): 26.04% vs 3x v3a-search2 (LB 24.3%), 49.9% vs heuristics; kept behind flag. 242/242 tests. The user lifted the Claude limit. Autopilot now runs every 3 h with Codex weekly pacing (user approved). Launched next20 (combine and tune near-misses, tasks/20_next_brief.md) and coach_ui (coach mode, win-chance graph, replays, difficulty ladder, tasks/22_coach_ui.md) in parallel.
+- 2026-12-21 00:20: coach_ui DONE, 266/266 tests, committed as 3 commits (9d510cb..32943f3). v5a: gen 135/~20 h, 1 accepted (gen 35), gates 590-608/2400 vs champion; ends ~05:00. Codex week 16% used at 16% elapsed (on pace, 2 agents). Wrote tasks/23_rl_v6.md (expert iteration for the next PC run) and launched rl_v6 next to next20.
