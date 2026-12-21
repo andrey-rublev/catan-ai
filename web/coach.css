@@ -14,14 +14,6 @@
     grid-column: 1/-1;
   }
 }
-@media (min-width: 761px) and (max-width: 860px) {
-  dialog:has(.analysis) .standings dt {
-    font-size: 12px;
-  }
-  dialog:has(.analysis) .standings li {
-    padding-inline: 8px;
-  }
-}
 .guide-link,
 .export {
   font-size: 14px;
@@ -212,24 +204,6 @@ dialog .coach.panel h3 {
 .replay .journal ol {
   height: 340px;
 }
-dialog.paper:has(.analysis) {
-  width: min(850px, 96vw);
-  display: grid;
-  grid-template-columns: 1fr 1.12fr;
-  gap: 6px 24px;
-}
-dialog:has(.analysis) > :first-child,
-dialog:has(.analysis) > :last-child {
-  grid-column: 1/-1;
-}
-dialog:has(.analysis) .standings {
-  grid-column: 1;
-  grid-row: 3;
-}
-dialog:has(.analysis) .analysis {
-  grid-column: 2;
-  grid-row: 2/4;
-}
 @media (max-width: 1000px) {
   .game .coach {
     grid-column: 1/-1;
@@ -271,9 +245,6 @@ dialog:has(.analysis) .analysis {
   }
   .game.replay .left {
     grid-template-columns: 1fr;
-  }
-  dialog.paper:has(.analysis) {
-    display: block;
   }
   .coach .pick {
     font-size: 14px;

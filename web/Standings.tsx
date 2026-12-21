@@ -1,4 +1,4 @@
-import { Boxes, Crown, Layers, Route, ScrollText, Shield, UsersRound } from 'lucide-react'
+import { Boxes, Layers, Route, ScrollText, Shield, UsersRound } from 'lucide-react'
 import { colors, label, levels, names, type Frame } from './types'
 import { Modal } from './Modal'
 
@@ -12,6 +12,7 @@ export function Players({ s }: { s: Frame }) {
       {s.seats.map((role, i) => (
         <div
           key={i}
+          data-seat={i}
           aria-current={s.current_player === i && !s.scores ? 'true' : undefined}
           className={'player ' + (!s.scores && s.current_player === i ? 'active' : '')}
         >
@@ -106,54 +107,16 @@ export function Finish({
   exit: () => void
   close: () => void
 }) {
-  const standings = s
-    .scores!.map((points, i) => ({ points, i }))
-    .sort((a, b) => b.points - a.points)
+  const outcome =
+    s.winner === null ? 'Draw' : s.winner === s.player ? 'You won!' : label(s, s.winner) + ' wins!'
   return (
-    <Modal
-      title={
-        s.winner === null
-          ? 'Draw'
-          : s.winner === s.player
-            ? 'You won!'
-            : label(s, s.winner) + ' wins!'
-      }
-      close={close}
-    >
-      <p className="muted">Final standings · Turn {s.turn}</p>
+    <Modal title="Game recap" close={close}>
+      <div className="recap-heading">
+        <img src="/crest.svg" alt="" width="38" height="38" />
+        <strong>{outcome}</strong>
+        <span>Turn {s.turn}</span>
+      </div>
       {children}
-      <ol className="standings">
-        {standings.map(({ points, i }) => {
-          const built = s.buildings.filter((_, v) => s.owners[v] === i)
-          const stats = [
-            ['Settlements', built.filter((n) => n === 1).length],
-            ['Cities', built.filter((n) => n === 2).length],
-            ['Road length', s.road_lengths[i]],
-            ['Knights', s.knights[i]],
-            ['Card VP', points - s.visible_vp[i]],
-          ]
-          return (
-            <li key={i} className={s.winner === i ? 'champion' : ''}>
-              <h3>
-                <i className="dot" style={{ background: colors[s.colors[i]] }} />
-                {label(s, i)}
-                {i === s.winner && <Crown aria-label="Winner" />}
-                <strong className="ml-auto">{points} VP</strong>
-              </h3>
-              <dl>
-                {stats.map(([name, n]) => (
-                  <div key={name}>
-                    <dt>{name}</dt>
-                    <dd>{n}</dd>
-                  </div>
-                ))}
-              </dl>
-              {s.longest_road === i && <b>Longest road +2 VP </b>}
-              {s.largest_army === i && <b>Largest army +2 VP</b>}
-            </li>
-          )
-        })}
-      </ol>
       <div className="flex gap-2">
         <button className="secondary grow" onClick={close}>
           View board

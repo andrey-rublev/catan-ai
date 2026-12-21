@@ -1,4 +1,4 @@
-﻿import { useRef, useEffect, type ReactNode } from 'react'
+﻿import { useRef, useLayoutEffect, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 export function Modal({
@@ -11,7 +11,7 @@ export function Modal({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     return () => d.close()

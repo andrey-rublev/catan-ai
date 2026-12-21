@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Artwork } from './Artwork'
 import { colors, label, resources, type BoardData, type Frame, type Move, type XY } from './types'
 
-const point = ([x, y]: XY): XY => [x * 32 * Math.sqrt(3), y * 32]
+export const point = ([x, y]: XY): XY => [x * 32 * Math.sqrt(3), y * 32]
 function Token({ n }: { n: number }) {
   const count = 6 - Math.abs(7 - n)
   const ink = n === 6 || n === 8 ? '#aa3020' : '#29323a'
@@ -189,6 +189,7 @@ export function Board({
         return (
           <g
             key={i}
+            data-tile={i}
             transform={`translate(${x} ${y})`}
             {...(options.length
               ? target(options[0], 'Move robber to ' + title, () => choose?.(options))
@@ -265,6 +266,7 @@ export function Board({
             >
               <title>{near}</title>
               <rect
+                data-road={i}
                 key={owner}
                 className={move ? 'spot' : 'piece'}
                 x="-24"
@@ -315,6 +317,7 @@ export function Board({
               )}
               {owner >= 0 && (
                 <path
+                  data-site={i}
                   className="piece"
                   key={s.buildings[i]}
                   fill={color(owner)}

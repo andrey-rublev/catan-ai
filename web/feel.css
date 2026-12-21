@@ -1,0 +1,239 @@
+dialog.paper:has(.recap-heading) {
+  width: min(940px, 96vw);
+  max-height: 94dvh;
+  padding: 22px 26px;
+  scrollbar-width: thin;
+}
+.recap-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: #103d52 url(/sea.svg);
+}
+.recap-heading strong {
+  font: 700 23px var(--display);
+  color: #ffda8d;
+}
+.recap-heading span {
+  margin-left: auto;
+  font-weight: 850;
+}
+.recap-grid + div button {
+  width: auto;
+  flex: 1;
+  min-height: 44px;
+}
+.moment > svg {
+  flex: none;
+}
+.recap-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 26px;
+  margin: 16px 0;
+}
+.recap-grid .analysis {
+  margin: 0;
+}
+.recap-grid .chart h3:first-child {
+  margin-top: 0;
+}
+.recap-grid .analysis > div:last-child {
+  margin-top: 12px;
+}
+.recap-grid .moment {
+  font-size: 14px;
+  min-height: 36px;
+}
+.awards h3,
+.histogram h3 {
+  margin-block: 10px 5px;
+  font-size: 17px;
+}
+.scorebook table {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 760;
+  line-height: 1.35;
+}
+.scorebook th:first-child {
+  text-align: left;
+  padding-left: 8px;
+}
+.scorebook th,
+.scorebook td {
+  text-align: center;
+  padding-block: 4px;
+}
+.scorebook td {
+  width: 17%;
+}
+.scorebook thead th {
+  padding-bottom: 8px;
+  font-weight: 900;
+}
+.scorebook thead i,
+.scorebook tbody i {
+  display: inline-block;
+  margin-right: 5px;
+  height: 10px;
+  width: 10px;
+  border-radius: 3px;
+}
+.scorebook thead i {
+  border-radius: 50%;
+}
+.vp-total,
+.earned-total {
+  font-size: 15px;
+  font-weight: 950;
+}
+.vp-total {
+  background: #ffedbe;
+}
+.earned-total {
+  background: #d3eee5;
+}
+.scorebook tr:is(.vp-total, .earned-total) > * {
+  padding-block: 6px;
+}
+.scorebook tr > :first-child {
+  border-radius: 8px 0 0 8px;
+}
+.scorebook tr > :last-child {
+  border-radius: 0 8px 8px 0;
+}
+.histogram {
+  margin-top: 14px;
+  border-top: 1px solid var(--edge);
+}
+.histogram small {
+  margin-left: auto;
+  font-size: 13px;
+  color: #435765;
+  letter-spacing: 0;
+}
+.histogram ol {
+  display: flex;
+  margin-top: 30px;
+  text-align: center;
+  font-size: 13px;
+}
+.histogram li {
+  flex: 1;
+}
+.histogram li div {
+  position: relative;
+  height: 78px;
+  border-bottom: 1px solid #94a49c;
+}
+.histogram li b {
+  position: absolute;
+  bottom: 0;
+  left: 18%;
+  width: 64%;
+  background: #167773;
+  border-radius: 4px 4px 0 0;
+}
+.histogram li span:not(.sr-only) {
+  position: absolute;
+  font-weight: 850;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.histogram i,
+.histogram small::before {
+  content: '';
+  display: inline-block;
+  height: 3px;
+  background: #9b432e;
+  box-shadow: 0 0 0 1px #fffaf0;
+}
+.histogram small::before {
+  width: 14px;
+  margin: 0 6px 3px 0;
+}
+.histogram i {
+  position: absolute;
+  left: 8%;
+  width: 84%;
+}
+.histogram strong {
+  display: block;
+  padding-top: 4px;
+}
+@media (max-width: 850px) {
+  dialog.paper:has(.recap-heading) {
+    padding: 18px 16px;
+  }
+  .recap-grid {
+    gap: 16px;
+  }
+  .scorebook table,
+  .recap-grid .moment {
+    font-size: 13px;
+  }
+  .scorebook thead i {
+    display: block;
+    margin: 0 auto 4px;
+  }
+  .scorebook .vp-total,
+  .scorebook .earned-total {
+    font-size: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .recap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recap-heading strong {
+    font-size: 20px;
+  }
+  .recap-heading {
+    padding: 6px 10px;
+  }
+  .recap-heading img {
+    width: 30px;
+  }
+  .scorebook td {
+    width: 16%;
+  }
+  .recap-grid .moment {
+    min-height: 44px;
+  }
+  .playfield .flight {
+    width: 42px;
+    height: 30px;
+    margin: -15px -21px;
+    font-size: 14px;
+    gap: 2px;
+  }
+}
+.flight {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 950;
+  width: 50px;
+  height: 36px;
+  margin: -18px -25px;
+  border: 3px solid;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 1px #fff9,
+    0 0 0 1px #102d47,
+    1px 5px 8px #061c3470;
+}
+.flight.concealed {
+  background: #153448;
+  color: white;
+}

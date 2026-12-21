@@ -823,39 +823,6 @@ dialog .panel h3 small {
 dialog .journal ol {
   height: min(60dvh, 500px);
 }
-dialog:has(.standings) {
-  width: min(520px, 95vw);
-}
-.standings {
-  display: grid;
-  gap: 6px;
-  margin: 14px 0 18px;
-}
-.standings li {
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 13px;
-}
-.standings li:not(.champion) {
-  background: #efeee6;
-}
-.standings dl {
-  display: flex;
-  justify-content: space-between;
-  text-align: center;
-  margin: 6px 0 2px;
-}
-.standings dd {
-  font-size: 16px;
-  font-weight: 900;
-}
-.standings dt {
-  color: #394e5a;
-}
-.standings + div button {
-  width: auto;
-  min-height: 44px;
-}
 .target {
   cursor: pointer;
   outline: none;
@@ -885,33 +852,8 @@ dialog:has(.standings) {
   outline-offset: 1px;
 }
 .piece {
-  animation: place 0.32s cubic-bezier(0.16, 0.8, 0.28, 1.25);
   filter: drop-shadow(1px 2px 1px #16162577);
 }
-.robber {
-  transition: transform 0.38s cubic-bezier(0.2, 0.75, 0.22, 1);
-}
-.dice span {
-  animation: tumble 0.36s ease-out;
-}
-.dice span + span {
-  animation-duration: 0.42s;
-}
-@keyframes tumble {
-  from {
-    transform: translateY(-6px) rotate(-105deg) scale(0.82);
-  }
-  70% {
-    transform: translateY(1px) rotate(8deg);
-  }
-}
-@keyframes place {
-  from {
-    opacity: 0;
-    transform: translateY(-7px) scale(0.68);
-  }
-}
-
 @media (max-height: 840px) {
   :root {
     --head: 60px;
@@ -1197,15 +1139,7 @@ dialog:has(.standings) {
   dialog.paper {
     padding: 20px 16px;
   }
-  .standings li {
-    padding: 8px;
-  }
-  .standings dt {
-    font-size: 12px;
-  }
-  .standings h3 {
-    font-size: 16px;
-  }
+
 }
 @media (min-width: 376px) and (max-width: 760px) {
   .builds {
@@ -1245,10 +1179,6 @@ dialog:has(.standings) {
   .select select,
   .select .wrapped {
     font-size: 13px;
-  }
-  .standings dl {
-    gap: 4px;
-    flex-wrap: wrap;
   }
   .quick svg {
     display: none;

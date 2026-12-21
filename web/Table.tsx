@@ -21,7 +21,8 @@ import {
   UsersRound,
   Wheat,
 } from 'lucide-react'
-import { Settings, chime } from './Preferences'
+import { usePlayback } from './playback'
+import { Settings } from './Preferences'
 import { Tutorial, type Guide } from './Tutorial'
 import { Coach, useCoach } from './Coach'
 import { Analysis, type Open } from './History'
@@ -117,7 +118,7 @@ export function Table({
   const hot = keys.length > 1
   const [token, setToken] = useState(keys[0])
   const [ready, setReady] = useState(!hot)
-  const [state, setState] = useState<Frame>()
+  const { state, receive, reset } = usePlayback(prefs.motion, token)
   const [status, setStatus] = useState('Connecting…'),
     [error, setError] = useState('')
   const [invite, setInvite] = useState(
@@ -134,6 +135,7 @@ export function Table({
           '/api/games/' +
           session.id,
       )
+      reset()
       socket.current = ws
       ws.onopen = () => ws.send(JSON.stringify({ token }))
       ws.onmessage = (e) => {
@@ -143,7 +145,7 @@ export function Table({
           setError(frame.error)
           return
         }
-        setState(frame)
+        receive(frame)
         setError('')
         setStatus('')
         if (
@@ -224,7 +226,7 @@ export function Table({
               className="primary"
               onClick={() => {
                 if (next !== state.player) {
-                  setState(undefined)
+                  reset()
                   setStatus('Switching seats…')
                   setToken(keys[local.indexOf(next)])
                 }
@@ -332,6 +334,7 @@ function Roll({ s }: { s: Frame }) {
           <span
             role="img"
             key={i}
+            data-gain={i}
             title={label(s, i) + ' gained ' + n}
             aria-label={label(s, i) + ' gained ' + n}
           >
@@ -504,7 +507,7 @@ function Turn({
     <div className="turn" role="status">
       {s.scores ? (
         <button className="glass" onClick={summary}>
-          View final scores
+          View game recap
         </button>
       ) : (
         <>
@@ -590,7 +593,6 @@ function Game({
   ) : null
   const find = (k: string) => s.actions.filter((m) => m.kind === k)
   const act: Act = (m) => {
-    if (prefs.sound) chime(m.kind === 'ROLL' ? 440 : m.kind === 'END_TURN' ? 330 : 660)
     if (guide.active) {
       if (guide.step === 0 && s.phase === 'SETUP_SETTLEMENT') guide.show(1)
       else if (guide.step === 1 && s.phase === 'SETUP_ROAD') guide.show(2)
@@ -661,7 +663,7 @@ function Game({
       </section>
       <nav className="quick" aria-label="Table details">
         {menu.map(({ title, icon: Icon }) => (
-          <button key={title} onClick={() => setPanel(title)}>
+          <button key={title} data-panel={title} onClick={() => setPanel(title)}>
             <Icon />
             {title}
           </button>
@@ -848,8 +850,17 @@ function Game({
         <Choices tips={tips} s={s} moves={choices} act={act} close={() => setChoices([])} />
       )}
       {s.scores && showSummary && (
-        <Finish s={s} exit={exit} close={() => setShowSummary(false)}>
-          <Analysis game={game} open={open} />
+        <Finish
+          s={s}
+          exit={exit}
+          close={() => {
+            setShowSummary(false)
+            requestAnimationFrame(() =>
+              main.current?.querySelector<HTMLButtonElement>('.turn button')?.focus(),
+            )
+          }}
+        >
+          <Analysis game={game} open={open} s={s} />
         </Finish>
       )}
     </main>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, History, Upload } from 'lucide-react'
+import { Scorebook, Awards, type Recap } from './Recap'
 import { Board } from './Board'
 import { Coach, percent, type Advice } from './Coach'
 import { Modal } from './Modal'
@@ -16,6 +17,7 @@ export type Archive = Result & {
   board: BoardData
   seats: string[]
   steps: Step[]
+  recap?: Recap | null
   pending: boolean
 }
 export type Open = (data: Archive, index?: number) => void
@@ -134,7 +136,17 @@ export function Library({ close, open }: { close: () => void; open: Open }) {
   )
 }
 
-function Chart({ game, index, jump }: { game: Archive; index: number; jump: (i: number) => void }) {
+function Chart({
+  game,
+  index,
+  jump,
+  inspect,
+}: {
+  game: Archive
+  index: number
+  jump: (i: number) => void
+  inspect?: (i: number) => void
+}) {
   const { steps, seats, colors: palette } = game
   const last = steps.length - 1
   const [highlight, setHighlight] = useState<number>()
@@ -190,8 +202,30 @@ function Chart({ game, index, jump }: { game: Archive; index: number; jump: (i: 
             fill="none"
           />
         ))}
+        {moments.map(({ i, p }) => (
+          <circle
+            key={i}
+            cx={x(i)}
+            cy={y(rows[i][p])}
+            r="3.3"
+            stroke="white"
+            strokeWidth="1.2"
+            fill={inks[palette[p]]}
+            opacity={highlight === undefined || highlight === p ? 1 : 0.14}
+          />
+        ))}
         <path d={`M${x(index)} 6v104`} stroke="#153448" strokeDasharray="3 2" />
       </svg>
+      {inspect && (
+        <input
+          type="range"
+          min="0"
+          max={last}
+          value={index}
+          aria-label="Inspect move"
+          onChange={(e) => inspect(+e.target.value)}
+        />
+      )}
       <div className="legend" aria-live="polite">
         {seats.map((_, p) => (
           <button
@@ -215,43 +249,57 @@ function Chart({ game, index, jump }: { game: Archive; index: number; jump: (i: 
       <h3>Key moments</h3>
       {neural && <small>Changes in percentage points</small>}
       {moments.map(({ i, p, d }) => (
-        <button key={i} className="moment" onClick={() => jump(i)}>
+        <button key={i} className="moment" title={'Replay move ' + i} onClick={() => jump(i)}>
           <span>
-            {i} · {seat(steps[i - 1].current_player)} {steps[i].event}
+            {steps[i - 1].turn ? 'Turn ' + steps[i - 1].turn : 'Setup ' + i} ·{' '}
+            {seat(steps[i - 1].current_player)} {steps[i].event}
           </span>
           <b style={{ color: inks[palette[p]] }}>
             {seat(p)} {d > 0 ? '+' : ''}
             {neural ? (100 * d).toFixed(1) + ' pp' : d + ' VP'}
           </b>
+          <ChevronRight size={15} />
         </button>
       ))}
     </section>
   )
 }
 
-export function Analysis({ game, open }: { game: string; open: Open }) {
+export function Analysis({ game, open, s }: { game: string; open: Open; s: Frame }) {
   const { data, failed } = useReplay(game)
   const [index, setIndex] = useState<number>()
-  if (!data) return <p>{failed ? 'Game history unavailable.' : 'Loading match analysis…'}</p>
+  const scores = (
+    <ol className="my-3">
+      {s.scores!.map((score, p) => (
+        <li key={p}>
+          {names[s.colors[p]]} · {score} VP
+        </li>
+      ))}
+    </ol>
+  )
+  if (!data)
+    return failed ? (
+      <>
+        {scores}
+        <p>Game history unavailable.</p>
+      </>
+    ) : (
+      <p role="status">Loading match analysis…</p>
+    )
   const last = data.steps.length - 1
   return (
-    <div className="analysis">
-      <Chart game={data} index={index ?? last} jump={(i) => open(data, i)} />
-      <input
-        className="w-full"
-        type="range"
-        min="0"
-        max={last}
-        value={index ?? last}
-        aria-label="Inspect move"
-        onChange={(e) => setIndex(+e.target.value)}
-      />
-      <div className="flex gap-4 items-center">
-        <button className="secondary grow" onClick={() => open(data, index ?? 0)}>
-          <History size={16} />
-          Replay game
-        </button>
-        <Export id={game} />
+    <div className="recap-grid">
+      {data.recap ? <Scorebook game={data} /> : scores}
+      <div className="analysis">
+        <Chart game={data} index={index ?? last} inspect={setIndex} jump={(i) => open(data, i)} />
+        {data.recap && <Awards game={data} jump={(i) => open(data, i)} />}
+        <div className="flex gap-4 items-center">
+          <button className="secondary grow" onClick={() => open(data, index ?? 0)}>
+            <History size={16} />
+            Replay game
+          </button>
+          <Export id={game} />
+        </div>
       </div>
     </div>
   )

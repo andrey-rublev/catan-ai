@@ -1,8 +1,17 @@
 import { createContext, useState, useEffect } from 'react'
+import { unlockAudio, useAudio } from './audio'
 import { Modal } from './Modal'
 import { colors, names } from './types'
 
-const defaults = { delay: 550, motion: 'full', sound: false, palette: false, confirm: false }
+const defaults = {
+  delay: 550,
+  motion: 'full',
+  motionChosen: false,
+  sound: false,
+  volume: 55,
+  palette: false,
+  confirm: false,
+}
 export type Preferences = typeof defaults
 export const Settings = createContext(defaults)
 const key = 'tidehold:settings'
@@ -12,7 +21,14 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(key) || '{}')
     return {
       delay: [150, 550, 1100].includes(saved.delay) ? saved.delay : defaults.delay,
-      motion: ['full', 'light', 'off'].includes(saved.motion) ? saved.motion : defaults.motion,
+      motion: ['full', 'quick', 'light', 'off'].includes(saved.motion)
+        ? saved.motion
+        : defaults.motion,
+      motionChosen: saved.motionChosen === true || ['quick', 'light', 'off'].includes(saved.motion),
+      volume:
+        Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100
+          ? saved.volume
+          : defaults.volume,
       sound: saved.sound === true,
       palette: saved.palette === true,
       confirm: saved.confirm === true,
@@ -23,29 +39,24 @@ function load() {
 }
 
 export function usePreferences() {
-  const [value, set] = useState(load)
+  const [saved, set] = useState(load)
+  const [reduced, setReduced] = useState(
+    () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReduced(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  useAudio(saved.sound, saved.volume)
   function change(next: Preferences) {
-    set(next)
-    localStorage.setItem(key, JSON.stringify(next))
+    const settings = next.motionChosen ? next : { ...next, motion: saved.motion }
+    set(settings)
+    localStorage.setItem(key, JSON.stringify(settings))
   }
+  const value = reduced && !saved.motionChosen ? { ...saved, motion: 'off' } : saved
   return [value, change] as const
-}
-
-let audio: AudioContext | undefined
-export function chime(hz: number) {
-  if (!window.AudioContext) return
-  audio ??= new AudioContext()
-  if (audio.state === 'suspended') void audio.resume()
-  const tone = audio.createOscillator(),
-    volume = audio.createGain()
-  const now = audio.currentTime
-  tone.frequency.value = hz
-  volume.gain.setValueAtTime(0, now)
-  volume.gain.linearRampToValueAtTime(0.07, now + 0.008)
-  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
-  tone.connect(volume).connect(audio.destination)
-  tone.start()
-  tone.stop(now + 0.2)
 }
 
 export function PreferencesDialog({
@@ -77,17 +88,43 @@ export function PreferencesDialog({
           <select
             className="entry"
             value={value.motion}
-            onChange={(e) => change({ ...value, motion: e.target.value })}
+            onChange={(e) => change({ ...value, motion: e.target.value, motionChosen: true })}
           >
             <option value="full">Full</option>
-            <option value="light">Subtle</option>
+            <option value="quick">Quick</option>
+            <option value="light" hidden>
+              Quick
+            </option>
             <option value="off">Off</option>
           </select>
         </label>
-        <small>Your device’s reduced motion setting always takes priority.</small>
+        <small>Reduced motion turns animations off until you choose a speed.</small>
+        <button
+          className="toggle"
+          role="switch"
+          aria-checked={value.sound}
+          onClick={(event) => {
+            if (!value.sound) unlockAudio(event.nativeEvent, value.volume)
+            change({ ...value, sound: !value.sound })
+          }}
+        >
+          Sound effects
+          <span />
+        </button>
+        <label>
+          Volume <span className="float-right">{value.volume}%</span>
+          <input
+            type="range"
+            aria-label="Volume"
+            className="w-full accent-[#14536b]"
+            min="0"
+            max="100"
+            value={value.volume}
+            onChange={(e) => change({ ...value, volume: Number(e.target.value) })}
+          />
+        </label>
         {(
           [
-            ['sound', 'Sound effects'],
             ['palette', 'Colour-blind friendly palette'],
             ['confirm', 'Confirm end turn with resources'],
           ] as const
@@ -99,7 +136,6 @@ export function PreferencesDialog({
             aria-checked={value[field]}
             onClick={() => {
               change({ ...value, [field]: !value[field] })
-              if (field === 'sound' && !value.sound) chime(660)
             }}
           >
             {title}

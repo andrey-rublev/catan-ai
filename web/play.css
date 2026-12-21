@@ -4,6 +4,7 @@
   transition: none !important;
   animation: none !important;
 }
+[data-motion='quick'] *,
 [data-motion='light'] * {
   animation: none !important;
   transition-duration: 80ms;

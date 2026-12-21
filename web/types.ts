@@ -16,7 +16,15 @@ export type Session = {
   tokens: Record<string, number | null>
   invites: Record<string, number>
 }
+export type TurnEvent =
+  | { kind: 'dice'; total: number }
+  | { kind: 'production'; tile: number; player: number; resource: number; count: number }
+  | { kind: 'build'; piece: 'road' | 'settlement' | 'city'; site: number; player: number }
+  | { kind: 'robber'; origin: number; tile: number }
+  | { kind: 'steal'; source: number; player: number; count: number }
+  | { kind: 'trade'; player: number; partner: number | null; give: XY; take: XY }
 export type Frame = {
+  events?: TurnEvent[]
   board: BoardData
   rev: number
   phase: string
