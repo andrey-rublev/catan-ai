@@ -10,7 +10,8 @@ from typing import Literal, Sequence
 import numpy as np
 
 from catan.bots import HeuristicBot
-from catan.engine import Game, Phase, PublicView, State
+from catan.engine import Game, Phase, PublicView, State, actions as A
+from .robber_pressure import MODES, PressureMode, redirect
 from .encode import TO_ENGINE, encode
 from .rollout import Weights, predict
 
@@ -35,7 +36,7 @@ class SearchConfig:
     balanced_opening: bool | Literal[
         "light_prior", "rival_blend", "rival_full", "distilled_blend", "distilled_full"
     ] = False
-    endgame: bool | Literal["finish_only", "rollout_12", "rollout_36"] = False
+    endgame: bool | Literal["finish_only", "rollout_12", "rollout_36"] | PressureMode = False
 
     @property
     def rollout_steps(self) -> int:
@@ -45,8 +46,10 @@ class SearchConfig:
     def __post_init__(self) -> None:
         if self.balanced_opening not in (False, True, "light_prior", "rival_blend", "rival_full",
                                          "distilled_blend", "distilled_full") or (
-                self.endgame not in (False, True, "finish_only") and not self.rollout_steps):
+                self.endgame not in (False, True, "finish_only", *MODES) and not self.rollout_steps):
             raise ValueError("Unknown opening or endgame mode")
+        if self.endgame in MODES and (self.worlds or not self.draft or not self.adaptive):
+            raise ValueError("Robber pressure requires adaptive draft search")
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
             raise ValueError("Invalid search budget or prior")
 
@@ -239,7 +242,10 @@ class SearchBot:
             return plan(self, view, moves).action
         if self.config.draft and view.phase == Phase.ROBBER:
             from .tree import _robber
-            return _robber(view, moves)
+            choice = _robber(view, moves)
+            if self.config.endgame in MODES:
+                return redirect(view, moves, choice, self.config.endgame)
+            return choice
         route, award = None, False
         if (self.config.routes or self.config.connect) and any(5 <= i < 77 for i in moves):
             from .routes import connection, extension
@@ -289,7 +295,10 @@ class SearchBot:
                         scores[j] -= .14
         if cfg.adaptive:
             from .adaptive import race
-            return race(self, view, candidates, scores, rng)
+            choice = race(self, view, candidates, scores, rng)
+            if choice == A.ROLL and cfg.endgame in MODES:
+                return redirect(view, moves, choice, cfg.endgame)
+            return choice
         leaves, indices = [], []
         for _ in range(cfg.samples):
             world = determinize(view, rng)
