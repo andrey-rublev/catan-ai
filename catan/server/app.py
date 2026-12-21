@@ -2,11 +2,13 @@
 import logging
 import os
 import secrets
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -16,7 +18,6 @@ from . import history
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
-from .bridge import routes as bridge_routes
 from .room import Config, Room
 from .views import board_data
 
@@ -166,8 +167,20 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         return dict(rev=request.rev, **result) if request.rev == len(room.history) else {"stale": True}
 
     api.include_router(history.routes(games, pending))
-    api.include_router(bridge_routes(DIST))
+    if not getattr(sys, "frozen", False):
+        from .bridge import routes as bridge_routes
+        api.include_router(bridge_routes(DIST))
     if DIST.is_dir():
+        # Windows MIME associations vary by machine. Workers require JavaScript.
+        @api.get("/sw.js", include_in_schema=False)
+        def worker() -> FileResponse:
+            return FileResponse(DIST / "sw.js", media_type="text/javascript",
+                                headers={"Cache-Control": "no-cache"})
+
+        @api.get("/manifest.webmanifest", include_in_schema=False)
+        def manifest() -> FileResponse:
+            return FileResponse(DIST / "manifest.webmanifest", media_type="application/manifest+json")
+
         api.mount("/", StaticFiles(directory=DIST, html=True), name="web")
     return api
 

@@ -6,12 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "catan"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.24", "fastapi>=0.115", "pydantic>=2.7", "uvicorn>=0.30", "websockets>=13"]
+dependencies = ["numpy>=1.24", "fastapi>=0.115", "pydantic>=2.7", "uvicorn>=0.30", "websockets>=13", "PyYAML>=6"]
 
 [project.optional-dependencies]
-bridge = ["playwright>=1.50", "msgpack>=1.1", "torch>=2.6", "PyYAML>=6"]
+bridge = ["playwright>=1.50", "msgpack>=1.1", "torch>=2.6"]
+package = ["pyinstaller>=6.12,<7"]
 test = ["pytest>=8", "httpx>=0.27,<1", "playwright>=1.50"]
-rl = ["torch>=2.6", "PyYAML>=6"]
+rl = ["torch>=2.6"]
 
 [tool.setuptools.packages.find]
 include = ["catan*"]

@@ -4,11 +4,13 @@ from operator import index
 from pathlib import Path
 from random import Random
 from stat import S_ISREG
+import sys
 from typing import Any, Literal
 
 from catan.engine import ACTION_SPACE_SIZE, Game, decode
 
-CHECKPOINTS = Path("checkpoints")
+CHECKPOINTS = (Path(__file__).resolve().parents[2] / "checkpoints"
+               if getattr(sys, "frozen", False) else Path("checkpoints"))
 Seat = Literal["human", "random", "heuristic", "neural", "city", "road", "army", "port", "raider"]
 
 
@@ -51,9 +53,17 @@ def checkpoint(path: str | None) -> Path:
     return newest[1]
 
 
+def portable_checkpoint() -> Path | None:
+    from catan.rl.portable import PORTABLE
+    file = CHECKPOINTS / PORTABLE
+    return file if file.is_file() and file.with_suffix(".json").is_file() else None
+
+
 class Policy:
     def __init__(self, kind: str, path: str | None, *, trades: bool = False):
         self.kind = kind
+        self.backend: str | None = None
+        self.trades = trades
         self.bot: Any = None
         self.rng = Random()
         if kind in ("city", "road", "army", "port", "raider"):
@@ -63,11 +73,36 @@ class Policy:
         if kind == "neural":
             try:
                 model = checkpoint(path)
-                self.bot = import_module("catan.rl.agent").NeuralBot(
-                    str(model), device="cpu", trades=trades)
+            except (OSError, ValueError):
+                # An explicit missing or disallowed path must not select a different file.
+                if path:
+                    self.kind = "heuristic"
+                    self.baseline()
+                    return
+            else:
+                try:
+                    self.bot = import_module("catan.rl.agent").NeuralBot(
+                        str(model), device="cpu", trades=trades)
+                    self.backend = "torch"
+                    return
+                except Exception:
+                    pass
+            self.load_portable()
+            return
+        self.baseline()
+
+    def load_portable(self) -> None:
+        try:
+            file = portable_checkpoint()
+            if file:
+                from catan.rl.portable import PortableBot
+                self.bot = PortableBot(file, trades=self.trades)
+                self.backend = "portable"
                 return
-            except Exception:
-                self.kind = "heuristic"
+        except Exception:
+            pass
+        self.kind = "heuristic"
+        self.backend = None
         self.baseline()
 
     @property
@@ -101,7 +136,11 @@ class Policy:
             except Exception:
                 pass
             self.bot = None
+            if self.backend == "torch":
+                self.load_portable()
+                return self.choose(game)
             if self.kind == "neural":
+                self.backend = None
                 self.kind = "heuristic"
                 self.baseline()
                 return self.choose(game)

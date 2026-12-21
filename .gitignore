@@ -10,3 +10,6 @@ data/
 Users*/
 node_modules/
 catan.egg-info/
+/build/
+/dist/
+/packaging/*.spec

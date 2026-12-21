@@ -6,12 +6,12 @@ from random import Random
 import numpy as np
 
 from catan.engine import ACTION_SPACE_SIZE, Game, PublicView, bundle, decode
-from .policies import Policy, checkpoint
+from .policies import Policy, checkpoint, portable_checkpoint
 from .views import RESOURCES, action_data
 
 
 @lru_cache(maxsize=4)
-def _load(path: str, modified: int, trades: bool) -> Policy:
+def _load(path: str | None, modified: int, trades: bool) -> Policy:
     return Policy("neural", path, trades=trades)
 
 
@@ -21,7 +21,8 @@ def advisor(count: int, trades: bool, path: str | None = None) -> Policy:
             file = checkpoint(path)
             return _load(str(file), file.stat().st_mtime_ns, trades)
         except (OSError, ValueError):
-            pass
+            if not path and (file := portable_checkpoint()):
+                return _load(None, file.stat().st_mtime_ns, trades)
     return Policy("heuristic", None, trades=trades)
 
 

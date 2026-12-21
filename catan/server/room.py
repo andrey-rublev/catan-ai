@@ -86,6 +86,8 @@ class Room:
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],
+                    backends=[self.policies[i].backend if i in self.policies else None
+                              for i in range(len(self.config.seats))],
                     search=[self.policies[i].search
                             if i in self.policies else False for i in range(len(self.config.seats))],
                     requested=self.config.seats)
