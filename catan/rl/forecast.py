@@ -78,7 +78,9 @@ def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng:
         shortlist = shortlist[:4] if reply else _widen(view, moves, shortlist)
         # Change the order of rolls across boards without accessing the game RNG.
         rng.seed(f"{rng.getrandbits(128)}:{view.board.numbers}:{view.board.resources}")
-    rerank = not reply and view.setup_index < 3 and balanced in ("rival_blend", "rival_full")
+    distilled = balanced in ("distilled_blend", "distilled_full")
+    rerank = not reply and view.setup_index < 3 and (
+        distilled or balanced in ("rival_blend", "rival_full"))
     if rerank:
         initial = rng.getstate()
     combined = _evaluate(bot, view, moves, rng, scores, shortlist, reply=reply)
@@ -87,23 +89,28 @@ def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng:
         finalists = np.argsort(-combined, kind="stable")[:3]
         shortlist = shortlist[finalists]
         rng.setstate(initial)
-        revised = _evaluate(bot, view, moves, rng, scores, shortlist, realistic=True)
+        revised = _evaluate(bot, view, moves, rng, scores, shortlist, realistic=True,
+                            distilled=distilled)
         blended = (combined[finalists] + revised) / 2
-        options["rival_blend"] = moves[int(shortlist[blended.argmax()])]
-        options["rival_full"] = moves[int(shortlist[revised.argmax()])]
+        prefix = "distilled" if distilled else "rival"
+        options[prefix + "_blend"] = moves[int(shortlist[blended.argmax()])]
+        options[prefix + "_full"] = moves[int(shortlist[revised.argmax()])]
     return options
 
 
 def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random,
               scores: np.ndarray, shortlist: np.ndarray, *, reply: bool = False,
-              realistic: bool = False) -> np.ndarray:
+              realistic: bool = False, distilled: bool = False) -> np.ndarray:
     p = view.player
     balanced = bot.config.balanced_opening
     budget = PATHS if balanced else bot.config.samples
     samples = 3 if reply else budget
     estimates = np.zeros(len(shortlist))
     planner = SearchBot(bot.weights, SearchConfig(draft=True))
-    if realistic:
+    if distilled:
+        from .distilled_rival import DistilledBot
+        opponent = DistilledBot(bot.weights, SearchConfig(draft=True))
+    elif realistic:
         opponent = _ReplyBot(bot.weights, SearchConfig(seed=bot.config.seed, draft=True,
                                                       balanced_opening=True))
     leaves, indices = [], []
@@ -125,7 +132,8 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                     while True:
                         returning = (draft.current_player == p
                                      and draft.state.phase == Phase.SETUP_SETTLEMENT)
-                        action = opponent.act(draft, draft.legal_actions())
+                        actor = planner if distilled and draft.current_player == p else opponent
+                        action = actor.act(draft, draft.legal_actions())
                         actions.append(action)
                         draft.step(action)
                         if returning:

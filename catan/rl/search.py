@@ -32,7 +32,9 @@ class SearchConfig:
     connect: bool = False
     forecast: bool = False
     # True preserves each original preset, including serialized checkpoints.
-    balanced_opening: bool | Literal["light_prior", "rival_blend", "rival_full"] = False
+    balanced_opening: bool | Literal[
+        "light_prior", "rival_blend", "rival_full", "distilled_blend", "distilled_full"
+    ] = False
     endgame: bool | Literal["finish_only", "rollout_12", "rollout_36"] = False
 
     @property
@@ -41,7 +43,8 @@ class SearchConfig:
         return {"rollout_12": 12, "rollout_36": 36}.get(self.endgame, 0)
 
     def __post_init__(self) -> None:
-        if self.balanced_opening not in (False, True, "light_prior", "rival_blend", "rival_full") or (
+        if self.balanced_opening not in (False, True, "light_prior", "rival_blend", "rival_full",
+                                         "distilled_blend", "distilled_full") or (
                 self.endgame not in (False, True, "finish_only") and not self.rollout_steps):
             raise ValueError("Unknown opening or endgame mode")
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
