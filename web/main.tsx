@@ -365,7 +365,7 @@ function Lobby({
               {count !== 4
                 ? 'Hard AI needs four seats. Medium AI will play instead.'
                 : !model && !models.some((p) => p.endsWith('/best.pt'))
-                  ? 'No best.pt found. Choose a model if available, or Medium AI will play.'
+                  ? 'Automatic uses portable Hard when available. Check Players for the active AI.'
                   : 'Search depends on the model. Medium takes over if the model cannot play.'}
             </small>
           </div>
@@ -618,4 +618,9 @@ if (location.pathname === '/bridge') {
   void import('./Bridge').then(({ Bridge }) => root.render(<Bridge />))
 } else {
   root.render(<App />)
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      console.warn('Offline help is unavailable in this browser.')
+    })
+  }
 }

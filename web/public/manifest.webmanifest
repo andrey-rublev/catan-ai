@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Tidehold - Island Strategy",
+  "short_name": "Tidehold",
+  "description": "Play a local island strategy game with friends or AI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e3b55",
+  "theme_color": "#103950",
+  "icons": [
+    { "src": "/island.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

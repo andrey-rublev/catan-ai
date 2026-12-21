@@ -30,6 +30,7 @@ export type Frame = {
   trade_result: 'DECLINE' | 'CANCEL' | 'CONFIRM' | null
   seats: string[]
   search: boolean[]
+  backends?: ('torch' | 'portable' | null)[]
   setup_index: number
   requested: string[]
   colors: number[]

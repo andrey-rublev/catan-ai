@@ -52,8 +52,8 @@ export function Players({ s }: { s: Frame }) {
             {s.player === i && <span>{names[s.colors[i]]} · Your seat</span>}
             {role !== 'human' && (
               <span>
-                {role === 'neural' && !s.search?.[i]
-                  ? 'Hard · Trained AI without search'
+                {role === 'neural' && s.backends?.[i]
+                  ? `Hard · ${s.backends[i] === 'torch' ? 'PyTorch' : 'Portable'} · ${s.search?.[i] ? 'Search' : 'No search'}`
                   : levels[role]}
                 {role !== s.requested[i] ? ' · fallback' : ''}
               </span>

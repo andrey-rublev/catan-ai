@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#103950" />
+    <link rel="icon" href="/crest.svg" />
+    <title>Table offline | Tidehold</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: url(/sea.svg), radial-gradient(ellipse at 50% 30%, #1e7583, #0e354f 80%);
+        color: #fff9e9;
+        text-align: center;
+        font: 1.1rem/1.5 system-ui, sans-serif;
+      }
+      main { padding: 2rem 1.4rem 4rem; }
+      img { width: min(100%, 26rem); height: auto; }
+      h1 { font: bold clamp(2.2rem, 6vw, 3.6rem)/1.1 Georgia, serif; margin: 1.1rem 0; }
+      p { max-width: 25rem; margin: 0 auto 1.8rem; text-wrap: balance; }
+      a {
+        display: inline-block;
+        padding: .8rem 2.3rem;
+        border-radius: .9rem;
+        background: #ffca65;
+        box-shadow: 0 4px #c98830;
+        color: #13374b;
+        text-decoration: none;
+        font-weight: 750;
+      }
+      a:hover { background: #ffdc97; }
+      a:focus-visible { outline: 3px solid white; outline-offset: 7px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/beacon.svg" alt="" width="420" height="204" />
+      <h1>The table is offline</h1>
+      <p>Open <strong>Tidehold.exe</strong> on this computer and keep its window open while you play.</p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>

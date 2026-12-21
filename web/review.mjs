@@ -98,7 +98,7 @@ try {
     await button('Start game').click()
     await placePair(page)
     await page.locator('.piece').nth(3).waitFor()
-    await page.getByText(/^Hard · Trained AI/).first().waitFor()
+    await page.locator('.roster').getByText(/^Hard .*PyTorch/).first().waitFor()
     console.log('Neural opponent made setup moves')
   }
 
