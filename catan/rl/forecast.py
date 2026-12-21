@@ -4,7 +4,7 @@ from typing import Sequence, TypeVar
 
 import numpy as np
 
-from catan.engine import ACTION_SPACE_SIZE, PublicView
+from catan.engine import ACTION_SPACE_SIZE, Phase, PublicView
 from catan.engine.actions import SETTLEMENT
 from .draft import opening_scores
 from .encode import encode
@@ -52,30 +52,88 @@ def _widen(view: PublicView, moves: Sequence[int], shortlist: np.ndarray) -> np.
     return np.asarray([*shortlist, *remaining[:3]])
 
 
+class _ReplyBot(SearchBot):
+    """A smaller balanced forecast. Its inner tables never request another reply."""
+
+    def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
+                 prior: dict[int, float]) -> int:
+        return forecast(self, view, moves, rng, prior, reply=True)
+
+
 def forecast(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random,
-             prior: dict[int, float]) -> int:
+             prior: dict[int, float], *, reply: bool = False) -> int:
     """Try both draft-aware and greedy tables with shared dice and deck orders."""
-    p = view.player
+    options = opening_options(bot, view, moves, rng, prior, reply=reply)
+    mode = bot.config.balanced_opening
+    return options[mode] if isinstance(mode, str) and mode in options else options["original"]
+
+
+def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random,
+                    prior: dict[int, float], *, reply: bool = False) -> dict[str, int]:
+    """Expose paired choices to the matched league without repeating shared search."""
     scores = opening_scores(view, moves, prior)
     shortlist = np.argsort(-scores, kind="stable")[:7]
     balanced = bot.config.balanced_opening
     if balanced:
-        shortlist = _widen(view, moves, shortlist)
+        shortlist = shortlist[:4] if reply else _widen(view, moves, shortlist)
         # Change the order of rolls across boards without accessing the game RNG.
         rng.seed(f"{rng.getrandbits(128)}:{view.board.numbers}:{view.board.resources}")
-    samples = PATHS if balanced else bot.config.samples
+    rerank = not reply and view.setup_index < 3 and balanced in ("rival_blend", "rival_full")
+    if rerank:
+        initial = rng.getstate()
+    combined = _evaluate(bot, view, moves, rng, scores, shortlist, reply=reply)
+    options = {"original": moves[int(shortlist[combined.argmax()])]}
+    if rerank:
+        finalists = np.argsort(-combined, kind="stable")[:3]
+        shortlist = shortlist[finalists]
+        rng.setstate(initial)
+        revised = _evaluate(bot, view, moves, rng, scores, shortlist, realistic=True)
+        blended = (combined[finalists] + revised) / 2
+        options["rival_blend"] = moves[int(shortlist[blended.argmax()])]
+        options["rival_full"] = moves[int(shortlist[revised.argmax()])]
+    return options
+
+
+def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random,
+              scores: np.ndarray, shortlist: np.ndarray, *, reply: bool = False,
+              realistic: bool = False) -> np.ndarray:
+    p = view.player
+    balanced = bot.config.balanced_opening
+    budget = PATHS if balanced else bot.config.samples
+    samples = 3 if reply else budget
     estimates = np.zeros(len(shortlist))
     planner = SearchBot(bot.weights, SearchConfig(draft=True))
+    if realistic:
+        opponent = _ReplyBot(bot.weights, SearchConfig(seed=bot.config.seed, draft=True,
+                                                      balanced_opening=True))
     leaves, indices = [], []
     # Once seated, condition only on the current public snapshot. Future
     # opponents see their own simulated observations, never the real game.
+    # Both tables agree through the return. Share that prefix, then keep
+    # the original two rival models for seats picking after us.
+    prefixes = {}
     for rival in (planner, bot.fast):
         world = determinize(view, rng)
-        seeds = [rng.getrandbits(128) for _ in range(samples)]
+        seeds = [rng.getrandbits(128) for _ in range(budget)][:samples]
         paths = _paths(rng, 13 + p) if balanced else []
         for j, idx in enumerate(shortlist):
             draft = world.clone()
             draft.step(moves[idx])
+            if realistic:
+                if j not in prefixes:
+                    actions = []
+                    while True:
+                        returning = (draft.current_player == p
+                                     and draft.state.phase == Phase.SETUP_SETTLEMENT)
+                        action = opponent.act(draft, draft.legal_actions())
+                        actions.append(action)
+                        draft.step(action)
+                        if returning:
+                            break
+                    prefixes[j] = actions
+                else:
+                    for action in prefixes[j]:
+                        draft.step(action)
             while draft.state.turn == 0:
                 actor = planner if draft.current_player == p else rival
                 draft.step(actor.act(draft, draft.legal_actions()))
@@ -95,5 +153,4 @@ def forecast(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Random
         _, values = predict(bot.weights, np.stack(leaves), mask)
         np.add.at(estimates, indices, values)
     draft_weight = .004 if balanced == "light_prior" else .008
-    combined = estimates / (2 * samples) + draft_weight * scores[shortlist]
-    return moves[int(shortlist[combined.argmax()])]
+    return estimates / (2 * samples) + draft_weight * scores[shortlist]
