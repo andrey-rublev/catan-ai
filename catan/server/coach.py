@@ -1,0 +1,188 @@
+"""Decision support. Only immutable seat observations and legal IDs cross this boundary."""
+from functools import lru_cache
+import logging
+from random import Random
+
+import numpy as np
+
+from catan.engine import ACTION_SPACE_SIZE, Game, PublicView, bundle, decode
+from .policies import Policy, checkpoint
+from .views import RESOURCES, action_data
+
+
+@lru_cache(maxsize=4)
+def _load(path: str, modified: int, trades: bool) -> Policy:
+    return Policy("neural", path, trades=trades)
+
+
+def advisor(count: int, trades: bool, path: str | None = None) -> Policy:
+    if count == 4:
+        try:
+            file = checkpoint(path)
+            return _load(str(file), file.stat().st_mtime_ns, trades)
+        except (OSError, ValueError):
+            pass
+    return Policy("heuristic", None, trades=trades)
+
+
+def reason(v: PublicView, move: int) -> str:
+    kind, a, b = decode(move)
+    k = kind.name
+    if k in ("BUILD_SETTLEMENT", "BUILD_CITY"):
+        tiles = [t for t in v.board.vertex_tiles[a] if v.board.numbers[t]]
+        income = ", ".join(f"{v.board.numbers[t]} ({RESOURCES[v.board.resources[t]]})" for t in tiles)
+        if not income:
+            return "Gain a point on the coast, but the desert produces no cards."
+        harbor = v.board.vertex_harbor[a]
+        if k == "BUILD_SETTLEMENT" and harbor >= 0:
+            rate = "3:1 trades" if harbor == 5 else f"2:1 {RESOURCES[harbor]} trades"
+            return f"Open {rate} and collect on {income}."
+        action = "Double production" if k == "BUILD_CITY" else "Earn a point and collect"
+        return f"{action} on {income}."
+    if k == "MOVE_ROBBER":
+        r = v.board.resources[a]
+        block = (f"Block {RESOURCES[r]} on a {v.board.numbers[a]}" if r >= 0 else "Free the blocked tile")
+        return block + (" and take a card." if b >= 0 else ".")
+    if k == "TRADE":
+        return f"Convert spare {RESOURCES[a]} into {RESOURCES[b]} at your best bank rate."
+    if k == "BUILD_ROAD":
+        ends = v.board.edge_vertices[a]
+        tiles = sorted({v.board.numbers[t] for u in ends for t in v.board.vertex_tiles[u]} - {0})
+        return ("Extend your route near " + ", ".join(map(str, tiles)) + "." if tiles
+                else "Extend your route along the coast.")
+    return {
+        "ROLL": "Collect production before deciding what to build.",
+        "END_TURN": "Keep your cards for a later build.",
+        "BUY_DEV": "Draw a card for an extra ability or a hidden point.",
+        "PLAY_KNIGHT": "Move the robber and add a knight toward Largest Army.",
+        "PLAY_MONOPOLY": "Collect that resource from every opponent.",
+        "PLAY_ROAD_BUILDING": "Extend your network without spending wood or brick.",
+        "PLAY_YEAR_OF_PLENTY": "Take resources directly from the bank without trading.",
+        "DISCARD": "Keep cards that work together toward your next build.",
+        "OFFER": "Ask the table before paying the bank’s exchange rate.",
+        "DECLINE": "Keep your cards and avoid helping the proposer.",
+        "ACCEPT": "Get the offered cards if the proposer chooses you.",
+        "CANCEL": "Keep your hand and avoid funding another player.",
+        "CONFIRM": "Complete the exchange with this player.",
+    }[k]
+
+
+@lru_cache(maxsize=4)
+def _weights(policy: Policy) -> dict:
+    return policy.bot.model.cpu_weights()
+
+
+def network(policy: Policy, views: list[PublicView]) -> tuple[np.ndarray, np.ndarray]:
+    from catan.rl.encode import TO_ENGINE, TRADE_TO_ENGINE, encode
+    from catan.rl.rollout import predict
+
+    trades = policy.bot.model.trades
+    weights = _weights(policy)
+    order = TRADE_TO_ENGINE if trades else TO_ENGINE
+    x = np.stack([encode(v, trades=trades).flat() for v in views])
+    logits, values = predict(weights, x, np.ones((len(x), order.shape[1]), dtype=bool))
+    # Relative seats in the policy head map to absolute engine action IDs.
+    return logits[0, np.argsort(order[views[0].player])], values
+
+
+def sample(v: PublicView, rng: Random) -> Game:
+    from catan.rl.search import determinize
+
+    sim = determinize(v, rng)
+    # Legacy search simulates builds only. Restore the public negotiation.
+    s = sim.state
+    s.player_trades, s.offers, s.pending_offer = v.player_trades, v.offers, v.pending_offer
+    s.accepted, s.last_trade = v.accepted, v.last_trade
+    if v.pending_offer is not None:
+        _, give, take = decode(v.pending_offer)
+        # Condition sampled hands on public promises without touching our own.
+        for seat in (v.turn_player, *v.accepted):
+            if seat == v.player:
+                continue
+            r, count = bundle(give if seat == v.turn_player else take)
+            hand = s.resources[seat]
+            while hand[r] < count:
+                donor = next(h for i, h in enumerate(s.resources) if i not in (seat, v.player)
+                             and h[r] > (bundle(take)[1] if i in v.accepted and r == bundle(take)[0] else 0))
+                other = next(j for j, n in enumerate(hand) if j != r and n)
+                donor[r] -= 1
+                donor[other] += 1
+                hand[r] += 1
+                hand[other] -= 1
+    return sim
+
+
+def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, float]]:
+    """Use Hard's actual pick, then compare policy candidates on paired sampled worlds."""
+    rng = Random(7301 + 100 * v.turn + v.setup_index * 4 + v.player)
+    world = sample(v, rng)
+    allowed = legal
+    if v.pending_offer is None and v.turn <= 3 * v.num_players:
+        allowed = [i for i in legal if i < ACTION_SPACE_SIZE] or legal
+    pick = int(policy.bot.act(world, allowed))
+    if pick not in allowed:
+        raise ValueError("Policy returned an unavailable move")
+    logits, _ = network(policy, [v])
+    ranked = sorted(legal, key=lambda i: float(logits[i]) if i < len(logits) else -np.inf,
+                    reverse=True)
+    candidates = list(dict.fromkeys([pick, *ranked]))[:5]
+    scores = dict.fromkeys(candidates, 0.)
+    leaves, ids = [], []
+    from catan.bots import HeuristicBot
+    continuation = HeuristicBot(propose=False)
+    samples = 4
+    for trial in range(samples):
+        if trial:
+            world = sample(v, rng)
+        for move in candidates:
+            branch = world.clone()
+            branch.step(move)
+            # Search through the next opportunity to build, including replies
+            # and forced actions. All branches start with the same dice stream.
+            for _ in range(36):
+                if branch.is_over:
+                    break
+                state = branch.state
+                if (branch.current_player == v.player and state.pending_offer is None
+                        and state.phase.name == "MAIN" and state.turn > v.turn):
+                    break
+                moves = branch.legal_actions()
+                branch.step(continuation.act(branch, moves))
+            if branch.is_over:
+                scores[move] += int(branch.winner == v.player)
+            else:
+                leaves.append(branch.state.public_view(v.player))
+                ids.append(move)
+    if leaves:
+        for move, value in zip(ids, network(policy, leaves)[1]):
+            scores[move] += float(value)
+    others = sorted(candidates[1:], key=scores.get, reverse=True)
+    return [(i, round(scores[i] / samples, 5)) for i in [pick, *others[:2]]]
+
+
+def suggest(v: PublicView, legal: list[int], policy: Policy) -> dict:
+    if v.player != v.current_player or not legal:
+        raise ValueError("Expected an active decision")
+    result = []
+    if policy.kind == "neural":
+        try:
+            result = compare(policy, v, legal)
+        except Exception:
+            logging.exception("Hard analysis unavailable")
+    source = ("Hard + search" if policy.search else "Hard") if result else "Medium"
+    if not result:
+        bot = policy.bot if policy.kind == "heuristic" else Policy("heuristic", None).bot
+        remaining = legal.copy()
+        while remaining and len(result) < 3:
+            # Medium assumes the end-turn option is present in a full menu.
+            choice = remaining[0]
+            if len(remaining) > 1 and (v.phase.name != "MAIN" or v.pending_offer or
+                                       any(decode(i).kind.name == "END_TURN" for i in remaining)):
+                choice = bot.choose(v, remaining)
+            if choice not in remaining:
+                choice = remaining[0]
+            result.append((choice, None))
+            remaining.remove(choice)
+    return dict(source=source, candidates=[
+        dict(**action_data(i, v), chance=value, reason=reason(v, i)) for i, value in result
+    ])

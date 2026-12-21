@@ -1,4 +1,5 @@
 ﻿import asyncio
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 
 from catan.engine import Board
 
+from . import history
+from .coach import advisor, suggest
 from .policies import models
 from .bridge import routes as bridge_routes
 from .room import Config, Room
@@ -23,7 +26,34 @@ class Invite(BaseModel):
     code: str
 
 
-def create_app(directory: Path | None = None) -> FastAPI:
+class CoachRequest(BaseModel):
+    token: str
+    rev: int
+
+
+def create_app(directory: Path | None = None, *, games: Path = Path("runs/games")) -> FastAPI:
+    pending: dict[str, asyncio.Task] = {}
+
+    async def finish(room: Room) -> None:
+        code = room.code
+        try:
+            replay, decisions = await asyncio.to_thread(history.capture, room)
+            await asyncio.to_thread(replay.save, games, code)
+        except Exception:
+            logging.exception("Could not archive %s", code)
+            return
+
+        async def enrich() -> None:
+            try:
+                await asyncio.to_thread(history.analyze, replay, decisions, games, code,
+                                        room.config.checkpoint)
+            except Exception:
+                logging.exception("Could not analyze %s", code)
+            finally:
+                pending.pop(code, None)
+
+        pending[code] = asyncio.create_task(enrich())
+
     rooms: dict[str, Room] = {}
 
     @asynccontextmanager
@@ -32,7 +62,9 @@ def create_app(directory: Path | None = None) -> FastAPI:
             directory.mkdir(parents=True, exist_ok=True)
             for path in directory.glob("????????.json"):
                 rooms[path.stem] = await asyncio.to_thread(Room.load, path)
+                rooms[path.stem].on_finish = finish
         yield
+        await asyncio.gather(*pending.values())
         for room in rooms.values():
             if room.worker:
                 room.worker.cancel()
@@ -55,6 +87,7 @@ def create_app(directory: Path | None = None) -> FastAPI:
         room = await asyncio.to_thread(Room, config, code, secrets.randbits(128))
         if directory:
             await asyncio.to_thread(room.save, directory)
+        room.on_finish = finish
         rooms[code] = room
         return dict(id=code, tokens=room.tokens, invites=room.invites)
 
@@ -104,6 +137,30 @@ def create_app(directory: Path | None = None) -> FastAPI:
                 if not room.clients:
                     room.wake.set()
 
+    @api.post("/api/games/{code}/coach")
+    async def coach(code: str, request: CoachRequest) -> dict:
+        room = rooms.get(code)
+        seat = room.tokens.get(request.token) if room else None
+        if room is None or seat is None:
+            raise HTTPException(403, "A human seat is required")
+        if request.rev != len(room.history):
+            return {"stale": True}
+        if seat != room.game.current_player or room.game.is_over:
+            raise HTTPException(403, "Wait for your turn")
+        # No await between authorization and capture. Never hold the room
+        # lock or pass the live state to the analysis thread.
+        view = room.game.state.public_view(seat)
+        moves = room.game.legal_actions()
+        path = room.config.checkpoint
+
+        def compute() -> dict:
+            policy = advisor(view.num_players, view.player_trades, path)
+            return suggest(view, moves, policy)
+
+        result = await asyncio.to_thread(compute)
+        return dict(rev=request.rev, **result) if request.rev == len(room.history) else {"stale": True}
+
+    api.include_router(history.routes(games, pending))
     api.include_router(bridge_routes(DIST))
     if DIST.is_dir():
         api.mount("/", StaticFiles(directory=DIST, html=True), name="web")

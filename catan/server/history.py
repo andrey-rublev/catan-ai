@@ -1,0 +1,217 @@
+"""Portable public replays. No tokens, hidden hands, random streams or raw action traces."""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+import logging
+from pathlib import Path
+from random import Random
+import secrets
+from typing import Annotated, Literal, TYPE_CHECKING
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from catan.engine import Board, Game, Phase, PublicView, State, TRADE_ACTION_SPACE_SIZE, decode
+
+from .coach import advisor, network, reason, suggest
+from .policies import Seat
+from .views import action_data, board_data, describe
+
+if TYPE_CHECKING:
+    from .room import Room
+
+Decision = tuple[list[PublicView], list[int], int]
+
+Probability = Annotated[float, Field(ge=0, le=1)]
+Text = Annotated[str, Field(max_length=240)]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Tip(Record):
+    id: int = Field(ge=0, lt=TRADE_ACTION_SPACE_SIZE)
+    kind: Text
+    label: Text
+    reason: Text
+    a: int
+    b: int
+    chance: Probability | None
+
+    @model_validator(mode="after")
+    def check_action(self) -> Tip:
+        kind, a, b = decode(self.id)
+        if (self.kind, self.a, self.b) != (kind.name, a, b) or self.kind == "DISCARD":
+            raise ValueError("Invalid public move")
+        return self
+
+
+class Advice(Record):
+    source: Text
+    candidates: list[Tip] = Field(max_length=3)
+
+
+class Step(Record):
+    turn: int
+    current_player: int
+    phase: Text
+    owners: list[int] = Field(min_length=54, max_length=54)
+    buildings: list[int] = Field(min_length=54, max_length=54)
+    roads: list[int] = Field(min_length=72, max_length=72)
+    robber: int = Field(ge=0, lt=19)
+    visible_vp: list[int]
+    dice_roll: int
+    event: Text
+    chances: list[Probability] | None = None
+    coach: Advice | None = None
+
+
+class Replay(Record):
+    version: Literal[1] = 1
+    date: Text
+    seed: int
+    separate_red: bool
+    player_trades: bool
+    seats: list[Seat] = Field(min_length=2, max_length=4)
+    colors: list[int]
+    scores: list[int]
+    winner: int | None
+    steps: list[Step] = Field(min_length=2, max_length=20000)
+
+    @model_validator(mode="after")
+    def validate_game(self) -> Replay:
+        n = len(self.seats)
+        if (sorted(self.colors) != list(range(4)) or len(self.scores) != n
+                or self.winner is not None and self.winner not in range(n)
+                or self.steps[-1].phase != "OVER"):
+            raise ValueError("Invalid result")
+        for step in self.steps:
+            if (step.phase not in Phase.__members__ or step.current_player not in range(n)
+                    or len(step.visible_vp) != n
+                    or step.chances is not None and len(step.chances) != n
+                    or any(p < -1 or p >= n for p in step.owners + step.roads)):
+                raise ValueError("Invalid step")
+        return self
+
+    def summary(self, code: str) -> dict:
+        return dict(id=code, date=self.date, winner=self.winner, scores=self.scores,
+                    colors=self.colors, turn=self.steps[-1].turn, moves=len(self.steps)-1)
+
+    def save(self, directory: Path, code: str) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        dest = directory / f"{code}.json"
+        temp = dest.with_suffix(".tmp")
+        temp.write_text(self.model_dump_json(), encoding="utf-8")
+        temp.replace(dest)
+
+
+def capture(room: Room) -> tuple[Replay, list[Decision]]:
+    """Replay the completed game once. Keep analysis inputs in memory only."""
+    cfg = room.config
+    n = len(cfg.seats)
+    game = Game(State(Board.generate(cfg.seed, separate_red=cfg.separate_red),
+                      n, Random(room.entropy), 500, player_trades=cfg.player_trades))
+    steps, decisions = [], []
+    event = ""
+    for move in [*room.history, None]:
+        views = [game.state.public_view(p) for p in range(n)]
+        v = views[game.current_player]
+        steps.append(Step(turn=v.turn, current_player=v.current_player, phase=v.phase.name,
+                          owners=list(v.owners), buildings=list(v.buildings), roads=list(v.roads),
+                          robber=v.robber, visible_vp=list(v.visible_vp), dice_roll=v.dice_roll,
+                          event=event))
+        if move is None:
+            break
+        decisions.append((views, game.legal_actions(), move))
+        game.step(move)
+        event = describe(move, v, game.state.public_view(v.player))
+    replay = Replay(date=datetime.now(timezone.utc).isoformat(), seed=cfg.seed,
+                    seats=room.message(None)["seats"], colors=cfg.colors,
+                    separate_red=cfg.separate_red, player_trades=cfg.player_trades,
+                    steps=steps, scores=[view.my_vp for view in views], winner=game.winner)
+    return replay, decisions
+
+
+def analyze(replay: Replay, decisions: list[Decision], directory: Path, code: str, path: str | None) -> None:
+    n = len(replay.seats)
+    policy = advisor(n, replay.player_trades, path)
+    if policy.kind == "neural":
+        for start in range(0, len(decisions), 64):
+            batch = [v for views, _, _ in decisions[start:start+64] for v in views]
+            values = network(policy, batch)[1].reshape(-1, n)
+            for step, row in zip(replay.steps[start:], values):
+                step.chances = [round(float(x), 5) for x in row]
+        replay.steps[-1].chances = [float(i == replay.winner) for i in range(n)]
+        replay.save(directory, code)
+    for step, (views, legal, move) in zip(replay.steps, decisions):
+        v = views[step.current_player]
+        # Publish alternatives only for the type of build actually purchased,
+        # robber locations, or actions already demonstrated publicly.
+        kind = decode(move).kind.name
+        if kind == "DISCARD":
+            continue
+        known = {"ROLL", "END_TURN", "DECLINE", "CANCEL", "CONFIRM"}
+        if kind.startswith("BUILD_") or kind == "MOVE_ROBBER":
+            known.add(kind)
+        public = [i for i in legal if i == move or decode(i).kind.name in known]
+        if len(public) == 1:
+            tip = dict(**action_data(move, v), reason=reason(v, move), chance=step.chances[v.player]
+                       if step.chances is not None else None)
+            step.coach = Advice(source="Move review", candidates=[Tip(**tip)])
+        else:
+            step.coach = Advice.model_validate(suggest(v, public, policy))
+    replay.save(directory, code)
+
+
+def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
+    api = APIRouter(prefix="/api/history")
+
+    def file(code: str) -> Path:
+        path = directory / f"{code}.json"
+        if len(code) != 8 or set(code) - set("0123456789ABCDEF") or not path.is_file():
+            raise HTTPException(404, "Replay not found")
+        return path
+
+    def load(path: Path) -> Replay:
+        try:
+            return Replay.model_validate_json(path.read_bytes())
+        except (ValidationError, OSError):
+            raise HTTPException(422, "Unreadable replay")
+
+    @api.get("")
+    def games() -> list[dict]:
+        items = []
+        for path in directory.glob("????????.json"):
+            try:
+                replay = Replay.model_validate_json(path.read_bytes())
+                items.append(replay.summary(path.stem))
+            except (ValidationError, OSError):
+                logging.warning("Skipping unreadable replay %s", path.name)
+        return sorted(items, key=lambda item: item["date"], reverse=True)
+
+    @api.post("/import")
+    def upload(data: Replay) -> dict:
+        code = secrets.token_hex(4).upper()
+        data.save(directory, code)
+        return data.summary(code)
+
+    @api.get("/{code}/export")
+    async def download(code: str) -> FileResponse:
+        path = file(code)
+        if task := pending.get(code):
+            await asyncio.shield(task)
+        # Only serve validated archives, even if a recovery file was placed here by mistake.
+        await asyncio.to_thread(load, path)
+        return FileResponse(path, filename=f"Tidehold-{code}.json")
+
+    @api.get("/{code}")
+    def read(code: str) -> dict:
+        analyzing = code in pending
+        data = load(file(code))
+        board = Board.generate(data.seed, separate_red=data.separate_red)
+        return dict(**data.model_dump(), id=code, board=board_data(board), pending=analyzing)
+
+    return api

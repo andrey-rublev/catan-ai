@@ -6,19 +6,19 @@ import logging
 import secrets
 from pathlib import Path
 from random import Random
-from typing import Any, Literal
+from typing import Any, Awaitable, Callable
 
 from fastapi import WebSocket
 from pydantic import BaseModel, Field, model_validator
 
 from catan.engine import ActionType, Board, Game, State, decode
 
-from .policies import Policy
+from .policies import Policy, Seat
 from .views import describe, snapshot
 
 
 class Config(BaseModel):
-    seats: list[Literal["human", "random", "heuristic", "neural"]] = Field(min_length=2, max_length=4)
+    seats: list[Seat] = Field(min_length=2, max_length=4)
     remote: list[int] = []
     seed: int | None = None
     separate_red: bool = True
@@ -62,6 +62,7 @@ class Room:
         self.lock = asyncio.Lock()
         self.worker: asyncio.Task | None = None
         self.wake = asyncio.Event()
+        self.on_finish: Callable[[Room], Awaitable[None]] | None = None
 
     def advance(self, move: int) -> None:
         seat = self.game.current_player
@@ -85,7 +86,7 @@ class Room:
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],
-                    search=[getattr(self.policies[i].bot, "planner", None) is not None
+                    search=[self.policies[i].search
                             if i in self.policies else False for i in range(len(self.config.seats))],
                     requested=self.config.seats)
         return data
@@ -102,6 +103,9 @@ class Room:
                 await asyncio.to_thread(self.save, directory)
             except OSError:
                 logging.exception("Could not save game")
+        if self.game.is_over and self.on_finish:
+            await self.on_finish(self)
+            self.on_finish = None
         await asyncio.gather(*(self.send(ws) for ws in self.clients))
         self.wake.set()
 

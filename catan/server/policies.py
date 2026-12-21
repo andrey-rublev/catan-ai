@@ -4,11 +4,12 @@ from operator import index
 from pathlib import Path
 from random import Random
 from stat import S_ISREG
-from typing import Any
+from typing import Any, Literal
 
 from catan.engine import ACTION_SPACE_SIZE, Game, decode
 
 CHECKPOINTS = Path("checkpoints")
+Seat = Literal["human", "random", "heuristic", "neural", "city", "road", "army", "port", "raider"]
 
 
 def _readable_mtime(path: Path, root: Path) -> int | None:
@@ -55,6 +56,10 @@ class Policy:
         self.kind = kind
         self.bot: Any = None
         self.rng = Random()
+        if kind in ("city", "road", "army", "port", "raider"):
+            from catan.bots.styles import STYLES
+            self.bot = STYLES[kind](trades=trades)
+            return
         if kind == "neural":
             try:
                 model = checkpoint(path)
@@ -64,6 +69,10 @@ class Policy:
             except Exception:
                 self.kind = "heuristic"
         self.baseline()
+
+    @property
+    def search(self) -> bool:
+        return getattr(getattr(self.bot, "v5", None) or self.bot, "planner", None) is not None
 
     def baseline(self) -> None:
         name = "RandomBot" if self.kind == "random" else "HeuristicBot"
