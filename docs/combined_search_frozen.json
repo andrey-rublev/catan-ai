@@ -1,0 +1,258 @@
+{
+  "champion_sha256": "f8040bd9cbbd9adbb0750d35b003c641270eec347acaf20b309ad4b36ed20ac4",
+  "screen": {
+    "combined": {
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": false,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": true,
+        "endgame": true
+      },
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "draws": 0,
+      "table": {
+        "candidate": {
+          "wins": 86,
+          "seats": 320,
+          "rate": 0.26875,
+          "low": 0.22313284134967803,
+          "high": 0.31985340710980237,
+          "share": 0.26875
+        },
+        "champion": {
+          "wins": 234,
+          "seats": 960,
+          "rate": 0.24375,
+          "low": 0.21764701325611907,
+          "high": 0.27189559201634395,
+          "share": 0.73125
+        }
+      },
+      "seconds": 292.4316047000466
+    },
+    "light": {
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": false,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "light_prior",
+        "endgame": true
+      },
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "draws": 0,
+      "table": {
+        "candidate": {
+          "wins": 82,
+          "seats": 320,
+          "rate": 0.25625,
+          "low": 0.21150611111812667,
+          "high": 0.3067766913121364,
+          "share": 0.25625
+        },
+        "champion": {
+          "wins": 238,
+          "seats": 960,
+          "rate": 0.24791666666666667,
+          "low": 0.22164252313824284,
+          "high": 0.27620020237369236,
+          "share": 0.74375
+        }
+      },
+      "seconds": 299.8820868000621
+    },
+    "finish": {
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": false,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": true,
+        "endgame": "finish_only"
+      },
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "draws": 0,
+      "table": {
+        "candidate": {
+          "wins": 86,
+          "seats": 320,
+          "rate": 0.26875,
+          "low": 0.22313284134967803,
+          "high": 0.31985340710980237,
+          "share": 0.26875
+        },
+        "champion": {
+          "wins": 234,
+          "seats": 960,
+          "rate": 0.24375,
+          "low": 0.21764701325611907,
+          "high": 0.27189559201634395,
+          "share": 0.73125
+        }
+      },
+      "seconds": 303.07756840006914
+    },
+    "light_finish": {
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": false,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "light_prior",
+        "endgame": "finish_only"
+      },
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "draws": 0,
+      "table": {
+        "candidate": {
+          "wins": 82,
+          "seats": 320,
+          "rate": 0.25625,
+          "low": 0.21150611111812667,
+          "high": 0.3067766913121364,
+          "share": 0.25625
+        },
+        "champion": {
+          "wins": 238,
+          "seats": 960,
+          "rate": 0.24791666666666667,
+          "low": 0.22164252313824284,
+          "high": 0.27620020237369236,
+          "share": 0.74375
+        }
+      },
+      "seconds": 272.60212310007773
+    },
+    "adaptive": {
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": true,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": true,
+        "endgame": true
+      },
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "draws": 0,
+      "table": {
+        "candidate": {
+          "wins": 90,
+          "seats": 320,
+          "rate": 0.28125,
+          "low": 0.2348076154164055,
+          "high": 0.3328820790722922,
+          "share": 0.28125
+        },
+        "champion": {
+          "wins": 230,
+          "seats": 960,
+          "rate": 0.23958333333333334,
+          "low": 0.21365494463327972,
+          "high": 0.2675875403997112,
+          "share": 0.71875
+        }
+      },
+      "seconds": 220.2557136999676
+    }
+  },
+  "selected": "adaptive",
+  "search": {
+    "seed": 7301,
+    "top_k": 3,
+    "samples": 5,
+    "rounds": 1,
+    "prior": 0.08,
+    "worlds": 0,
+    "simulations": 6,
+    "draft": true,
+    "routes": false,
+    "economy": false,
+    "adaptive": true,
+    "connect": false,
+    "forecast": true,
+    "balanced_opening": true,
+    "endgame": true
+  }
+}
