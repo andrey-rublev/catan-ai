@@ -17,7 +17,7 @@ from catan.engine import Board, Game, Phase, PublicView, State, TRADE_ACTION_SPA
 
 from .coach import advisor, network, reason, suggest
 from .policies import Seat
-from .views import action_data, board_data, describe
+from .views import action_data, board_data, describe, turn_events
 
 if TYPE_CHECKING:
     from .room import Room
@@ -69,6 +69,27 @@ class Step(Record):
     coach: Advice | None = None
 
 
+class Points(Record):
+    settlements: int
+    cities: int
+    cards: int
+    longest_road: int
+    largest_army: int
+
+
+class Award(Record):
+    move: int
+    title: Literal["longest_road", "largest_army"]
+    holder: int | None
+
+
+class Recap(Record):
+    vp: list[Points]
+    earned: list[Annotated[list[int], Field(min_length=5, max_length=5)]]
+    rolls: list[int] = Field(min_length=11, max_length=11)
+    awards: list[Award]
+
+
 class Replay(Record):
     version: Literal[1] = 1
     date: Text
@@ -80,6 +101,7 @@ class Replay(Record):
     scores: list[int]
     winner: int | None
     steps: list[Step] = Field(min_length=2, max_length=20000)
+    recap: Recap | None = None
 
     @model_validator(mode="after")
     def validate_game(self) -> Replay:
@@ -88,6 +110,13 @@ class Replay(Record):
                 or self.winner is not None and self.winner not in range(n)
                 or self.steps[-1].phase != "OVER"):
             raise ValueError("Invalid result")
+        if recap := self.recap:
+            if (len(recap.earned) != n
+                    or [sum(row.model_dump().values()) for row in recap.vp] != self.scores
+                    or any(not 0 < a.move < len(self.steps)
+                           or a.holder is not None and a.holder not in range(n)
+                           for a in recap.awards)):
+                raise ValueError("Invalid recap")
         for step in self.steps:
             if (step.phase not in Phase.__members__ or step.current_player not in range(n)
                     or len(step.visible_vp) != n
@@ -115,6 +144,9 @@ def capture(room: Room) -> tuple[Replay, list[Decision]]:
     game = Game(State(Board.generate(cfg.seed, separate_red=cfg.separate_red),
                       n, Random(room.entropy), 500, player_trades=cfg.player_trades))
     steps, decisions = [], []
+    earned = [[0] * 5 for _ in range(n)]
+    rolls = [0] * 11
+    awards = []
     event = ""
     for move in [*room.history, None]:
         views = [game.state.public_view(p) for p in range(n)]
@@ -127,8 +159,25 @@ def capture(room: Room) -> tuple[Replay, list[Decision]]:
             break
         decisions.append((views, game.legal_actions(), move))
         game.step(move)
-        event = describe(move, v, game.state.public_view(v.player))
+        after = game.state.public_view(v.player)
+        event = describe(move, v, after)
+        if decode(move).kind.name == "ROLL":
+            rolls[after.dice_roll - 2] += 1
+            for effect in turn_events(move, v, after)[1:]:
+                earned[effect["player"]][effect["resource"]] += effect["count"]
+        for title in ("longest_road", "largest_army"):
+            holder = getattr(after, title)
+            if holder != getattr(v, title):
+                awards.append(Award(move=len(steps), title=title, holder=holder))
+    points = []
+    for p, view in enumerate(views):
+        pieces = [b for b, owner in zip(view.buildings, view.owners) if owner == p]
+        points.append(Points(settlements=pieces.count(1), cities=2 * pieces.count(2),
+                             cards=view.my_vp - view.visible_vp[p],
+                             longest_road=2 * (view.longest_road == p),
+                             largest_army=2 * (view.largest_army == p)))
     replay = Replay(date=datetime.now(timezone.utc).isoformat(), seed=cfg.seed,
+                    recap=Recap(vp=points, earned=earned, rolls=rolls, awards=awards),
                     seats=room.message(None)["seats"], colors=cfg.colors,
                     separate_red=cfg.separate_red, player_trades=cfg.player_trades,
                     steps=steps, scores=[view.my_vp for view in views], winner=game.winner)

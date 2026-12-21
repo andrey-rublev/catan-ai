@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 from catan.engine import ActionType, Board, Game, State, decode
 
 from .policies import Policy, Seat
-from .views import describe, snapshot
+from .views import describe, snapshot, turn_events
 
 
 class Config(BaseModel):
@@ -57,6 +57,7 @@ class Room:
         self.log: list[tuple[int, str]] = []
         self.history: list[int] = []
         self.roll: dict[str, Any] | None = None
+        self.events: list[dict[str, Any]] = []
         self.trade_result: str | None = None
         self.paused = self.spectator
         self.lock = asyncio.Lock()
@@ -70,6 +71,7 @@ class Room:
         self.game.step(move)
         after = self.game.state.public_view(seat)
         self.history.append(move)
+        self.events = turn_events(move, before, after)
         self.log.append((seat, describe(move, before, after)))
         kind = decode(move).kind
         self.trade_result = None
@@ -82,7 +84,7 @@ class Room:
     def message(self, seat: int | None) -> dict[str, Any]:
         data = snapshot(self.game, seat)
         data.update(rev=len(self.history), log=self.log[-80:], roll=self.roll,
-                    trade_result=self.trade_result,
+                    trade_result=self.trade_result, events=self.events,
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],

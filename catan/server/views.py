@@ -54,6 +54,53 @@ def action_data(i: int, view: PublicView) -> dict[str, Any]:
     return dict(id=i, kind=name, a=a, b=b, label=label)
 
 
+def turn_events(move: int, before: PublicView, after: PublicView) -> list[dict[str, Any]]:
+    """Ordered public effects of one revision. Never infer a stolen card's face."""
+    kind, a, b = decode(move)
+    p = before.current_player
+    events: list[dict[str, Any]] = []
+    if kind.name == "ROLL":
+        events.append(dict(kind="dice", total=after.dice_roll))
+        # The actual bank delta accounts for shortages, including partial payouts
+        # to a sole claimant. Group adjacent sites belonging to the same seat.
+        paid = [x - y for x, y in zip(before.bank, after.bank)]
+        for tile, number in enumerate(before.board.numbers):
+            if number != after.dice_roll or tile == before.robber:
+                continue
+            resource = before.board.resources[tile]
+            claims: dict[int, int] = {}
+            for v in before.board.tile_vertices[tile]:
+                owner = before.owners[v]
+                if owner >= 0:
+                    claims[owner] = claims.get(owner, 0) + before.buildings[v]
+            for owner, amount in claims.items():
+                count = min(amount, paid[resource])
+                if count:
+                    events.append(dict(kind="production", tile=tile, player=owner,
+                                       resource=resource, count=count))
+                    paid[resource] -= count
+    elif kind.name.startswith("BUILD_"):
+        events.append(dict(kind="build", piece=kind.name[6:].lower(), site=a, player=p))
+    elif kind.name == "MOVE_ROBBER":
+        events.append(dict(kind="robber", origin=before.robber, tile=a))
+        if b >= 0:
+            events.append(dict(kind="steal", source=b, player=p, count=1))
+    elif kind.name == "PLAY_MONOPOLY":
+        for source, (old, new) in enumerate(zip(before.resource_counts, after.resource_counts)):
+            if old > new:
+                events.append(dict(kind="steal", source=source, player=p, count=old-new))
+    elif kind.name in ("TRADE", "CONFIRM"):
+        if kind.name == "CONFIRM":
+            assert before.pending_offer is not None
+            _, give, take = decode(before.pending_offer)
+            partner, offered, received = a, bundle(give), bundle(take)
+        else:
+            partner, offered, received = None, (a, before.trade_rates[p][a]), (b, 1)
+        events.append(dict(kind="trade", player=p, partner=partner,
+                           give=list(offered), take=list(received)))
+    return events
+
+
 def snapshot(game: Game, seat: int | None) -> dict[str, Any]:
     view = game.state.public_view(seat if seat is not None else 0)
     data = {k: getattr(view, k) for k in PUBLIC}
