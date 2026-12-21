@@ -44,7 +44,7 @@ pc = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "pc",
           "\"RUN=$($r.Name)\"; Get-Content \"$($r.FullName)\\train.log\" -Tail 3; "
           "\"CSV_BEGIN\"; Get-Content \"$($r.FullName)\\generations.csv\"; \"CSV_END\"; "
           "if (Test-Path \"$($r.FullName)\\summary.json\") { \"SUMMARY=yes\" }; "
-          "\"PY=\" + (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'train_v' }).Count; "
+          "\"PY=\" + (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'train_v|catan\\.rl\\.v[0-9]' }).Count; "
           "\"GPU=\" + (nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader)"], timeout=90)
 if "CSV_BEGIN" in pc:
     head, rest = pc.split("CSV_BEGIN", 1)
