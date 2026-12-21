@@ -1,0 +1,125 @@
+{
+  "champion_sha256": "50a6edec04b637d31e3579225caff6b33f1dd590d6af5dadce1f915eafb9cc7b",
+  "selected": "rival_blend",
+  "screen": {
+    "rival_blend": {
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "table": {
+        "candidate": {
+          "seats": 320,
+          "wins": 83,
+          "rate": 0.259375,
+          "low": 0.21440817254299502,
+          "high": 0.3100504913945725
+        }
+      },
+      "draws": 0,
+      "changed": [
+        18,
+        18,
+        22
+      ],
+      "seconds": 308.1396586999763,
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": true,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "rival_blend",
+        "endgame": true
+      },
+      "latency_ms": {
+        "seed": 8921000320,
+        "games": 20,
+        "choices": 1073,
+        "mean": 26.823033270459078,
+        "p95": 40.601180004887276,
+        "maximum": 1256.4763000700623
+      }
+    },
+    "rival_full": {
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "table": {
+        "candidate": {
+          "seats": 320,
+          "wins": 79,
+          "rate": 0.246875,
+          "low": 0.2028189224358139,
+          "high": 0.2969362954725363
+        }
+      },
+      "draws": 0,
+      "changed": [
+        28,
+        32,
+        38
+      ],
+      "seconds": 308.1396586999763,
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": true,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "rival_full",
+        "endgame": true
+      },
+      "latency_ms": {
+        "seed": 8921000320,
+        "games": 20,
+        "choices": 1048,
+        "mean": 31.535960970942345,
+        "p95": 42.766440048580954,
+        "maximum": 2162.2750000096858
+      }
+    }
+  },
+  "search": {
+    "seed": 7301,
+    "top_k": 3,
+    "samples": 5,
+    "rounds": 1,
+    "prior": 0.08,
+    "worlds": 0,
+    "simulations": 6,
+    "draft": true,
+    "routes": false,
+    "economy": false,
+    "adaptive": true,
+    "connect": false,
+    "forecast": true,
+    "balanced_opening": "rival_blend",
+    "endgame": true
+  }
+}

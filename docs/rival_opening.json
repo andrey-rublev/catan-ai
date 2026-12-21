@@ -1,0 +1,190 @@
+{
+  "champion_sha256": "50a6edec04b637d31e3579225caff6b33f1dd590d6af5dadce1f915eafb9cc7b",
+  "selected": "rival_blend",
+  "screen": {
+    "rival_blend": {
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "table": {
+        "candidate": {
+          "seats": 320,
+          "wins": 83,
+          "rate": 0.259375,
+          "low": 0.21440817254299502,
+          "high": 0.3100504913945725
+        }
+      },
+      "draws": 0,
+      "changed": [
+        18,
+        18,
+        22
+      ],
+      "seconds": 308.1396586999763,
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": true,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "rival_blend",
+        "endgame": true
+      },
+      "latency_ms": {
+        "seed": 8921000320,
+        "games": 20,
+        "choices": 1073,
+        "mean": 26.823033270459078,
+        "p95": 40.601180004887276,
+        "maximum": 1256.4763000700623
+      }
+    },
+    "rival_full": {
+      "field": [
+        "candidate",
+        "champion",
+        "champion",
+        "champion"
+      ],
+      "seed": 8921000000,
+      "games": 320,
+      "table": {
+        "candidate": {
+          "seats": 320,
+          "wins": 79,
+          "rate": 0.246875,
+          "low": 0.2028189224358139,
+          "high": 0.2969362954725363
+        }
+      },
+      "draws": 0,
+      "changed": [
+        28,
+        32,
+        38
+      ],
+      "seconds": 308.1396586999763,
+      "search": {
+        "seed": 7301,
+        "top_k": 3,
+        "samples": 5,
+        "rounds": 1,
+        "prior": 0.08,
+        "worlds": 0,
+        "simulations": 6,
+        "draft": true,
+        "routes": false,
+        "economy": false,
+        "adaptive": true,
+        "connect": false,
+        "forecast": true,
+        "balanced_opening": "rival_full",
+        "endgame": true
+      },
+      "latency_ms": {
+        "seed": 8921000320,
+        "games": 20,
+        "choices": 1048,
+        "mean": 31.535960970942345,
+        "p95": 42.766440048580954,
+        "maximum": 2162.2750000096858
+      }
+    }
+  },
+  "search": {
+    "seed": 7301,
+    "top_k": 3,
+    "samples": 5,
+    "rounds": 1,
+    "prior": 0.08,
+    "worlds": 0,
+    "simulations": 6,
+    "draft": true,
+    "routes": false,
+    "economy": false,
+    "adaptive": true,
+    "connect": false,
+    "forecast": true,
+    "balanced_opening": "rival_blend",
+    "endgame": true
+  },
+  "champion": {
+    "field": [
+      "candidate",
+      "champion",
+      "champion",
+      "champion"
+    ],
+    "seed": 9200000000,
+    "games": 2400,
+    "table": {
+      "candidate": {
+        "seats": 2400,
+        "wins": 637,
+        "rate": 0.2654166666666667,
+        "low": 0.2481361356583378,
+        "high": 0.28344694946225635
+      }
+    },
+    "draws": 0,
+    "changed": [
+      171,
+      167,
+      175
+    ],
+    "seconds": 1455.3789354999317
+  },
+  "heuristic": {
+    "field": [
+      "candidate",
+      "heuristic",
+      "heuristic",
+      "heuristic"
+    ],
+    "seed": 9200000000,
+    "games": 2400,
+    "draws": 0,
+    "table": {
+      "candidate": {
+        "wins": 1184,
+        "seats": 2400,
+        "rate": 0.49333333333333335,
+        "low": 0.4733579522078925,
+        "high": 0.5133300217919824,
+        "share": 0.49333333333333335
+      },
+      "heuristic": {
+        "wins": 1216,
+        "seats": 7200,
+        "rate": 0.1688888888888889,
+        "low": 0.16041205942732345,
+        "high": 0.17771884930306575,
+        "share": 0.5066666666666667
+      }
+    },
+    "seconds": 1071.8247624000069
+  },
+  "latency_ms": {
+    "seed": 9200002400,
+    "games": 20,
+    "choices": 1011,
+    "mean": 24.420721065133264,
+    "p95": 29.066049959510565,
+    "maximum": 1118.576299981214
+  },
+  "passed": false
+}
