@@ -1,0 +1,265 @@
+{
+  "seed": 8921000000,
+  "games_per_field": 1200,
+  "pairs": 6,
+  "champion": {
+    "losses": {
+      "seats": 3600,
+      "events": {
+        "rolls_blocked": 28385,
+        "both_builds": 116,
+        "turns": 70101,
+        "blocked_idle": 6906,
+        "unspent_trade": 4035,
+        "blocked_cards": 21550,
+        "placements": 20908,
+        "steals": 20854,
+        "self_blocks": 0,
+        "roads": 17691,
+        "probe_road": 11909,
+        "settlements": 5266,
+        "knights": 9557,
+        "probe_victim": 1163,
+        "cities": 4072,
+        "bank": 9488,
+        "probe_build": 719,
+        "probe_trade": 9028,
+        "probe_blocked": 2242,
+        "monopolies": 1213,
+        "monopoly_cards": 7721,
+        "plenty": 1342,
+        "probe_plenty": 1243,
+        "held_plenty": 776,
+        "probe_tile": 4183,
+        "port": 8666,
+        "road_taken": 1156,
+        "road_lost": 812,
+        "held_monopoly": 1123,
+        "probe_monopoly": 1308,
+        "probe_knight": 4005
+      }
+    },
+    "wins": {
+      "seats": 1200,
+      "events": {
+        "rolls_blocked": 10882,
+        "both_builds": 126,
+        "roads": 7818,
+        "turns": 22755,
+        "blocked_idle": 2108,
+        "unspent_trade": 1271,
+        "blocked_cards": 8784,
+        "knights": 3408,
+        "placements": 7538,
+        "steals": 7522,
+        "self_blocks": 0,
+        "probe_tile": 1435,
+        "settlements": 3173,
+        "probe_road": 5706,
+        "port": 5000,
+        "probe_blocked": 850,
+        "road_taken": 1028,
+        "probe_knight": 1155,
+        "probe_trade": 3141,
+        "cities": 2350,
+        "bank": 3338,
+        "probe_victim": 443,
+        "plenty": 505,
+        "road_lost": 179,
+        "probe_build": 536,
+        "probe_plenty": 329,
+        "monopolies": 666,
+        "monopoly_cards": 4199,
+        "held_monopoly": 474,
+        "probe_monopoly": 583,
+        "held_plenty": 204
+      }
+    },
+    "probes": {
+      "road": {
+        "losses": 3173,
+        "wins": 1152,
+        "delta": -28.833333333333332,
+        "se": 11.947037193842476
+      },
+      "victim": {
+        "losses": 834,
+        "wins": 291,
+        "delta": 1.5,
+        "se": 6.0828596515267686
+      },
+      "build": {
+        "losses": 546,
+        "wins": 349,
+        "delta": -45.5,
+        "se": 6.4724829751200845
+      },
+      "trade": {
+        "losses": 3054,
+        "wins": 1041,
+        "delta": -33.666666666666664,
+        "se": 10.95647702697149
+      },
+      "blocked": {
+        "losses": 1045,
+        "wins": 416,
+        "delta": 2.1666666666666665,
+        "se": 4.84069019158481
+      },
+      "plenty": {
+        "losses": 704,
+        "wins": 212,
+        "delta": -18.833333333333332,
+        "se": 5.315613372761539
+      },
+      "tile": {
+        "losses": 2000,
+        "wins": 672,
+        "delta": 3.3333333333333335,
+        "se": 6.233494561863733
+      },
+      "monopoly": {
+        "losses": 620,
+        "wins": 281,
+        "delta": -19.0,
+        "se": 6.738224523178984
+      },
+      "knight": {
+        "losses": 1435,
+        "wins": 461,
+        "delta": -5.833333333333333,
+        "se": 8.803888693119731
+      }
+    }
+  },
+  "heuristic": {
+    "losses": {
+      "seats": 585,
+      "events": {
+        "rolls_blocked": 4780,
+        "both_builds": 24,
+        "turns": 11844,
+        "blocked_idle": 1074,
+        "unspent_trade": 631,
+        "probe_trade": 1477,
+        "bank": 1551,
+        "cities": 714,
+        "knights": 1750,
+        "placements": 3681,
+        "steals": 3662,
+        "self_blocks": 0,
+        "roads": 2601,
+        "plenty": 249,
+        "settlements": 783,
+        "held_plenty": 115,
+        "probe_plenty": 182,
+        "monopolies": 205,
+        "monopoly_cards": 1311,
+        "blocked_cards": 3317,
+        "probe_road": 1639,
+        "road_taken": 172,
+        "probe_tile": 798,
+        "held_monopoly": 207,
+        "probe_monopoly": 228,
+        "port": 1358,
+        "probe_knight": 735,
+        "probe_blocked": 361,
+        "road_lost": 62,
+        "probe_build": 125,
+        "probe_victim": 155
+      }
+    },
+    "wins": {
+      "seats": 615,
+      "events": {
+        "rolls_blocked": 4718,
+        "both_builds": 57,
+        "turns": 11354,
+        "blocked_idle": 928,
+        "unspent_trade": 522,
+        "blocked_cards": 3544,
+        "placements": 4072,
+        "steals": 4065,
+        "self_blocks": 0,
+        "roads": 3145,
+        "bank": 1719,
+        "probe_trade": 1429,
+        "settlements": 1278,
+        "probe_road": 1989,
+        "probe_victim": 177,
+        "probe_build": 270,
+        "road_taken": 430,
+        "knights": 2076,
+        "port": 2015,
+        "cities": 1300,
+        "road_lost": 25,
+        "monopolies": 345,
+        "monopoly_cards": 2143,
+        "probe_monopoly": 297,
+        "probe_tile": 797,
+        "probe_knight": 841,
+        "plenty": 309,
+        "probe_plenty": 170,
+        "probe_blocked": 488,
+        "held_monopoly": 228,
+        "held_plenty": 91
+      }
+    },
+    "probes": {
+      "trade": {
+        "losses": 507,
+        "wins": 533,
+        "delta": -10.833333333333334,
+        "se": 6.016784092956638
+      },
+      "plenty": {
+        "losses": 117,
+        "wins": 119,
+        "delta": -5.333333333333333,
+        "se": 3.1258740880859346
+      },
+      "road": {
+        "losses": 509,
+        "wins": 569,
+        "delta": -4.166666666666667,
+        "se": 6.428833171693069
+      },
+      "tile": {
+        "losses": 373,
+        "wins": 361,
+        "delta": -3.8333333333333335,
+        "se": 3.962043529045307
+      },
+      "monopoly": {
+        "losses": 110,
+        "wins": 164,
+        "delta": -6.666666666666667,
+        "se": 3.5045227453940178
+      },
+      "knight": {
+        "losses": 254,
+        "wins": 299,
+        "delta": -5.666666666666667,
+        "se": 4.798465318888296
+      },
+      "blocked": {
+        "losses": 170,
+        "wins": 246,
+        "delta": 0.5,
+        "se": 2.4703932499431236
+      },
+      "build": {
+        "losses": 96,
+        "wins": 188,
+        "delta": -16.5,
+        "se": 3.902126167714538
+      },
+      "victim": {
+        "losses": 115,
+        "wins": 129,
+        "delta": 2.5,
+        "se": 3.1774445465112127
+      }
+    }
+  }
+}
