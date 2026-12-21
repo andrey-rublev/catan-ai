@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
@@ -21,10 +21,13 @@ import {
   UsersRound,
   Wheat,
 } from 'lucide-react'
+import { Settings, chime } from './Preferences'
+import { Tutorial, type Guide } from './Tutorial'
 import { Coach, useCoach } from './Coach'
 import { Analysis, type Open } from './History'
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
+import { QuickRules } from './Rules'
 import { Modal } from './Modal'
 import { Trade, TradeReply, cardName } from './Trade'
 import { colors, label, names, resources, type Frame, type Move, type Session } from './types'
@@ -97,15 +100,18 @@ function Invite({ game, s, close }: { game: Session; s: Frame; close: () => void
 
 export function Table({
   session,
+  guide,
   exit,
   coach,
   open,
 }: {
   session: Session
+  guide: Guide
   coach: boolean
   open: Open
   exit: () => void
 }) {
+  const prefs = useContext(Settings)
   const keys = Object.keys(session.tokens),
     local = Object.values(session.tokens)
   const hot = keys.length > 1
@@ -154,6 +160,7 @@ export function Table({
           setStatus('This game or seat is no longer available.')
           return
         }
+        if (hot) setReady(false)
         setStatus('Reconnecting…')
         timer = window.setTimeout(connect, 1300)
       }
@@ -168,6 +175,13 @@ export function Table({
   function send(data: object) {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(data))
   }
+  const speed = useRef(prefs.delay)
+  useEffect(() => {
+    if (speed.current !== prefs.delay && state && !status && !state.scores) {
+      speed.current = prefs.delay
+      if (!session.guest) send({ delay_ms: prefs.delay })
+    }
+  }, [prefs.delay, state, status, session])
   if (status || !state)
     return (
       <main className="waiting">
@@ -177,27 +191,36 @@ export function Table({
         </button>
       </main>
     )
-  const next = local.includes(state.current_player) ? state.current_player : state.player!
+  const next = state.current_player
+  const waiting = hot && !local.includes(next)
+  const revealed = !hot || (ready && state.player === next)
   return (
     <>
-      {ready || state.phase === 'OVER' ? (
+      {revealed || waiting || state.phase === 'OVER' ? (
         <Game
-          key={token}
+          key={waiting ? 'public' : token}
+          guide={guide}
           game={session.id}
           token={token}
           coach={coach}
           open={open}
-          s={state}
+          s={hot && (waiting || state.scores) ? { ...state, player: null, actions: [] } : state}
+          shared={hot}
           send={send}
           exit={exit}
           invite={Object.keys(session.invites).length ? () => setInvite(true) : undefined}
         />
       ) : (
-        <main className="waiting">
-          <div className="paper grid gap-4">
+        <main className="waiting" key={next}>
+          <div className="paper handoff" role="status">
+            <div className="seal" style={{ background: colors[state.colors[next]] }}>
+              <UsersRound size={32} />
+            </div>
+            <small>Pass the device · Seat {next + 1}</small>
             <h2>Pass to {names[state.colors[next]]}</h2>
             <p>Only {names[state.colors[next]]} should see this hand.</p>
             <button
+              autoFocus
               className="primary"
               onClick={() => {
                 if (next !== state.player) {
@@ -315,7 +338,7 @@ function Roll({ s }: { s: Frame }) {
             <i
               style={{
                 borderColor: colors[s.colors[i]],
-                background: colors[s.colors[i]] + '38',
+                background: 'color-mix(in srgb, ' + colors[s.colors[i]] + ' 22%, transparent)',
                 color: '#fff',
               }}
             >
@@ -403,6 +426,7 @@ function Choices({
           </button>
         ))}
       </div>
+      <QuickRules />
     </Modal>
   )
 }
@@ -521,6 +545,8 @@ function Turn({
 
 function Game({
   game,
+  guide,
+  shared,
   token,
   coach,
   open,
@@ -534,10 +560,14 @@ function Game({
   exit: () => void
   invite?: () => void
   game: string
+  guide: Guide
+  shared: boolean
   token: string
   coach: boolean
   open: Open
 }) {
+  const prefs = useContext(Settings)
+  const [confirmRev, setConfirmRev] = useState<number>()
   const [kind, setKind] = useState(''),
     [choices, setChoices] = useState<Move[]>([])
   const current = s.player === s.current_player,
@@ -560,6 +590,13 @@ function Game({
   ) : null
   const find = (k: string) => s.actions.filter((m) => m.kind === k)
   const act: Act = (m) => {
+    if (prefs.sound) chime(m.kind === 'ROLL' ? 440 : m.kind === 'END_TURN' ? 330 : 660)
+    if (guide.active) {
+      if (guide.step === 0 && s.phase === 'SETUP_SETTLEMENT') guide.show(1)
+      else if (guide.step === 1 && s.phase === 'SETUP_ROAD') guide.show(2)
+      else if (guide.step === 2 && m.kind === 'ROLL') guide.show(3)
+      else if (guide.step === 3 && m.kind.startsWith('BUILD_')) guide.show(4)
+    }
     send({ action: m.id, rev: s.rev })
     setKind('')
     setChoices([])
@@ -594,6 +631,7 @@ function Game({
   return (
     <main
       className={'game' + (active && s.phase.startsWith('SETUP') ? ' coached-setup' : '')}
+      data-lesson={!watch && !s.scores ? guide.target : undefined}
       ref={main}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && kind && !(e.target as Element).closest('dialog')) cancel()
@@ -601,7 +639,9 @@ function Game({
     >
       <section className="playfield" aria-label="Game board">
         <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
+        {!watch && !s.scores && guide.active && <Tutorial guide={guide} s={s} />}
         <Board
+          lesson={!watch && !s.scores ? guide.target : undefined}
           board={s.board}
           state={s}
           moves={placements}
@@ -631,7 +671,12 @@ function Game({
       <aside className="right" aria-label="Game controls">
         {tips}
         {watch ? (
-          <Playback s={s} send={send} />
+          !s.scores &&
+          (shared ? (
+            <p className="panel">Local hands are hidden.</p>
+          ) : (
+            <Playback s={s} send={send} />
+          ))
         ) : (
           <section className="panel hand">
             <h3>
@@ -663,7 +708,11 @@ function Game({
                   <button
                     className="primary"
                     disabled={!find('END_TURN').length}
-                    onClick={() => act(find('END_TURN')[0])}
+                    onClick={() =>
+                      prefs.confirm && s.resource_counts[s.player!] > 0
+                        ? setConfirmRev(s.rev)
+                        : act(find('END_TURN')[0])
+                    }
                   >
                     End turn <ArrowRight />
                   </button>
@@ -754,6 +803,28 @@ function Game({
         )}
         <Journal s={s} />
       </aside>
+      {confirmRev === s.rev && (
+        <Modal title="End this turn?" close={() => setConfirmRev(undefined)}>
+          <p>
+            You have {s.resource_counts[s.player!]} unspent resource{' '}
+            {s.resource_counts[s.player!] === 1 ? 'card' : 'cards'}. You keep them for later turns.
+          </p>
+          <div className="actions">
+            <button className="secondary" onClick={() => setConfirmRev(undefined)}>
+              Keep playing
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                setConfirmRev(undefined)
+                act(find('END_TURN')[0])
+              }}
+            >
+              End turn
+            </button>
+          </div>
+        </Modal>
+      )}
       {tradeRev === s.rev && (
         <Trade
           s={s}

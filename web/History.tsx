@@ -22,7 +22,9 @@ export type Open = (data: Archive, index?: number) => void
 const url = (id: string) => '/api/history/' + id
 const winner = (game: Result) =>
   game.winner === null ? 'Draw' : names[game.colors[game.winner]] + ' wins'
-const inks = ['#b53723', '#175fa6', '#925600', '#7041aa']
+const inks = ['#b53723', '#175fa6', '#925600', '#7041aa'].map(
+  (hex, i) => 'var(--ink' + i + ', ' + hex + ')',
+)
 
 async function load(id: string): Promise<Archive> {
   const r = await fetch(url(id))

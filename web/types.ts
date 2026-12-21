@@ -11,6 +11,7 @@ export type BoardData = {
 }
 export type Move = { id: number; kind: string; a: number; b: number; label: string }
 export type Session = {
+  guest?: boolean
   id: string
   tokens: Record<string, number | null>
   invites: Record<string, number>
@@ -60,7 +61,9 @@ export type Frame = {
   roll: { rev: number; total: number; gains: number[] } | null
 }
 export const names = ['Coral', 'Blue', 'Gold', 'Violet']
-export const colors = ['#ea5946', '#3386d9', '#eea923', '#9665cf']
+export const colors = ['#ea5946', '#3386d9', '#eea923', '#9665cf'].map(
+  (hex, i) => 'var(--player' + i + ', ' + hex + ')',
+)
 export const resources = ['Wood', 'Brick', 'Sheep', 'Wheat', 'Ore']
 export const levels: Record<string, string> = {
   heuristic: 'Medium · Strategy bot',

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Landmark, UsersRound } from 'lucide-react'
+import { QuickRules } from './Rules'
 import { Modal } from './Modal'
 import { label, resources, type Frame, type Move } from './types'
 
@@ -93,6 +94,7 @@ export function Trade({ s, act, close }: Props & { close: () => void }) {
           ))}
         </div>
       )}
+      <QuickRules />
     </Modal>
   )
 }
@@ -140,6 +142,7 @@ export function TradeReply({
             </button>
           ))}
       </div>
+      <QuickRules />
     </Modal>
   )
 }

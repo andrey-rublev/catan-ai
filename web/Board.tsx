@@ -7,7 +7,7 @@ function Token({ n }: { n: number }) {
   const count = 6 - Math.abs(7 - n)
   const ink = n === 6 || n === 8 ? '#aa3020' : '#29323a'
   return (
-    <g fill={ink}>
+    <g className="number-token" fill={ink}>
       <circle r="21" cy="2" fill="#503922" opacity=".55" />
       <circle r="20" stroke="#c08b4b" strokeWidth="1.6" fill="#fff4d4" />
       <circle r="17.7" stroke="#dfc28b" strokeWidth=".7" fill="none" />
@@ -107,6 +107,7 @@ function navigate(e: React.KeyboardEvent<SVGSVGElement>) {
 }
 
 type Props = {
+  lesson?: string
   hints?: Move[]
   selected?: number
   board: BoardData
@@ -117,7 +118,15 @@ type Props = {
   moves?: Move[]
   choose?: (moves: Move[]) => void
 }
-export function Board({ board: b, state: s, moves = [], choose, hints = [], selected = 0 }: Props) {
+export function Board({
+  lesson,
+  board: b,
+  state: s,
+  moves = [],
+  choose,
+  hints = [],
+  selected = 0,
+}: Props) {
   const [focused, setFocused] = useState<number>()
   const entry = moves.find((m) => m.id === focused) ?? moves[0]
   function target(move: Move, title: string, fn: () => void) {
@@ -218,6 +227,21 @@ export function Board({ board: b, state: s, moves = [], choose, hints = [], sele
             ')',
         }}
       />
+      {lesson === 'robber' && (
+        <circle className="example" cx={rx + offset * 29} cy={ry - offset * 10} r="35" />
+      )}
+      {lesson === 'settle' && !moves.some((m) => m.kind === 'BUILD_SETTLEMENT') && (
+        <circle className="example" cx={vertices[0][0]} cy={vertices[0][1]} r="23" />
+      )}
+      {lesson === 'road' && !moves.some((m) => m.kind === 'BUILD_ROAD') && (
+        <line
+          className="example"
+          x1={edges[0][0][0]}
+          y1={edges[0][0][1]}
+          x2={edges[0][1][0]}
+          y2={edges[0][1][1]}
+        />
+      )}
       {b.harbor_edges.map((e, i) => (
         <Port key={e} a={edges[e][0]} b={edges[e][1]} r={b.harbors[i]} />
       ))}

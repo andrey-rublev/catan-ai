@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
   BookOpen,
+  Settings2,
+  UserRound,
+  GraduationCap,
   Compass,
   History,
   ChevronDown,
@@ -18,21 +21,51 @@ import '@fontsource-variable/nunito-sans'
 import '@fontsource-variable/fraunces'
 import './style.css'
 import './coach.css'
+import './play.css'
+import { Settings, PreferencesDialog, Profile, usePreferences } from './Preferences'
+import { type Guide, useTutorial } from './Tutorial'
 import { Library, Replay, type Archive } from './History'
 import { Board } from './Board'
 import { Table } from './Table'
 import { colors, levels, names, post, type Session, type BoardData } from './types'
 
+import { Reference } from './Rules'
 import { Modal } from './Modal'
 
-function Help({ close }: { close: () => void }) {
+function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby: boolean }) {
   return (
     <Modal title="How to play" close={close}>
       <div className="guide grid gap-3">
-        <p>
-          <b>Reach 10 victory points</b> on your turn. Settlements score 1, cities score 2 and each
-          victory point card adds 1.
-        </p>
+        {guide && (
+          <div className="flex gap-2">
+            <button
+              className="primary"
+              onClick={() => {
+                guide.show(guide.step, !guide.active)
+                close()
+              }}
+            >
+              <GraduationCap />
+              {guide.active ? 'Skip tutorial' : guide.step ? 'Resume tutorial' : 'Start tutorial'}
+            </button>
+            {guide.step > 0 && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  guide.show(0)
+                  close()
+                }}
+              >
+                Restart
+              </button>
+            )}
+          </div>
+        )}
+        {guide && lobby && (
+          <small>Choose Start game to play with the tutorial on your island.</small>
+        )}
+        <h3>Quick reference</h3>
+        <Reference />
         <p>
           <b>Keyboard controls.</b> Tab to the island, then use the arrow keys to explore legal
           sites. Page Up and Page Down cycle through every option. Home and End jump to the first
@@ -84,7 +117,15 @@ const choices: Record<string, string> = {
   remote: 'Invite friend',
   ...Object.fromEntries(Object.entries(levels).filter(([id]) => id !== 'human')),
 }
-function Lobby({ enter }: { enter: (session: Session) => void }) {
+function Lobby({
+  enter,
+  guide,
+  delay,
+}: {
+  enter: (session: Session) => void
+  guide: Guide
+  delay: number
+}) {
   const [count, setCount] = useState(4),
     [watch, setWatch] = useState(false)
   const [roles, setRoles] = useState(initial),
@@ -95,9 +136,10 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const [trades, setTrades] = useState(true)
-  const [guide, setGuide] = useState(false)
+  const [botGuide, setGuide] = useState(false)
   const [retry, setRetry] = useState(0)
   const seats = roles.slice(0, count)
+  const hot = seats.includes('local')
   const hard = seats.includes('neural')
   const [models, setModels] = useState<string[]>([])
   const [model, setModel] = useState('')
@@ -145,7 +187,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
           seats: seats.map((r) => (['you', 'local', 'remote'].includes(r) ? 'human' : r)),
           remote: seats.flatMap((v, i) => (v === 'remote' ? [i] : [])),
           colors: palette,
-          delay_ms: watch ? 1100 : 550,
+          delay_ms: delay,
           seed: Number(seed),
           separate_red: !touch,
           player_trades: trades,
@@ -165,10 +207,22 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
         ) : (
           <div className="loading">{seed ? 'Loading island…' : 'Enter a board seed'}</div>
         )}
-        <button className="glass shuffle" onClick={() => setSeed(String(randomSeed()))}>
-          <RefreshCw size={16} />
-          Shuffle board
-        </button>
+        <div className="map-actions">
+          {!watch && (
+            <button
+              className="glass guided"
+              aria-pressed={guide.active}
+              onClick={() => guide.show(guide.step, !guide.active)}
+            >
+              <GraduationCap size={19} />
+              {guide.active ? 'Tutorial on' : guide.step ? 'Resume tutorial' : 'Guided game'}
+            </button>
+          )}
+          <button className="glass shuffle" onClick={() => setSeed(String(randomSeed()))}>
+            <RefreshCw size={16} />
+            Shuffle board
+          </button>
+        </div>
       </section>
       <section className="paper setup">
         <div className="lobby-heading">
@@ -176,19 +230,26 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
           <span>First to 10 VP</span>
         </div>
         <div className="tabs" role="group" aria-label="Game mode">
-          {[false, true].map((w) => (
+          {['Play game', 'Hot-seat', 'Watch AI'].map((mode, i) => (
             <button
-              key={String(w)}
-              aria-pressed={w === watch}
+              key={mode}
+              aria-pressed={i === (watch ? 2 : hot ? 1 : 0)}
               onClick={() => {
-                if (w !== watch) {
-                  setWatch(w)
-                  setRoles(w ? initial.map(() => 'heuristic') : initial)
-                }
+                if (i === (watch ? 2 : hot ? 1 : 0)) return
+                setWatch(i === 2)
+                if (i === 2) setRoles(initial.map(() => 'heuristic'))
+                else if (i === 1 && !hot)
+                  setRoles([
+                    'you',
+                    'local',
+                    ...roles.slice(2).map((r) => (r === 'you' ? 'heuristic' : r)),
+                  ])
+                else if (i === 0)
+                  setRoles(watch ? initial : roles.map((r) => (r === 'local' ? 'heuristic' : r)))
               }}
             >
-              {w ? <Eye /> : <Gamepad2 />}
-              {w ? 'Watch AI' : 'Play game'}
+              {[<Gamepad2 key="play" />, <UsersRound key="share" />, <Eye key="watch" />][i]}
+              {mode}
             </button>
           ))}
         </div>
@@ -216,6 +277,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
             ))}
           </div>
         </div>
+        {hot && <small>Add more people with Local human.</small>}
         <div className="seats">
           {seats.map((role, i) => (
             <div key={i} className="seat">
@@ -341,7 +403,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
             <span />
           </button>
         </div>
-        {guide && (
+        {botGuide && (
           <Modal title="Meet the bots" close={() => setGuide(false)}>
             <dl className="bot-guide">
               {Object.entries({
@@ -376,6 +438,10 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
 }
 
 function App() {
+  const guide = useTutorial()
+  const [prefs, change] = usePreferences()
+  const [settings, setSettings] = useState(false)
+  const [profile, setProfile] = useState(false)
   const [session, setSession] = useState<Session | null>(() =>
     JSON.parse(localStorage.getItem('game:' + location.hash.slice(1)) || 'null'),
   )
@@ -408,99 +474,142 @@ function App() {
     setLeave(false)
   }
   return (
-    <>
-      <header>
-        <div className="brand">
-          <img src="/crest.svg" alt="" />
-          Tidehold
-        </div>
-        <div className="flex items-center gap-3">
-          {!session && !replay && (
-            <button className="help" aria-label="Game history" onClick={() => setLibrary(true)}>
-              <History size={19} />
-              <span>History</span>
-            </button>
-          )}
-          {!replay && session && Object.values(session.tokens).some((x) => x !== null) && (
+    <Settings.Provider value={prefs}>
+      <div data-motion={prefs.motion} data-palette={prefs.palette ? 'accessible' : 'standard'}>
+        <header>
+          <div className="brand">
+            <img src="/crest.svg" alt="" />
+            Tidehold
+          </div>
+          <div className="flex items-center gap-3">
+            {!session && !replay && (
+              <>
+                <button
+                  className="help"
+                  aria-label="Player profile"
+                  title="Player profile"
+                  onClick={() => setProfile(true)}
+                >
+                  <UserRound size={19} />
+                  <span>Profile</span>
+                </button>
+                <button className="help" aria-label="Game history" onClick={() => setLibrary(true)}>
+                  <History size={19} />
+                  <span>History</span>
+                </button>
+              </>
+            )}
+            {!replay && session && Object.values(session.tokens).some((x) => x !== null) && (
+              <button
+                className="glass coach-toggle"
+                aria-label="Coach mode"
+                aria-pressed={coach}
+                onClick={() => setCoach(!coach)}
+              >
+                <Compass size={18} />
+                Coach
+              </button>
+            )}
             <button
-              className="glass coach-toggle"
-              aria-label="Coach mode"
-              aria-pressed={coach}
-              onClick={() => setCoach(!coach)}
+              className="help"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setSettings(true)}
             >
-              <Compass size={18} />
-              Coach
+              <Settings2 size={19} />
+              <span>Settings</span>
             </button>
-          )}
-          <button className="help" aria-label="How to play" onClick={() => setHelp(true)}>
-            <BookOpen size={19} />
-            <span>How to play</span>
-          </button>
-          {replay ? (
-            <button className="glass" onClick={exit}>
-              <LogOut size={17} />
-              Lobby
+            <button
+              className="help"
+              title="How to play"
+              aria-label="How to play"
+              onClick={() => setHelp(true)}
+            >
+              <BookOpen size={19} />
+              <span>How to play</span>
             </button>
-          ) : session ? (
-            <button className="glass" onClick={() => setLeave(true)}>
-              <LogOut size={17} />
-              Lobby
+            {replay ? (
+              <button className="glass" onClick={exit}>
+                <LogOut size={17} />
+                Lobby
+              </button>
+            ) : session ? (
+              <button className="glass" onClick={() => setLeave(true)}>
+                <LogOut size={17} />
+                Lobby
+              </button>
+            ) : (
+              <button
+                className="glass join-button"
+                aria-label="Join game"
+                onClick={() => setJoin(true)}
+              >
+                <Link2 size={18} />
+                Join<span className="join-label">game</span>
+              </button>
+            )}
+          </div>
+        </header>
+        {library && <Library open={open} close={() => setLibrary(false)} />}
+        {replay ? (
+          <Replay {...replay} />
+        ) : session ? (
+          <Table guide={guide} session={session} exit={exit} coach={coach} open={open} />
+        ) : (
+          <Lobby enter={enter} guide={guide} delay={prefs.delay} />
+        )}
+        {settings && (
+          <PreferencesDialog value={prefs} change={change} close={() => setSettings(false)} />
+        )}
+        {profile && <Profile close={() => setProfile(false)} />}
+        {help && (
+          <Help
+            lobby={!session}
+            guide={
+              replay || (session && Object.values(session.tokens)[0] === null) ? undefined : guide
+            }
+            close={() => setHelp(false)}
+          />
+        )}
+        {leave && (
+          <Modal title="Return to lobby?" close={() => setLeave(false)}>
+            <p className="mb-4">Bookmark this page to return to your seat on this device.</p>
+            <button className="primary" onClick={exit}>
+              Return to lobby
             </button>
-          ) : (
-            <button className="glass" onClick={() => setJoin(true)}>
-              <Link2 size={18} />
-              Join game
-            </button>
-          )}
-        </div>
-      </header>
-      {library && <Library open={open} close={() => setLibrary(false)} />}
-      {replay ? (
-        <Replay {...replay} />
-      ) : session ? (
-        <Table session={session} exit={exit} coach={coach} open={open} />
-      ) : (
-        <Lobby enter={enter} />
-      )}
-      {help && <Help close={() => setHelp(false)} />}
-      {leave && (
-        <Modal title="Return to lobby?" close={() => setLeave(false)}>
-          <p className="mb-4">Bookmark this page to return to your seat on this device.</p>
-          <button className="primary" onClick={exit}>
-            Return to lobby
-          </button>
-        </Modal>
-      )}
-      {join && (
-        <Modal title="Join a game" close={() => setJoin(false)}>
-          <form
-            className="grid gap-4"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              try {
-                enter(await post('join', { code }))
-              } catch (e) {
-                setError(String(e))
-              }
-            }}
-          >
-            <label>
-              Invitation code
-              <input
-                className="entry"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button className="primary">
-              Join game <ArrowRight />
-            </button>
-          </form>
-        </Modal>
-      )}
-    </>
+          </Modal>
+        )}
+        {join && (
+          <Modal title="Join a game" close={() => setJoin(false)}>
+            <form
+              className="grid gap-4"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                try {
+                  enter({ ...(await post('join', { code })), guest: true })
+                } catch (e) {
+                  setError(String(e))
+                }
+              }}
+            >
+              <label>
+                Invitation code
+                <input
+                  className="entry"
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </label>
+              {error && <p role="alert">{error}</p>}
+              <button className="primary">
+                Join game <ArrowRight />
+              </button>
+            </form>
+          </Modal>
+        )}
+      </div>
+    </Settings.Provider>
   )
 }
 
