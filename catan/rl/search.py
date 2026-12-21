@@ -31,6 +31,7 @@ class SearchConfig:
     adaptive: bool = False
     connect: bool = False
     forecast: bool = False
+    balanced_opening: bool = False
 
     def __post_init__(self) -> None:
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
@@ -161,7 +162,7 @@ class SearchBot:
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
         p = view.player
-        if self.config.forecast:
+        if self.config.forecast or self.config.balanced_opening:
             from .forecast import forecast
             return forecast(self, view, moves, rng, prior)
         if self.config.draft or self.config.economy or self.config.connect:
