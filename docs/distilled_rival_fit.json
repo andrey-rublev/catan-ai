@@ -1,0 +1,32 @@
+{
+  "champion_sha256": "50a6edec04b637d31e3579225caff6b33f1dd590d6af5dadce1f915eafb9cc7b",
+  "train_seed": 8930000000,
+  "train_boards": 640,
+  "test_seed": 8931000000,
+  "test_boards": 120,
+  "first": {
+    "draft": {
+      "n": 480,
+      "top1": 162,
+      "top3": 318
+    },
+    "distilled": {
+      "n": 480,
+      "top1": 182,
+      "top3": 338
+    }
+  },
+  "return": {
+    "draft": {
+      "n": 480,
+      "top1": 331,
+      "top3": 436
+    },
+    "distilled": {
+      "n": 480,
+      "top1": 364,
+      "top3": 466
+    }
+  },
+  "weights_sha256": "426c6a2c880f31572699db6dd3d7fc1d471882a79f6ef45ca3a90151cdc2cb79"
+}

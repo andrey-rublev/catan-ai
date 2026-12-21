@@ -1,0 +1,12 @@
+{
+  "seed": 8922000000,
+  "positions": 120,
+  "legal": {
+    "draft": 63,
+    "distilled": 80
+  },
+  "exact": {
+    "draft": 41,
+    "distilled": 44
+  }
+}
