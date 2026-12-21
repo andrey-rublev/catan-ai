@@ -52,12 +52,59 @@ def winning_line(view: PublicView, moves: list[int]) -> tuple[int, ...]:
     """Iterative deepening with one shared transition budget across depths."""
     if view.phase not in (Phase.MAIN, Phase.FREE_ROAD, Phase.PRE_ROLL) or view.my_vp < 7:
         return ()
+    return _find_line(view, moves, MAX_DEPTH, MAX_STEPS)
+
+
+def rollout_line(view: PublicView, moves: list[int], steps: int) -> tuple[int, ...]:
+    """Short simulated turns. Avoid rebuilding worlds with no scoring route."""
+    if view.my_vp < 7 or view.phase not in (Phase.MAIN, Phase.FREE_ROAD, Phase.PRE_ROLL):
+        return ()
+    if view.phase == Phase.PRE_ROLL and A.KNIGHT not in moves and A.ROAD_BUILDING not in moves:
+        return ()
+    if not any(A.KNIGHT <= m < A.DISCARD or A.MONOPOLY <= m < A.ROBBER
+               or A.SINGLE_PLENTY <= m < A.ACTION_SPACE_SIZE for m in moves):
+        return ()
+    return _find_line(view, moves, 2, steps, short=True)
+
+
+def _short_routes(game: Game, options: list[int], left: int) -> list[int]:
+    """Reserve short budgets for roads that can bridge two existing trails."""
+    s, p = game.state, game.current_player
+    edges = {m - A.ROAD for m in options if A.ROAD <= m < A.SETTLEMENT}
+    if not edges:
+        return options
+    target = max(5, max(s.road_lengths) + 1)
+    if s.road_lengths[p] + 1 >= target:
+        return options
+    # An extension at a single end can add at most one. A bridge needs
+    # existing roads at both ends, or two legal edges meeting in the gap.
+    b = s.board
+    network = {v for e, owner in enumerate(s.roads) if owner == p
+               for v in b.edge_vertices[e] if s.owners[v] in (-1, p)}
+    priority = set()
+    for e in edges:
+        a, z = b.edge_vertices[e]
+        if a in network and z in network:
+            priority.add(A.ROAD + e)
+        elif left == 2 and (a in network or z in network):
+            gap = z if a in network else a
+            if any(f != e and f in edges for f in b.vertex_edges[gap]):
+                priority.add(A.ROAD + e)
+    if left == 1:
+        return [m for m in options if m - A.ROAD not in edges or m in priority]
+    return sorted(options, key=lambda m: m not in priority)
+
+
+def _find_line(view: PublicView, moves: list[int], depth_limit: int,
+               remaining: int, *, short: bool = False) -> tuple[int, ...]:
     world = determinize(view, Random(0))
-    remaining = MAX_STEPS
 
     def visit(game: Game, legal: list[int], left: int) -> tuple[int, ...]:
         nonlocal remaining
-        for move in _continuations(game, legal, left):
+        options = _continuations(game, legal, left)
+        if short:
+            options = _short_routes(game, options, left)
+        for move in options:
             if not remaining:
                 break
             remaining -= 1
@@ -71,7 +118,7 @@ def winning_line(view: PublicView, moves: list[int]) -> tuple[int, ...]:
                     return (move, *tail)
         return ()
 
-    for depth in range(1, MAX_DEPTH + 1):
+    for depth in range(1, depth_limit + 1):
         line = visit(world, moves, depth)
         if line or not remaining:
             return line

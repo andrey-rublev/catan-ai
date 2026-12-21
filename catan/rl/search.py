@@ -33,11 +33,16 @@ class SearchConfig:
     forecast: bool = False
     # True preserves each original preset, including serialized checkpoints.
     balanced_opening: bool | Literal["light_prior"] = False
-    endgame: bool | Literal["finish_only"] = False
+    endgame: bool | Literal["finish_only", "rollout_12", "rollout_36"] = False
+
+    @property
+    def rollout_steps(self) -> int:
+        """Additional simulated transitions per decision, independent of root tactics."""
+        return {"rollout_12": 12, "rollout_36": 36}.get(self.endgame, 0)
 
     def __post_init__(self) -> None:
-        if self.balanced_opening not in (False, True, "light_prior") or self.endgame not in (
-                False, True, "finish_only"):
+        if self.balanced_opening not in (False, True, "light_prior") or (
+                self.endgame not in (False, True, "finish_only") and not self.rollout_steps):
             raise ValueError("Unknown opening or endgame mode")
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
             raise ValueError("Invalid search budget or prior")
@@ -163,6 +168,7 @@ class SearchBot:
         config = config or SearchConfig()
         self.config = replace(config, seed=seed) if seed is not None else config
         self.fast = HeuristicBot()
+        self.rollout_steps = self.config.rollout_steps
 
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
@@ -196,7 +202,13 @@ class SearchBot:
             if s.turn >= end and s.turn_player == p and s.phase == Phase.MAIN:
                 return
             moves = sim.legal_actions()
-            action = self.fast.act(sim, moves)
+            if self.rollout_steps and len(moves) > 1:
+                from .endgame import rollout_line
+                view = s.public_view(sim.current_player)
+                line = rollout_line(view, moves, self.rollout_steps)
+                action = line[0] if line else self.fast.choose(view, moves)
+            else:
+                action = self.fast.act(sim, moves)
             if dice is not None and action == 0:
                 # Steals may consume a different number of random bits in each
                 # branch. Keep the nth roll paired even after such divergence.
