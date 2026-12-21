@@ -1,0 +1,45 @@
+# Tidehold for Windows
+
+## Give someone the game
+
+Zip the entire `dist/Tidehold` folder and send it to the player. To play, extract the ZIP and double-click **Tidehold.exe**. Leave the console open while playing. The launcher serves the table at [127.0.0.1:8000](http://127.0.0.1:8000/) and opens the default browser once ready. Press Ctrl+C in the console to quit. The folder includes Python, the web bundle and Hard AI. Players need a browser and a free local port 8000. They need no Python installation, torch, Node, account or internet connection.
+
+Use the browser's **Install Tidehold** option after the first visit. The shortcut opens the local address. If the server is stopped, open Tidehold.exe and follow **Try again**. Only recovery instructions and artwork enter the service worker cache. Games require a running server. Finished games and profile data stay under `%LOCALAPPDATA%\Tidehold\runs\games`. Active games are in memory unless you set `TIDEHOLD_SAVES` to a private folder. The separate online bridge is excluded from the Windows app.
+
+## Build or export
+
+On Windows x64, start at the repo root with Node 24, the repo venv and the trusted `checkpoints/v3a-combined/best.pt`. Only the build machine needs the RL and packaging extras.
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[rl,package,test]"
+.venv\Scripts\python.exe packaging/build.py --dry-run
+.venv\Scripts\python.exe packaging/build.py
+```
+
+The dry run shows the entry point, exclusions, fixed files and any compiled assets currently in `web/dist/assets`. A real build installs the locked web dependencies, runs Vite, exports the model and creates a PyInstaller one-folder distribution. On rebuild, PyInstaller may ask before replacing its output directory. To use just the model with an existing server, run the following on the build machine and copy both `hard.npz` and `hard.json` into `checkpoints/v3a-combined/` on the target.
+
+```powershell
+.venv\Scripts\python.exe -m catan.rl.portable
+```
+
+The JSON includes the source and weight SHA-256 hashes and full search settings. NumPy inference uses the existing search and trade adapters. PyYAML is a base dependency because the shared rollout module imports the configuration reader. Four-seat automatic Hard tries the newest readable best.pt with PyTorch, then the portable export, then Medium. Players shows the active backend and search status. Invalid explicit checkpoint paths and smaller tables retain the Medium fallback.
+
+## Verification
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe packaging/review.py
+$env:OPENBLAS_NUM_THREADS = $env:OMP_NUM_THREADS = $env:MKL_NUM_THREADS = "1"
+$env:TIDEHOLD_BENCHMARK = "1"
+.venv\Scripts\python.exe -m pytest -q -s tests/portable_app
+```
+
+The full suite passed all 315 tests. The parity test uses trading, three heuristic opponents and one rotating Hard seat on seeds 1729 through 1734. All 453 non-forced choices matched. The optional wall-clock check enforces p95 below 50 ms on an idle machine. An initial run measured 30.8 ms p95. With six background Python workers active, four normal-priority runs missed the target at 50.19, 53.02, 50.86 and 52.41 ms. Below-normal priority under load took 69.8-87.1 ms and pinning to one busy core took 119.2 ms. Search settings were identical throughout. Timing includes only move selection. The longest initial decision took 517 ms.
+
+On this Windows x64 host, PyInstaller 6.22.3 produced a 69,948,730-byte folder (66.7 MiB). The first process launch through the first successful HTTP response took 3.38 seconds, excluding browser startup. A restart took 1.69 seconds. The review uses a temporary user profile and `--no-browser` to drive the packaged server through Playwright. Chromium reported no installability or console errors. The check played a setup pair against portable Hard, stopped the process, reloaded offline and retried by keyboard after restart. Physical devices, OS-level shortcut installation and other browsers remain unverified.
+
+| Screen | 1440 x 900 | 768 x 1024 | 390 x 844 |
+| --- | --- | --- | --- |
+| Lobby | [View](img/portable_app/lobby-1440.jpg) | [View](img/portable_app/lobby-768.jpg) | [View](img/portable_app/lobby-390.jpg) |
+| Players | [View](img/portable_app/players-1440.jpg) | [View](img/portable_app/players-768.jpg) | [View](img/portable_app/players-390.jpg) |
+| Offline | [View](img/portable_app/offline-1440.jpg) | [View](img/portable_app/offline-768.jpg) | [View](img/portable_app/offline-390.jpg) |
