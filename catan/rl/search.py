@@ -32,6 +32,7 @@ class SearchConfig:
     connect: bool = False
     forecast: bool = False
     balanced_opening: bool = False
+    endgame: bool = False
 
     def __post_init__(self) -> None:
         if min(self.top_k, self.samples, self.rounds, self.simulations) < 1 or self.prior < 0 or self.worlds < 0:
@@ -209,6 +210,11 @@ class SearchBot:
         p = game.current_player
         view = game.state.public_view(p)
         moves = list(map(int, legal_actions))
+        if self.config.endgame:
+            from .endgame import tactic
+            choice = tactic(view, moves)
+            if choice is not None:
+                return choice
         if self.config.worlds:
             from .tree import plan
             return plan(self, view, moves).action
