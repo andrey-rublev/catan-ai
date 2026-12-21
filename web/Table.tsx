@@ -21,6 +21,8 @@ import {
   UsersRound,
   Wheat,
 } from 'lucide-react'
+import { Coach, useCoach } from './Coach'
+import { Analysis, type Open } from './History'
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
 import { Modal } from './Modal'
@@ -93,7 +95,17 @@ function Invite({ game, s, close }: { game: Session; s: Frame; close: () => void
   )
 }
 
-export function Table({ session, exit }: { session: Session; exit: () => void }) {
+export function Table({
+  session,
+  exit,
+  coach,
+  open,
+}: {
+  session: Session
+  coach: boolean
+  open: Open
+  exit: () => void
+}) {
   const keys = Object.keys(session.tokens),
     local = Object.values(session.tokens)
   const hot = keys.length > 1
@@ -171,6 +183,10 @@ export function Table({ session, exit }: { session: Session; exit: () => void })
       {ready || state.phase === 'OVER' ? (
         <Game
           key={token}
+          game={session.id}
+          token={token}
+          coach={coach}
+          open={open}
           s={state}
           send={send}
           exit={exit}
@@ -357,12 +373,14 @@ function Playback({ s, send }: { s: Frame; send: Send }) {
 }
 
 function Choices({
+  tips,
   s,
   moves,
   act,
   close,
 }: {
   s: Frame
+  tips?: React.ReactNode
   moves: Move[]
   act: Act
   close?: () => void
@@ -376,6 +394,7 @@ function Choices({
         : cards[devKinds.indexOf(kind)]
   return (
     <Modal title={title} close={close}>
+      {tips}
       <div className="grid gap-2">
         {kind === 'DISCARD' && <Stock values={s.resources} />}
         {moves.map((m) => (
@@ -501,6 +520,10 @@ function Turn({
 }
 
 function Game({
+  game,
+  token,
+  coach,
+  open,
   s,
   send,
   exit,
@@ -510,11 +533,31 @@ function Game({
   send: Send
   exit: () => void
   invite?: () => void
+  game: string
+  token: string
+  coach: boolean
+  open: Open
 }) {
   const [kind, setKind] = useState(''),
     [choices, setChoices] = useState<Move[]>([])
   const current = s.player === s.current_player,
     watch = s.player === null
+  const active = coach && current && !s.scores
+  const advice = useCoach(game, token, s.rev, active)
+  const [pick, setPick] = useState({ rev: -1, i: 0 })
+  const selected = pick.rev === s.rev ? pick.i : 0
+  const tips = active ? (
+    <Coach
+      advice={advice?.result}
+      selected={selected}
+      message={advice && !advice.result ? 'Coach unavailable. You can keep playing.' : undefined}
+      select={(i) => {
+        setPick({ rev: s.rev, i })
+        const action = advice?.result?.candidates[i]
+        if (s.phase === 'MAIN' && action?.kind.startsWith('BUILD_')) setKind(action.kind)
+      }}
+    />
+  ) : null
   const find = (k: string) => s.actions.filter((m) => m.kind === k)
   const act: Act = (m) => {
     send({ action: m.id, rev: s.rev })
@@ -550,7 +593,7 @@ function Game({
   ]
   return (
     <main
-      className="game"
+      className={'game' + (active && s.phase.startsWith('SETUP') ? ' coached-setup' : '')}
       ref={main}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && kind && !(e.target as Element).closest('dialog')) cancel()
@@ -558,7 +601,14 @@ function Game({
     >
       <section className="playfield" aria-label="Game board">
         <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
-        <Board board={s.board} state={s} moves={placements} choose={choose} />
+        <Board
+          board={s.board}
+          state={s}
+          moves={placements}
+          hints={advice?.result?.candidates}
+          selected={selected}
+          choose={choose}
+        />
         <div className="result" aria-live="polite">
           {s.roll ? (
             <Roll s={s} />
@@ -579,6 +629,7 @@ function Game({
         {invite && <button onClick={invite}>Invites</button>}
       </nav>
       <aside className="right" aria-label="Game controls">
+        {tips}
         {watch ? (
           <Playback s={s} send={send} />
         ) : (
@@ -685,7 +736,14 @@ function Game({
             })}
           </section>
         )}
-        <Bank s={s} />
+        {active ? (
+          <button className="glass open-bank" onClick={() => setPanel('Bank')}>
+            <Landmark size={16} />
+            Bank
+          </button>
+        ) : (
+          <Bank s={s} />
+        )}
       </aside>
       <aside className="left" aria-label="Standings and activity">
         <Players s={s} />
@@ -706,15 +764,23 @@ function Game({
           }}
         />
       )}
-      {current && s.offer && <TradeReply s={s} offer={s.offer} act={act} />}
+      {current && s.offer && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
       {panel && !(current && s.offer) && (
         <Modal title={panel} close={() => setPanel('')}>
           {menu.find((item) => item.title === panel)?.content}
         </Modal>
       )}
-      {current && s.phase === 'DISCARD' && <Choices s={s} moves={s.actions} act={act} />}
-      {!!choices.length && <Choices s={s} moves={choices} act={act} close={() => setChoices([])} />}
-      {s.scores && showSummary && <Finish s={s} exit={exit} close={() => setShowSummary(false)} />}
+      {current && s.phase === 'DISCARD' && (
+        <Choices tips={tips} s={s} moves={s.actions} act={act} />
+      )}
+      {!!choices.length && (
+        <Choices tips={tips} s={s} moves={choices} act={act} close={() => setChoices([])} />
+      )}
+      {s.scores && showSummary && (
+        <Finish s={s} exit={exit} close={() => setShowSummary(false)}>
+          <Analysis game={game} open={open} />
+        </Finish>
+      )}
     </main>
   )
 }

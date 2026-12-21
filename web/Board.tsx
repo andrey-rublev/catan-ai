@@ -106,15 +106,30 @@ function navigate(e: React.KeyboardEvent<SVGSVGElement>) {
   next?.focus()
 }
 
-type Props = { board: BoardData; state?: Frame; moves?: Move[]; choose?: (moves: Move[]) => void }
-export function Board({ board: b, state: s, moves = [], choose }: Props) {
+type Props = {
+  hints?: Move[]
+  selected?: number
+  board: BoardData
+  state?: Pick<
+    Frame,
+    'player' | 'seats' | 'colors' | 'owners' | 'roads' | 'buildings' | 'robber' | 'roll'
+  >
+  moves?: Move[]
+  choose?: (moves: Move[]) => void
+}
+export function Board({ board: b, state: s, moves = [], choose, hints = [], selected = 0 }: Props) {
   const [focused, setFocused] = useState<number>()
   const entry = moves.find((m) => m.id === focused) ?? moves[0]
   function target(move: Move, title: string, fn: () => void) {
     return {
       role: 'button',
-      tabIndex: entry?.id === move.id || (move.kind === 'MOVE_ROBBER' && entry?.a === move.a) ? 0 : -1,
-      'aria-label': title,
+      tabIndex:
+        entry?.id === move.id || (move.kind === 'MOVE_ROBBER' && entry?.a === move.a) ? 0 : -1,
+      'aria-label':
+        title +
+        (hints.some((m) => m.id === move.id)
+          ? ', coach pick ' + (hints.findIndex((m) => m.id === move.id) + 1)
+          : ''),
       className: 'target',
       onFocus: () => setFocused(move.id),
       onClick: fn,
@@ -132,7 +147,8 @@ export function Board({ board: b, state: s, moves = [], choose }: Props) {
   const robber = s?.robber ?? b.resources.indexOf(-1)
   const [rx, ry] = tiles[robber]
   const offset = b.numbers[robber] ? 1 : 0
-  const terrain = (t: number) => (resources[b.resources[t]] ?? 'Desert') + ' ' + (b.numbers[t] || '')
+  const terrain = (t: number) =>
+    (resources[b.resources[t]] ?? 'Desert') + ' ' + (b.numbers[t] || '')
   const color = (p: number) => colors[s?.colors[p] ?? 0]
   return (
     <svg
@@ -255,13 +271,21 @@ export function Board({ board: b, state: s, moves = [], choose }: Props) {
               transform={`translate(${x} ${y})`}
               {...(move
                 ? target(move, move.label + ', ' + near, () => choose?.([move]))
-                : { role: 'img', 'aria-label': label(s, owner) + (city ? ' city' : ' settlement') })}
+                : {
+                    role: 'img',
+                    'aria-label': label(s, owner) + (city ? ' city' : ' settlement'),
+                  })}
             >
               <title>{near}</title>
               {move && (
                 <>
                   <circle r="26" fill="transparent" />
-                  <circle className="spot" r={owner < 0 ? 12 : 21} fill="#14374e" strokeWidth="3.5" />
+                  <circle
+                    className="spot"
+                    r={owner < 0 ? 12 : 21}
+                    fill="#14374e"
+                    strokeWidth="3.5"
+                  />
                   <path stroke="white" strokeWidth="2.6" d="M-6 0H6M0-6V6" />
                 </>
               )}
@@ -279,6 +303,48 @@ export function Board({ board: b, state: s, moves = [], choose }: Props) {
             </g>
           )
         })}
+      {hints.map((m, i) => {
+        const road = m.kind === 'BUILD_ROAD'
+        const pos = road
+          ? edges[m.a].map((_, axis) => (edges[m.a][0][axis] + edges[m.a][1][axis]) / 2)
+          : m.kind.startsWith('BUILD_')
+            ? vertices[m.a]
+            : m.kind === 'MOVE_ROBBER'
+              ? tiles[m.a]
+              : undefined
+        if (
+          !pos ||
+          hints.some(
+            (other, j) =>
+              other.kind === m.kind &&
+              other.a === m.a &&
+              (j === selected || (j < i && i !== selected)) &&
+              i !== j,
+          )
+        )
+          return null
+        const active = i === selected
+        return (
+          <g
+            className="coach-pin"
+            key={m.id}
+            pointerEvents="none"
+            transform={`translate(${pos[0]} ${pos[1]})`}
+            aria-hidden="true"
+          >
+            <circle
+              r={active ? 21 : 16}
+              stroke="#102e42"
+              strokeWidth="4"
+              fill={active ? '#ffca65' : '#fffaf0'}
+            />
+            {active && <circle r="24" fill="none" stroke="white" strokeWidth="2" />}
+            <text y="8" fill="#102e42" fontSize="24" fontWeight="950">
+              {i + 1}
+            </text>
+          </g>
+        )
+      })}
     </svg>
   )
 }

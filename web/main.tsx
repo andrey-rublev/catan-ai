@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
   BookOpen,
+  Compass,
+  History,
   ChevronDown,
   Dices,
   Eye,
@@ -15,6 +17,8 @@ import {
 import '@fontsource-variable/nunito-sans'
 import '@fontsource-variable/fraunces'
 import './style.css'
+import './coach.css'
+import { Library, Replay, type Archive } from './History'
 import { Board } from './Board'
 import { Table } from './Table'
 import { colors, levels, names, post, type Session, type BoardData } from './types'
@@ -30,28 +34,28 @@ function Help({ close }: { close: () => void }) {
           victory point card adds 1.
         </p>
         <p>
-          <b>Keyboard controls.</b> Tab to the island, then use the arrow keys to explore legal sites.
-          Page Up and Page Down cycle through every option. Home and End jump to the first and last
-          sites. Enter or Space confirms a move. Escape cancels a build or closes a menu.
+          <b>Keyboard controls.</b> Tab to the island, then use the arrow keys to explore legal
+          sites. Page Up and Page Down cycle through every option. Home and End jump to the first
+          and last sites. Enter or Space confirms a move. Escape cancels a build or closes a menu.
         </p>
         <p>
           <b>Settle the island.</b> Place a settlement on a highlighted corner, then connect a road.
-          Everyone places twice, in reverse order the second time. Your second site gives you starting
-          resources.
+          Everyone places twice, in reverse order the second time. Your second site gives you
+          starting resources.
         </p>
         <p>
-          <b>Roll to produce.</b> Every matching tile pays nearby settlements one card and cities two.
-          More dots mean better odds. Forests give wood, hills give brick, pastures give sheep, fields
-          give wheat and mountains give ore.
+          <b>Roll to produce.</b> Every matching tile pays nearby settlements one card and cities
+          two. More dots mean better odds. Forests give wood, hills give brick, pastures give sheep,
+          fields give wheat and mountains give ore.
         </p>
         <p>
-          <b>On a seven,</b> anyone with over seven cards discards half, rounded down. Move the robber
-          and steal a random card from a neighbor. The robber blocks production there.
+          <b>On a seven,</b> anyone with over seven cards discards half, rounded down. Move the
+          robber and steal a random card from a neighbor. The robber blocks production there.
         </p>
         <p>
           <b>Build and trade.</b> Extend roads to reach new sites. Leave at least one empty corner
-          between buildings. Bank trades cost four cards of a kind. Harbors reduce that to three, or two
-          for the pictured resource.
+          between buildings. Bank trades cost four cards of a kind. Harbors reduce that to three, or
+          two for the pictured resource.
         </p>
         <p>
           <b>Trade with players.</b> After rolling, offer one or two matching cards for one or two
@@ -59,13 +63,13 @@ function Help({ close }: { close: () => void }) {
           You can make three offers per turn.
         </p>
         <p>
-          <b>Development cards</b> can be played once per turn starting the turn after purchase. Knights
-          move the robber. Road Building gives two roads, Year of Plenty gives two resources and Monopoly
-          collects one resource type from everyone.
+          <b>Development cards</b> can be played once per turn starting the turn after purchase.
+          Knights move the robber. Road Building gives two roads, Year of Plenty gives two resources
+          and Monopoly collects one resource type from everyone.
         </p>
         <p>
-          <b>Earn 2 extra points</b> for the longest continuous road (at least five segments) or largest
-          army (at least three knights). Beat the holder to claim an award.
+          <b>Earn 2 extra points</b> for the longest continuous road (at least five segments) or
+          largest army (at least three knights). Beat the holder to claim an award.
         </p>
       </div>
     </Modal>
@@ -78,9 +82,7 @@ const choices: Record<string, string> = {
   you: 'You',
   local: 'Local human',
   remote: 'Invite friend',
-  random: levels.random,
-  heuristic: levels.heuristic,
-  neural: levels.neural,
+  ...Object.fromEntries(Object.entries(levels).filter(([id]) => id !== 'human')),
 }
 function Lobby({ enter }: { enter: (session: Session) => void }) {
   const [count, setCount] = useState(4),
@@ -92,6 +94,8 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
   const [board, setBoard] = useState<BoardData>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const [trades, setTrades] = useState(true)
+  const [guide, setGuide] = useState(false)
   const [retry, setRetry] = useState(0)
   const seats = roles.slice(0, count)
   const hard = seats.includes('neural')
@@ -144,6 +148,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
           delay_ms: watch ? 1100 : 550,
           seed: Number(seed),
           separate_red: !touch,
+          player_trades: trades,
           checkpoint: hard && model ? model : null,
         }),
       )
@@ -192,6 +197,9 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
             <UsersRound />
             Players
           </h3>
+          <button className="guide-link" onClick={() => setGuide(true)}>
+            Meet the bots
+          </button>
           <div className="count" role="group" aria-label="Number of players">
             {[2, 3, 4].map((n) => (
               <button
@@ -264,7 +272,7 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
                   onChange={(e) => assign(i, e.target.value)}
                 >
                   {Object.entries(choices)
-                    .filter(([k]) => !watch || ['random', 'heuristic', 'neural'].includes(k))
+                    .filter(([k]) => !watch || k in levels)
                     .map(([k, v]) => (
                       <option value={k} key={k}>
                         {v}
@@ -315,11 +323,48 @@ function Lobby({ enter }: { enter: (session: Session) => void }) {
               </button>
             </div>
           </div>
-          <button role="switch" aria-checked={touch} onClick={() => setTouch(!touch)} className="toggle">
+          <button
+            role="switch"
+            aria-checked={trades}
+            onClick={() => setTrades(!trades)}
+            className="toggle"
+          >
+            Player trading <span />
+          </button>
+          <button
+            role="switch"
+            aria-checked={touch}
+            onClick={() => setTouch(!touch)}
+            className="toggle"
+          >
             Allow 6s and 8s to touch
             <span />
           </button>
         </div>
+        {guide && (
+          <Modal title="Meet the bots" close={() => setGuide(false)}>
+            <dl className="bot-guide">
+              {Object.entries({
+                random: 'Picks legal moves at random.',
+                heuristic: 'Balances expansion, upgrades and trades.',
+                neural: 'Uses the latest champion and its search with four seats.',
+                city: 'Saves wheat and ore for city upgrades.',
+                road: 'Extends routes to claim Longest Road.',
+                army: 'Buys cards to race for Largest Army.',
+                port: 'Settles near harbors for cheaper bank trades.',
+                raider: 'Plays knights early and targets the leader.',
+              }).map(([id, desc]) => (
+                <div key={id}>
+                  <dt>{levels[id]}</dt>
+                  <dd>{desc}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="muted mt-3">
+              With player trading off, you can still trade with the bank.
+            </p>
+          </Modal>
+        )}
         {error && <button onClick={() => setRetry(retry + 1)}>{error} Retry</button>}
         <button className="primary" disabled={!board || busy} onClick={start}>
           {busy ? 'Preparing island…' : watch ? 'Watch game' : 'Start game'}
@@ -338,6 +383,14 @@ function App() {
     [join, setJoin] = useState(location.hash.startsWith('#join='))
   const [code, setCode] = useState(location.hash.slice(6)),
     [error, setError] = useState('')
+  const [library, setLibrary] = useState(false)
+  const [coach, setCoach] = useState(false)
+  const [replay, setReplay] = useState<{ data: Archive; index: number }>()
+  function open(data: Archive, index = 0) {
+    setLibrary(false)
+    setReplay({ data, index })
+    window.scrollTo(0, 0)
+  }
   const [leave, setLeave] = useState(false)
   function enter(game: Session) {
     localStorage.setItem('game:' + game.id, JSON.stringify(game))
@@ -349,7 +402,9 @@ function App() {
   function exit() {
     history.replaceState(null, '', location.pathname)
     window.scrollTo(0, 0)
+    setCoach(false)
     setSession(null)
+    setReplay(undefined)
     setLeave(false)
   }
   return (
@@ -360,11 +415,33 @@ function App() {
           Tidehold
         </div>
         <div className="flex items-center gap-3">
+          {!session && !replay && (
+            <button className="help" aria-label="Game history" onClick={() => setLibrary(true)}>
+              <History size={19} />
+              <span>History</span>
+            </button>
+          )}
+          {!replay && session && Object.values(session.tokens).some((x) => x !== null) && (
+            <button
+              className="glass coach-toggle"
+              aria-label="Coach mode"
+              aria-pressed={coach}
+              onClick={() => setCoach(!coach)}
+            >
+              <Compass size={18} />
+              Coach
+            </button>
+          )}
           <button className="help" aria-label="How to play" onClick={() => setHelp(true)}>
             <BookOpen size={19} />
             <span>How to play</span>
           </button>
-          {session ? (
+          {replay ? (
+            <button className="glass" onClick={exit}>
+              <LogOut size={17} />
+              Lobby
+            </button>
+          ) : session ? (
             <button className="glass" onClick={() => setLeave(true)}>
               <LogOut size={17} />
               Lobby
@@ -377,7 +454,14 @@ function App() {
           )}
         </div>
       </header>
-      {session ? <Table session={session} exit={exit} /> : <Lobby enter={enter} />}
+      {library && <Library open={open} close={() => setLibrary(false)} />}
+      {replay ? (
+        <Replay {...replay} />
+      ) : session ? (
+        <Table session={session} exit={exit} coach={coach} open={open} />
+      ) : (
+        <Lobby enter={enter} />
+      )}
       {help && <Help close={() => setHelp(false)} />}
       {leave && (
         <Modal title="Return to lobby?" close={() => setLeave(false)}>
@@ -402,7 +486,12 @@ function App() {
           >
             <label>
               Invitation code
-              <input className="entry" required value={code} onChange={(e) => setCode(e.target.value)} />
+              <input
+                className="entry"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
             </label>
             {error && <p role="alert">{error}</p>}
             <button className="primary">

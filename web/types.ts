@@ -67,8 +67,14 @@ export const levels: Record<string, string> = {
   random: 'Easy · Random',
   neural: 'Hard · Trained AI with search',
   human: 'Human',
+  road: 'Scout · Longest road',
+  army: 'Marshal · Knights',
+  city: 'Architect · Cities',
+  raider: 'Raider · Robber',
+  port: 'Merchant · Harbors',
 }
-export const label = (s: Frame, i: number) =>
+export type PublicSeat = Pick<Frame, 'player' | 'seats' | 'colors'>
+export const label = (s: PublicSeat, i: number) =>
   i === s.player ? 'You' : (s.seats[i] === 'human' ? '' : 'AI ') + names[s.colors[i]]
 export async function post(path: string, body: unknown): Promise<Session> {
   const r = await fetch('/api/' + path, {

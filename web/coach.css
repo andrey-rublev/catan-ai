@@ -1,0 +1,323 @@
+.open-bank {
+  justify-self: start;
+}
+.game:has(.coach) .development:not(:has(.card)) {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .open-bank,
+  .coached-setup .hand .actions,
+  .coached-setup .builds {
+    display: none;
+  }
+  .coached-setup .right .hand {
+    grid-column: 1/-1;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  dialog:has(.analysis) .standings dt {
+    font-size: 12px;
+  }
+  dialog:has(.analysis) .standings li {
+    padding-inline: 8px;
+  }
+}
+.guide-link,
+.export {
+  font-size: 14px;
+  color: #14536b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 40px;
+}
+.bot-guide > div,
+.record {
+  border-bottom: 1px solid var(--edge);
+  padding: 9px 0;
+}
+.bot-guide dt {
+  font-weight: 900;
+}
+.bot-guide dd,
+.record small {
+  color: #385665;
+  font-size: 14px;
+}
+.coach-toggle[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--gold);
+}
+.coach.panel {
+  background: #fffaf0;
+  border-top: 4px solid var(--gold);
+  line-height: 1.35;
+}
+.coach p {
+  margin: 7px 0;
+  font-size: 15px;
+}
+.coach small,
+.chart small {
+  color: #405a64;
+  font-size: 13px;
+  font-weight: 750;
+  display: block;
+}
+.pick,
+.moment {
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+  padding: 7px 4px;
+  min-height: 38px;
+  border-radius: 8px;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.pick {
+  margin-top: 3px;
+}
+.pick b {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8e5da;
+  min-width: 23px;
+  height: 23px;
+}
+.pick strong,
+.moment b,
+.chart h3 small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.pick:hover,
+.moment:hover {
+  background: #eceade;
+}
+.pick[aria-pressed='true'] {
+  color: white;
+  background: #134860;
+}
+.pick[aria-pressed='true'] b {
+  color: var(--ink);
+  background: var(--gold);
+}
+dialog .coach.panel {
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #eeeade;
+}
+dialog .coach.panel h3 {
+  font-size: 16px;
+}
+.export,
+.record,
+.scrub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.export {
+  width: fit-content;
+  font-weight: 850;
+}
+.export:focus-visible,
+.upload:focus-within {
+  outline: 3px solid #13374b;
+  outline-offset: 2px;
+}
+.upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+  font-weight: 800;
+}
+.upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.record button {
+  text-align: left;
+}
+.record small {
+  display: block;
+}
+.chart h3 {
+  font-size: 17px;
+  margin: 10px 0 4px;
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 800;
+  gap: 3px;
+  margin-bottom: 5px;
+  flex-wrap: wrap;
+}
+.legend button {
+  display: block;
+  min-width: 46px;
+  min-height: 42px;
+  border-radius: 6px;
+  padding-inline: 3px;
+}
+.legend button[aria-pressed='true'],
+.legend button:hover {
+  background: #f4ebd6;
+  box-shadow: inset 0 -3px currentColor;
+}
+.legend b {
+  display: block;
+}
+.moment {
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  font-size: 13px;
+}
+.analysis input,
+.scrub input {
+  width: 100%;
+  min-height: 30px;
+  accent-color: #14536b;
+  cursor: pointer;
+}
+.analysis {
+  margin-block: 10px;
+}
+.scrub {
+  width: min(100%, 530px);
+  text-align: center;
+  font-size: 14px;
+}
+.scrub label {
+  flex: 1;
+}
+.scrub input {
+  display: block;
+  accent-color: var(--gold);
+}
+.scrub button:disabled {
+  opacity: 0.55;
+}
+.replay .journal ol {
+  height: 340px;
+}
+dialog.paper:has(.analysis) {
+  width: min(850px, 96vw);
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  gap: 6px 24px;
+}
+dialog:has(.analysis) > :first-child,
+dialog:has(.analysis) > :last-child {
+  grid-column: 1/-1;
+}
+dialog:has(.analysis) .standings {
+  grid-column: 1;
+  grid-row: 3;
+}
+dialog:has(.analysis) .analysis {
+  grid-column: 2;
+  grid-row: 2/4;
+}
+@media (max-width: 1000px) {
+  .game .coach {
+    grid-column: 1/-1;
+  }
+  .right:has(.coach) .builds {
+    grid-row: 2/4;
+  }
+  .game.replay .left {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .replay .right {
+    grid-template-columns: 1fr;
+  }
+  .replay .playfield .island {
+    max-height: 50dvh;
+  }
+}
+@media (max-width: 760px) {
+  header > div:last-child {
+    gap: 5px;
+  }
+  header .glass,
+  header .help {
+    padding: 8px;
+    gap: 4px;
+    min-height: 40px;
+  }
+  .lobby .map .island {
+    max-height: 144px;
+    min-height: 0;
+  }
+  .setup .guide-link {
+    font-size: 13px;
+  }
+  .right:has(.coach) .builds {
+    grid-row: auto;
+  }
+  .game.replay .left {
+    grid-template-columns: 1fr;
+  }
+  dialog.paper:has(.analysis) {
+    display: block;
+  }
+  .coach .pick {
+    font-size: 14px;
+    padding: 4px 8px;
+  }
+  .coach p {
+    margin: 4px 0;
+  }
+  .game:has(.coach) .result:has(> span) {
+    display: none;
+  }
+  .coached-setup .right .hand {
+    padding-block: 7px;
+  }
+  .coached-setup .hand h3 {
+    font-size: 14px;
+  }
+  .coached-setup .hand .stock {
+    margin-top: 2px;
+  }
+  .coached-setup .hand .stock b {
+    padding-block: 1px;
+  }
+  .coached-setup .right .coach {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 375px) {
+  header .brand {
+    font-size: 21px;
+  }
+  header .brand img {
+    width: 26px;
+  }
+  header .coach-toggle svg {
+    display: none;
+  }
+  header {
+    padding-inline: 8px;
+  }
+  .guide-link {
+    font-size: 12px;
+  }
+  .setup h3 svg {
+    display: none;
+  }
+}

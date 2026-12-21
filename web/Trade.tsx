@@ -97,7 +97,12 @@ export function Trade({ s, act, close }: Props & { close: () => void }) {
   )
 }
 
-export function TradeReply({ s, act, offer }: Props & { offer: Move }) {
+export function TradeReply({
+  s,
+  act,
+  offer,
+  tips,
+}: Props & { offer: Move; tips?: React.ReactNode }) {
   const owner = s.turn_player === s.player
   const give = owner ? offer.a : offer.b
   const get = owner ? offer.b : offer.a
@@ -105,6 +110,7 @@ export function TradeReply({ s, act, offer }: Props & { offer: Move }) {
   const cancel = s.actions.find((m) => m.kind === (owner ? 'CANCEL' : 'DECLINE'))!
   return (
     <Modal title={owner ? 'Choose a partner' : 'Offer from ' + label(s, s.turn_player)}>
+      {tips}
       <div className="trade-pair">
         <Bundle title="You give" value={give} />
         <ArrowRight aria-hidden />

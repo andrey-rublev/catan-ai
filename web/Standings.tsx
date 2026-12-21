@@ -23,7 +23,11 @@ export function Players({ s }: { s: Frame }) {
             </strong>
           </div>
           <div className="stats">
-            <span role="img" title="Resource cards" aria-label={s.resource_counts[i] + ' resources'}>
+            <span
+              role="img"
+              title="Resource cards"
+              aria-label={s.resource_counts[i] + ' resources'}
+            >
               <Boxes />
               {s.resource_counts[i]}
             </span>
@@ -48,7 +52,9 @@ export function Players({ s }: { s: Frame }) {
             {s.player === i && <span>{names[s.colors[i]]} · Your seat</span>}
             {role !== 'human' && (
               <span>
-                {role === 'neural' && !s.search?.[i] ? 'Hard · Trained AI without search' : levels[role]}
+                {role === 'neural' && !s.search?.[i]
+                  ? 'Hard · Trained AI without search'
+                  : levels[role]}
                 {role !== s.requested[i] ? ' · fallback' : ''}
               </span>
             )}
@@ -61,7 +67,7 @@ export function Players({ s }: { s: Frame }) {
   )
 }
 
-export function Journal({ s }: { s: Frame }) {
+export function Journal({ s }: { s: Pick<Frame, 'log' | 'rev' | 'player' | 'seats' | 'colors'> }) {
   return (
     <section className="panel journal">
       <h3>
@@ -89,16 +95,33 @@ export function Journal({ s }: { s: Frame }) {
   )
 }
 
-export function Finish({ s, exit, close }: { s: Frame; exit: () => void; close: () => void }) {
-  const standings = s.scores!.map((points, i) => ({ points, i })).sort((a, b) => b.points - a.points)
+export function Finish({
+  s,
+  exit,
+  close,
+  children,
+}: {
+  children: React.ReactNode
+  s: Frame
+  exit: () => void
+  close: () => void
+}) {
+  const standings = s
+    .scores!.map((points, i) => ({ points, i }))
+    .sort((a, b) => b.points - a.points)
   return (
     <Modal
       title={
-        s.winner === null ? 'Draw' : s.winner === s.player ? 'You won!' : label(s, s.winner) + ' wins!'
+        s.winner === null
+          ? 'Draw'
+          : s.winner === s.player
+            ? 'You won!'
+            : label(s, s.winner) + ' wins!'
       }
       close={close}
     >
       <p className="muted">Final standings · Turn {s.turn}</p>
+      {children}
       <ol className="standings">
         {standings.map(({ points, i }) => {
           const built = s.buildings.filter((_, v) => s.owners[v] === i)
