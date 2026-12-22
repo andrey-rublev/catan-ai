@@ -158,7 +158,9 @@ function Chart({
   const moments = rows
     .slice(1)
     .map((row, i) => {
-      const delta = row.map((value, p) => value - rows[i][p])
+      // Revealing hidden points at game end is not a gain from the last move.
+      const after = neural ? row : steps[i + 1].visible_vp
+      const delta = after.map((value, p) => value - rows[i][p])
       const p = delta.reduce((best, d, j) => (Math.abs(d) > Math.abs(delta[best]) ? j : best), 0)
       return { i: i + 1, p, d: delta[p] }
     })
