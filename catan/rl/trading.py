@@ -64,11 +64,18 @@ class Experience(NamedTuple):
 class TradeBot:
     """Use the checkpoint's planner for builds, then negotiate before passing."""
 
-    def __init__(self, weights: Weights, search: SearchConfig | None):
+    def __init__(self, weights: Weights, search: SearchConfig | None, *,
+                 trade_search: str | None = None):
         self.weights = weights
         self.learned = len(weights["policy.bias"]) == A.TRADE_ACTION_SPACE_SIZE
         self.planner = SearchBot(_legacy_weights(weights), search) if search else None
         self.advisor = HeuristicBot()
+        self.negotiator = None
+        if trade_search is not None:
+            from .trade_search import Negotiator
+            if self.learned or self.planner is None:
+                raise ValueError("Trade search requires a legacy policy with a planner")
+            self.negotiator = Negotiator(self.planner, trade_search)
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         return self.choose(game, legal_actions)[0]
@@ -84,12 +91,16 @@ class TradeBot:
             legacy = [i for i in moves if i < A.ACTION_SPACE_SIZE]
             action = (self.planner.act(game, legacy) if self.planner
                       else self._raw(game, legacy, rng))
+            if self.negotiator and len(legacy) != len(moves):
+                return self.negotiator.propose(game.state.public_view(p), moves, action), None
             if action != A.END_TURN or len(legacy) == len(moves):
                 return action, None
             if not self.learned:
                 proposal = self.advisor.act(game, moves)
                 return (proposal if proposal >= A.OFFER else action), None
         elif not self.learned:
+            if self.negotiator:
+                return self.negotiator.respond(game.state.public_view(p), moves), None
             return self.advisor.act(game, moves), None
 
         view = game.state.public_view(p)
