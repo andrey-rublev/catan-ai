@@ -8,7 +8,7 @@ from pathlib import Path
 from random import Random
 from typing import Any, Awaitable, Callable
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, model_validator
 
 from catan.engine import ActionType, Board, Game, State, decode
@@ -96,9 +96,11 @@ class Room:
         return data
 
     async def send(self, ws: WebSocket) -> None:
+        if ws not in self.clients:
+            return
         try:
             await asyncio.wait_for(ws.send_json(self.message(self.clients[ws])), 4)
-        except (RuntimeError, TimeoutError, OSError):
+        except (WebSocketDisconnect, RuntimeError, TimeoutError, OSError):
             self.clients.pop(ws, None)
 
     async def publish(self, directory: Path | None) -> None:
@@ -138,6 +140,8 @@ class Room:
 
     async def command(self, ws: WebSocket, msg: dict, directory: Path | None) -> None:
         async with self.lock:
+            if ws not in self.clients:
+                return
             seat = self.clients[ws]
             if self.game.is_over:
                 raise ValueError
