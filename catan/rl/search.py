@@ -54,6 +54,33 @@ class SearchConfig:
             raise ValueError("Invalid search budget or prior")
 
 
+@dataclass(frozen=True)
+class JointSearch(SearchConfig):
+    """Opt-in adaptive serving knobs. Legacy SearchConfig serializes unchanged."""
+
+    joint: Literal[True] = True
+    temperature: float = 1.
+    close_gap: float = .045
+    draft_weight: float = .008
+    defense_vp: int = 8
+    tile: bool = False
+    finalists: int = 3
+    reply_sites: int = 4
+    reply_paths: int = 3
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.joint is not True or self.worlds or not self.adaptive or not self.draft
+                or self.balanced_opening not in (True, "rival_blend")
+                or self.endgame not in (True, "rollout_12")):
+            raise ValueError("Joint tuning requires adaptive balanced search with tactics")
+        if (not 0 < self.temperature < float("inf") or not 0 <= self.close_gap <= 1
+                or not 0 <= self.draft_weight <= 1 or not 1 <= self.defense_vp <= 10
+                or not 1 <= self.finalists <= 10 or not 1 <= self.reply_sites <= 7
+                or not 1 <= self.reply_paths <= 12):
+            raise ValueError("Invalid joint search settings")
+
+
 def determinize(view: PublicView, rng: Random) -> Game:
     """Reconstruct a fresh world using only a snapshot and independent entropy."""
     p = view.player
@@ -173,6 +200,7 @@ class SearchBot:
             config = config or model.search
         config = config or SearchConfig()
         self.config = replace(config, seed=seed) if seed is not None else config
+        self.joint = self.config if isinstance(self.config, JointSearch) else None
         self.fast = HeuristicBot()
         self.rollout_steps = self.config.rollout_steps
 
@@ -234,7 +262,8 @@ class SearchBot:
         moves = list(map(int, legal_actions))
         if self.config.endgame:
             from .endgame import tactic
-            choice = tactic(view, moves, defend=self.config.endgame != "finish_only")
+            choice = tactic(view, moves, defend=self.config.endgame != "finish_only",
+                            defense_vp=self.joint.defense_vp if self.joint else 8)
             if choice is not None:
                 return choice
         if self.config.worlds:
@@ -243,6 +272,8 @@ class SearchBot:
         if self.config.draft and view.phase == Phase.ROBBER:
             from .tree import _robber
             choice = _robber(view, moves)
+            if self.joint and self.joint.tile:
+                return redirect(view, moves, choice, "tile")
             if self.config.endgame in MODES:
                 return redirect(view, moves, choice, self.config.endgame)
             return choice
@@ -260,6 +291,8 @@ class SearchBot:
         mask = np.zeros(len(order), dtype=bool)
         mask[moves] = True
         logits, _ = predict(self.weights, encode(view).flat()[None], mask[order][None])
+        if self.joint and self.joint.temperature != 1:
+            logits /= self.joint.temperature
         prob = np.exp(logits[0] - logits.max())
         prior = dict(zip(order, (prob / prob.sum()).tolist()))
         if view.phase == Phase.SETUP_SETTLEMENT:

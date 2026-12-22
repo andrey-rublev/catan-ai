@@ -9,7 +9,7 @@ from catan.engine.actions import SETTLEMENT
 from .draft import opening_scores
 from .encode import encode
 from .rollout import predict
-from .search import SearchBot, SearchConfig, _income, determinize
+from .search import JointSearch, SearchBot, SearchConfig, _income, determinize
 
 
 T = TypeVar("T")
@@ -75,7 +75,8 @@ def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng:
     shortlist = np.argsort(-scores, kind="stable")[:7]
     balanced = bot.config.balanced_opening
     if balanced:
-        shortlist = shortlist[:4] if reply else _widen(view, moves, shortlist)
+        sites = bot.joint.reply_sites if bot.joint else 4
+        shortlist = shortlist[:sites] if reply else _widen(view, moves, shortlist)
         # Change the order of rolls across boards without accessing the game RNG.
         rng.seed(f"{rng.getrandbits(128)}:{view.board.numbers}:{view.board.resources}")
     distilled = balanced in ("distilled_blend", "distilled_full")
@@ -86,7 +87,8 @@ def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng:
     combined = _evaluate(bot, view, moves, rng, scores, shortlist, reply=reply)
     options = {"original": moves[int(shortlist[combined.argmax()])]}
     if rerank:
-        finalists = np.argsort(-combined, kind="stable")[:3]
+        count = bot.joint.finalists if bot.joint else 3
+        finalists = np.argsort(-combined, kind="stable")[:count]
         shortlist = shortlist[finalists]
         rng.setstate(initial)
         revised = _evaluate(bot, view, moves, rng, scores, shortlist, realistic=True,
@@ -104,15 +106,20 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
     p = view.player
     balanced = bot.config.balanced_opening
     budget = PATHS if balanced else bot.config.samples
-    samples = 3 if reply else budget
+    samples = (bot.joint.reply_paths if bot.joint else 3) if reply else budget
     estimates = np.zeros(len(shortlist))
     planner = SearchBot(bot.weights, SearchConfig(draft=True))
     if distilled:
         from .distilled_rival import DistilledBot
         opponent = DistilledBot(bot.weights, SearchConfig(draft=True))
     elif realistic:
-        opponent = _ReplyBot(bot.weights, SearchConfig(seed=bot.config.seed, draft=True,
-                                                      balanced_opening=True))
+        # Inner forecasts never recurse or run the simulated finish search.
+        inner = SearchConfig(seed=bot.config.seed, draft=True, balanced_opening=True)
+        if bot.joint:
+            inner = JointSearch(seed=bot.config.seed, draft=True, balanced_opening=True,
+                                adaptive=True, endgame=True, reply_sites=bot.joint.reply_sites,
+                                reply_paths=bot.joint.reply_paths)
+        opponent = _ReplyBot(bot.weights, inner)
     leaves, indices = [], []
     # Once seated, condition only on the current public snapshot. Future
     # opponents see their own simulated observations, never the real game.
@@ -161,4 +168,6 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
         _, values = predict(bot.weights, np.stack(leaves), mask)
         np.add.at(estimates, indices, values)
     draft_weight = .004 if balanced == "light_prior" else .008
+    if bot.joint:
+        draft_weight = bot.joint.draft_weight
     return estimates / (2 * samples) + draft_weight * scores[shortlist]

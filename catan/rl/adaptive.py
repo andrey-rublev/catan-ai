@@ -43,7 +43,8 @@ def race(bot: SearchBot, view: PublicView, moves: list[int], bias: np.ndarray,
     initial = (cfg.samples + 1) // 2
     sample(list(range(len(moves))), initial)
     scores = bias + totals / initial
-    close = np.flatnonzero(scores >= scores.max() - .045).tolist()
+    gap = bot.joint.close_gap if bot.joint else .045
+    close = np.flatnonzero(scores >= scores.max() - gap).tolist()
     if len(close) == 1:
         return moves[close[0]]
     sample(close, 2 * cfg.samples - initial)
