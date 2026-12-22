@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import logging
 import os
 import secrets
@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from catan.engine import Board
 
-from . import history
+from . import history, puzzle_api
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
@@ -75,7 +75,11 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
 
     @api.get("/api/profile")
     def player_profile() -> dict:
-        return profile(games)
+        stats = profile(games)
+        puzzles = puzzle_api.progress(games, puzzle_api.today())
+        if puzzles["themes"]:
+            stats["puzzles"] = puzzles
+        return stats
 
     @api.get("/api/checkpoints")
     def checkpoints() -> list[str]:
@@ -166,6 +170,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         result = await asyncio.to_thread(compute)
         return dict(rev=request.rev, **result) if request.rev == len(room.history) else {"stale": True}
 
+    api.include_router(puzzle_api.routes(games))
     api.include_router(history.routes(games, pending))
     if not getattr(sys, "frozen", False):
         from .bridge import routes as bridge_routes

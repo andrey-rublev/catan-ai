@@ -8,6 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web/dist"
 MODEL = Path("checkpoints/v3a-combined/hard.npz")
+SERVER_DATA = [Path("catan/server/puzzles.json")]
 WORK = ROOT / "build/tidehold"
 OUTPUT = ROOT / "dist/Tidehold"
 EXCLUDE = ["torch", "playwright", "catan.bridge", "catan.server.bridge", "catan.rl.model",
@@ -33,6 +34,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps(dict(entry="packaging/launch.py", exclude=EXCLUDE,
+                              server_data=[p.as_posix() for p in SERVER_DATA],
                               files=[p.as_posix() for p in files()]), indent=2))
         return
     if sys.platform != "win32":
@@ -42,7 +44,7 @@ def main() -> None:
     run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
 
     options = []
-    for path in files():
+    for path in [*files(), *SERVER_DATA]:
         options.extend(["--add-data", f"{ROOT / path}:{path.parent.as_posix()}"])
     for module in EXCLUDE:
         options.extend(["--exclude-module", module])
