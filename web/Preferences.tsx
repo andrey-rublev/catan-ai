@@ -190,6 +190,7 @@ export function PreferencesDialog({
 }
 
 type Stats = {
+  puzzles?: { solved: number }
   games: number
   wins: number
   average_vp: number
@@ -231,6 +232,7 @@ export function Profile({ close }: { close: () => void }) {
               Wins: data.wins,
               'Avg VP': data.games ? data.average_vp : '—',
               'Best streak': data.longest_win_streak,
+              'Puzzles solved': data.puzzles?.solved ?? 0,
             }).map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>

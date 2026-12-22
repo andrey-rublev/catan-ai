@@ -534,12 +534,13 @@ function Turn({
   )
 }
 
-function Game({
-  game,
+export function Game({
+  puzzle,
+  game = '',
   guide,
-  shared,
-  token,
-  coach,
+  shared = false,
+  token = '',
+  coach = false,
   dismissCoach,
   open,
   s,
@@ -547,17 +548,23 @@ function Game({
   exit,
   invite,
 }: {
+  puzzle?: {
+    heading: React.ReactNode
+    footer: React.ReactNode
+    reveal?: React.ReactNode
+    best?: Move
+  }
   s: Frame
   send: Send
   exit: () => void
   invite?: () => void
-  game: string
-  guide: Guide
-  shared: boolean
-  token: string
-  dismissCoach: () => void
-  coach: boolean
-  open: Open
+  game?: string
+  guide?: Guide
+  shared?: boolean
+  token?: string
+  dismissCoach?: () => void
+  coach?: boolean
+  open?: Open
 }) {
   const prefs = useContext(Settings)
   const [confirmRev, setConfirmRev] = useState<number>()
@@ -584,7 +591,7 @@ function Game({
   const find = (k: string) => s.actions.filter((m) => m.kind === k)
   const act: Act = (m) => {
     setPanel('')
-    if (guide.active) {
+    if (guide?.active) {
       if (guide.step === 0 && s.phase === 'SETUP_SETTLEMENT') guide.show(1)
       else if (guide.step === 1 && s.phase === 'SETUP_ROAD') guide.show(2)
       else if (guide.step === 2 && m.kind === 'ROLL') guide.show(3)
@@ -612,6 +619,7 @@ function Game({
   // A disabled/removed action releases focus. Park it on the prompt while
   // bots play, without interrupting a reader exploring other controls.
   useLayoutEffect(() => {
+    if (puzzle && !kind) return
     const modal = document.querySelector('dialog[open]')
     const focus = document.activeElement
     if (modal) {
@@ -723,45 +731,72 @@ function Game({
   )
   const menu = [
     { title: 'Players', icon: UsersRound, content: <Players s={s} /> },
-    { title: 'Game log', icon: ScrollText, content: <Journal s={s} /> },
+    ...(puzzle?.reveal ? [{ title: 'My hand', icon: Boxes, content: hand }] : []),
+    ...(puzzle ? [] : [{ title: 'Game log', icon: ScrollText, content: <Journal s={s} /> }]),
     { title: 'Bank', icon: Landmark, content: <Bank s={s} /> },
   ]
   return (
     <main
-      className={'game' + (active && s.phase.startsWith('SETUP') ? ' coached-setup' : '')}
-      data-lesson={!watch && !s.scores ? guide.target : undefined}
+      className={
+        'game' +
+        (puzzle ? ' puzzle' : '') +
+        (active && s.phase.startsWith('SETUP') ? ' coached-setup' : '')
+      }
+      data-lesson={!watch && !s.scores ? guide?.target : undefined}
       ref={main}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && kind && !(e.target as Element).closest('dialog')) cancel()
       }}
     >
       <section className="playfield" aria-label="Game board">
-        <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
-        {!watch && !s.scores && guide.active && <Tutorial guide={guide} s={s} />}
+        {puzzle ? (
+          <div className="turn">
+            {puzzle.heading}
+            {kind && (
+              <p>
+                Choose a {kind.slice(6).toLowerCase()} site ·{' '}
+                <button onClick={cancel}>Cancel</button>
+              </p>
+            )}
+          </div>
+        ) : (
+          <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
+        )}
+        {!watch && !s.scores && guide?.active && <Tutorial guide={guide} s={s} />}
         <Board
-          lesson={!watch && !s.scores ? guide.target : undefined}
+          lesson={!watch && !s.scores ? guide?.target : undefined}
           board={s.board}
           state={s}
           moves={placements}
-          hints={advice?.result?.candidates}
+          key={puzzle?.reveal ? 'answer' : 'board'}
+          hints={puzzle?.best ? [puzzle.best] : advice?.result?.candidates}
           selected={selected}
           choose={choose}
         />
-        <div className="result">
-          {s.roll ? (
-            <Roll s={s} />
-          ) : (
-            <span>
-              {s.turn ? 'Waiting for the first roll' : 'More dots on a tile mean better odds.'}
-            </span>
-          )}
-        </div>
+        {puzzle ? (
+          puzzle.footer
+        ) : (
+          <div className="result">
+            {s.roll ? (
+              <Roll s={s} />
+            ) : (
+              <span>
+                {s.turn ? 'Waiting for the first roll' : 'More dots on a tile mean better odds.'}
+              </span>
+            )}
+          </div>
+        )}
       </section>
       <nav className="quick" aria-label="Table details">
+        {puzzle?.reveal && (
+          <button className="puzzle-back" onClick={exit}>
+            All puzzles
+          </button>
+        )}
         {menu.map(({ title, icon: Icon }) => (
           <button key={title} data-panel={title} onClick={() => setPanel(title)}>
             <Icon />
-            {title}
+            {puzzle?.reveal && title === 'My hand' ? 'Hand' : title}
           </button>
         ))}
         {invite && <button onClick={invite}>Invites</button>}
@@ -773,7 +808,7 @@ function Game({
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation()
-                dismissCoach()
+                dismissCoach?.()
               }
             }}
           >
@@ -783,71 +818,75 @@ function Game({
             {tips}
           </div>
         )}
-        {watch ? (
-          !s.scores &&
-          (shared ? (
-            <p className="panel">Local hands are hidden.</p>
-          ) : (
-            <Playback s={s} send={send} />
-          ))
-        ) : (
-          <section className="panel hand" aria-label="Turn actions">
-            <div className="hand-details">{hand}</div>
-            <button
-              className="show-hand"
-              onClick={() => setPanel('My hand')}
-              aria-haspopup="dialog"
-            >
-              <Boxes size={18} />{' '}
-              <span>
-                <span className="sr-only">My </span>Hand
-              </span>
-              <span className="hand-counts" aria-hidden="true">
-                <Stock values={s.resources} />
-              </span>
-            </button>
-            <div className="actions">
-              <button
-                className="secondary show-builds"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('Build')}
-              >
-                <House size={17} /> Build
-              </button>
-              {find('ROLL').map((m) => (
-                <button className="primary" key={m.id} onClick={() => act(m)}>
-                  <Dices />
-                  Roll dice
+        {puzzle?.reveal ?? (
+          <>
+            {watch ? (
+              !s.scores &&
+              (shared ? (
+                <p className="panel">Local hands are hidden.</p>
+              ) : (
+                <Playback s={s} send={send} />
+              ))
+            ) : (
+              <section className="panel hand" aria-label="Turn actions">
+                <div className="hand-details">{hand}</div>
+                <button
+                  className="show-hand"
+                  onClick={() => setPanel('My hand')}
+                  aria-haspopup="dialog"
+                >
+                  <Boxes size={18} />{' '}
+                  <span>
+                    <span className="sr-only">My </span>Hand
+                  </span>
+                  <span className="hand-counts" aria-hidden="true">
+                    <Stock values={s.resources} />
+                  </span>
                 </button>
-              ))}
-              {!find('ROLL').length && (
-                <>
+                <div className="actions">
                   <button
-                    className="secondary"
-                    disabled={!find('TRADE').length && !find('OFFER').length}
-                    onClick={() => setTradeRev(s.rev)}
+                    className="secondary show-builds"
+                    aria-haspopup="dialog"
+                    onClick={() => setPanel('Build')}
                   >
-                    <ArrowLeftRight size={16} />
-                    Trade
+                    <House size={17} /> Build
                   </button>
-                  <button
-                    className="primary"
-                    disabled={!find('END_TURN').length}
-                    onClick={() =>
-                      prefs.confirm && s.resource_counts[s.player!] > 0
-                        ? setConfirmRev(s.rev)
-                        : act(find('END_TURN')[0])
-                    }
-                  >
-                    End turn <ArrowRight />
-                  </button>
-                </>
-              )}
-            </div>
-          </section>
+                  {find('ROLL').map((m) => (
+                    <button className="primary" key={m.id} onClick={() => act(m)}>
+                      <Dices />
+                      Roll dice
+                    </button>
+                  ))}
+                  {!find('ROLL').length && (
+                    <>
+                      <button
+                        className="secondary"
+                        disabled={!find('TRADE').length && !find('OFFER').length}
+                        onClick={() => setTradeRev(s.rev)}
+                      >
+                        <ArrowLeftRight size={16} />
+                        Trade
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!find('END_TURN').length}
+                        onClick={() =>
+                          !puzzle && prefs.confirm && s.resource_counts[s.player!] > 0
+                            ? setConfirmRev(s.rev)
+                            : act(find('END_TURN')[0])
+                        }
+                      >
+                        End turn <ArrowRight />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </section>
+            )}
+            {panel !== 'Build' && builds}
+            {panel !== 'My hand' && development}
+          </>
         )}
-        {panel !== 'Build' && builds}
-        {panel !== 'My hand' && development}
         {active ? (
           <button className="glass open-bank" onClick={() => setPanel('Bank')}>
             <Landmark size={16} />
@@ -864,7 +903,11 @@ function Game({
             Invitations
           </button>
         )}
-        <Journal s={s} />
+        {puzzle?.reveal ? (
+          <section className="panel">{hand}</section>
+        ) : (
+          !puzzle && <Journal s={s} />
+        )}
       </aside>
       {confirmRev === s.rev && (
         <Modal title="End this turn?" close={() => setConfirmRev(undefined)}>
@@ -899,7 +942,7 @@ function Game({
         />
       )}
       {current && s.offer && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
-      {panel && !(current && (s.offer || s.phase === 'DISCARD')) && !s.scores && (
+      {panel && !(current && (s.offer || s.phase === 'DISCARD')) && (!s.scores || puzzle) && (
         <Modal title={panel} close={() => setPanel('')}>
           {panel === 'Build' ? (
             builds
@@ -919,7 +962,7 @@ function Game({
       {!!choices.length && (
         <Choices tips={tips} s={s} moves={choices} act={act} close={() => setChoices([])} />
       )}
-      {s.scores && showSummary && (
+      {open && s.scores && showSummary && (
         <Finish
           s={s}
           exit={exit}

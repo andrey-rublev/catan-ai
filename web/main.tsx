@@ -6,6 +6,7 @@ import {
   Settings2,
   UserRound,
   GraduationCap,
+  Puzzle,
   Compass,
   History,
   ChevronDown,
@@ -28,6 +29,7 @@ import { Settings, PreferencesDialog, Profile, usePreferences } from './Preferen
 import { type Guide, useTutorial } from './Tutorial'
 import { Library, Replay, type Archive } from './History'
 import { Board } from './Board'
+import { Puzzles } from './Puzzles'
 import { Table } from './Table'
 import { colors, levels, names, post, type Session, type BoardData } from './types'
 
@@ -121,10 +123,12 @@ const choices: Record<string, string> = {
   ...Object.fromEntries(Object.entries(levels).filter(([id]) => id !== 'human')),
 }
 function Lobby({
+  puzzles,
   enter,
   guide,
   delay,
 }: {
+  puzzles: () => void
   enter: (session: Session) => void
   guide: Guide
   delay: number
@@ -230,7 +234,9 @@ function Lobby({
       <section className="paper setup">
         <div className="lobby-heading">
           <h1>New game</h1>
-          <span>First to 10 VP</span>
+          <button className="secondary" onClick={puzzles}>
+            <Puzzle size={17} /> Puzzles
+          </button>
         </div>
         <div className="tabs" role="group" aria-label="Game mode">
           {['Play game', 'Hot-seat', 'Watch AI'].map((mode, i) => (
@@ -463,6 +469,7 @@ function App() {
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
   const [settings, setSettings] = useState(false)
+  const [puzzles, setPuzzles] = useState(false)
   const [profile, setProfile] = useState(false)
   const [session, setSession] = useState<Session | null>(() =>
     JSON.parse(localStorage.getItem('game:' + location.hash.slice(1)) || 'null'),
@@ -491,6 +498,7 @@ function App() {
     history.replaceState(null, '', location.pathname)
     window.scrollTo(0, 0)
     setCoach(false)
+    setPuzzles(false)
     setSession(null)
     setReplay(undefined)
     setLeave(false)
@@ -509,7 +517,7 @@ function App() {
             Tidehold
           </div>
           <div className="flex items-center gap-3">
-            {!session && !replay && (
+            {!session && !replay && !puzzles && (
               <>
                 <button
                   className="help"
@@ -555,7 +563,7 @@ function App() {
               <BookOpen size={19} />
               <span>How to play</span>
             </button>
-            {replay ? (
+            {replay || puzzles ? (
               <button className="glass" onClick={exit}>
                 <LogOut size={17} />
                 Lobby
@@ -578,7 +586,9 @@ function App() {
           </div>
         </header>
         {library && <Library open={open} close={() => setLibrary(false)} />}
-        {replay ? (
+        {puzzles ? (
+          <Puzzles />
+        ) : replay ? (
           <Replay {...replay} />
         ) : session ? (
           <Table
@@ -590,7 +600,15 @@ function App() {
             open={open}
           />
         ) : (
-          <Lobby enter={enter} guide={guide} delay={prefs.delay} />
+          <Lobby
+            puzzles={() => {
+              window.scrollTo(0, 0)
+              setPuzzles(true)
+            }}
+            enter={enter}
+            guide={guide}
+            delay={prefs.delay}
+          />
         )}
         {shortcuts && (
           <Modal title="Keyboard shortcuts" close={() => setShortcuts(false)}>
@@ -622,7 +640,7 @@ function App() {
         {profile && <Profile close={() => setProfile(false)} />}
         {help && (
           <Help
-            lobby={!session}
+            lobby={!session && !puzzles}
             guide={
               replay || (session && Object.values(session.tokens)[0] === null) ? undefined : guide
             }

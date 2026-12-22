@@ -32,7 +32,9 @@ export function animateTurn(s: Frame, duration: number): Animation[] {
   const seat = (p: number | null) =>
     p === null
       ? (position('.right .bank h3') ?? position('.open-bank') ?? position('[data-panel="Bank"]'))
-      : (position(`.left [data-seat="${p}"] .stats span`) ?? position(`[data-gain="${p}"] i`))
+      : (position(`.left [data-seat="${p}"] .stats span`) ??
+        position(`[data-gain="${p}"] i`) ??
+        position('.puzzle [data-panel="Players"]'))
   const flights: (() => void)[] = []
   function fly(
     from: XY | undefined,
