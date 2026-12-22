@@ -21,7 +21,7 @@ from catan.server.coach import advisor
 from catan.server.room import Config, Room
 
 
-@pytest.mark.skipif(not SOURCE.is_file(), reason="Install v3a-combined first")
+@pytest.mark.skipif(not SOURCE.is_file(), reason="Install the default Hard checkpoint first")
 def test_serving_parity(tmp_path: Path) -> None:
     pytest.importorskip("torch")
     from catan.rl.serving import load_bot
@@ -120,7 +120,7 @@ def test_dry_run() -> None:
     assert plan["entry"] == "packaging/launch.py"
     assert "torch" in plan["exclude"]
     assert {f for f in files if not f.startswith("web/dist/")} == {
-        "checkpoints/v3a-combined/hard.npz", "checkpoints/v3a-combined/hard.json"}
+        f"checkpoints/{PORTABLE.as_posix()}", f"checkpoints/{PORTABLE.with_suffix('.json').as_posix()}"}
     assert not any(p.endswith(".pt") or "node_modules" in p for p in files)
     for name in ("index.html", "sw.js", "offline.html", "manifest.webmanifest", "island.svg"):
         assert f"web/dist/{name}" in files
