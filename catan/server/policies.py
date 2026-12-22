@@ -1,4 +1,5 @@
 ﻿"""Optional trained and baseline opponents. Missing modules never prevent play."""
+from collections.abc import Iterator
 from importlib import import_module
 from operator import index
 from pathlib import Path
@@ -8,55 +9,70 @@ import sys
 from typing import Any, Literal
 
 from catan.engine import ACTION_SPACE_SIZE, Game, decode
+from catan.rl.trader_install_config import HARD_ORDER
 
 CHECKPOINTS = (Path(__file__).resolve().parents[2] / "checkpoints"
                if getattr(sys, "frozen", False) else Path("checkpoints"))
 Seat = Literal["human", "random", "heuristic", "neural", "city", "road", "army", "port", "raider"]
 
 
-def _readable_mtime(path: Path, root: Path) -> int | None:
+def _readable(path: Path, root: Path, suffix: str = ".pt") -> bool:
     """A checkpoint can be visible to stat() but denied at open time."""
     try:
         target = path.resolve()
-        if target.suffix != ".pt" or not target.is_relative_to(root):
-            return None
+        if target.suffix != suffix or not target.is_relative_to(root):
+            return False
         info = target.stat()
         if not S_ISREG(info.st_mode):
-            return None
+            return False
         with target.open("rb"):
-            return info.st_mtime_ns
+            return True
     except OSError:
-        return None
+        return False
 
 
 def models() -> list[str]:
     """Only offer local files that the server would accept for a neural seat."""
     root = CHECKPOINTS.resolve()
     return sorted(p.as_posix() for p in CHECKPOINTS.rglob("*.pt")
-                  if _readable_mtime(p, root) is not None)
+                  if _readable(p, root))
+
+
+def candidates(path: str | None = None) -> Iterator[Path]:
+    """Try both formats of each release before moving to an older one."""
+    root = CHECKPOINTS.resolve()
+    if path:
+        explicit = Path(path)
+        if _readable(explicit, root):
+            yield explicit.resolve()
+            # Preserve portable recovery if a valid override cannot load torch.
+            yield from (p for p in candidates() if p.suffix == ".npz")
+        return
+    for name in HARD_ORDER:
+        folder = root / name
+        model = folder / "best.pt"
+        if _readable(model, root):
+            yield model
+        portable = folder / "hard.npz"
+        if (_readable(portable, root, ".npz")
+                and _readable(portable.with_suffix(".json"), root, ".json")):
+            yield portable
+    # Older custom installations may have only a local best.pt.
+    known = {root / name for name in HARD_ORDER}
+    for model in sorted(root.rglob("best.pt")):
+        if model.parent not in known and _readable(model, root):
+            yield model
 
 
 def checkpoint(path: str | None) -> Path:
-    root = CHECKPOINTS.resolve()
-    if path:
-        file = Path(path)
-        if _readable_mtime(file, root) is None:
-            raise ValueError("Expected a readable local checkpoint")
-        return file.resolve()
-    newest = None
-    for candidate in root.rglob("best.pt"):
-        modified = _readable_mtime(candidate, root)
-        if modified is not None and (newest is None or modified > newest[0]):
-            newest = modified, candidate
-    if newest is None:
-        raise ValueError("No readable local best checkpoint")
-    return newest[1]
+    for model in candidates(path):
+        if model.suffix == ".pt":
+            return model
+    raise ValueError("Expected a readable local checkpoint")
 
 
 def portable_checkpoint() -> Path | None:
-    from catan.rl.portable import PORTABLE
-    file = CHECKPOINTS / PORTABLE
-    return file if file.is_file() and file.with_suffix(".json").is_file() else None
+    return next((p for p in candidates() if p.suffix == ".npz"), None)
 
 
 class Policy:
@@ -71,39 +87,31 @@ class Policy:
             self.bot = STYLES[kind](trades=trades)
             return
         if kind == "neural":
-            try:
-                model = checkpoint(path)
-            except (OSError, ValueError):
-                # An explicit missing or disallowed path must not select a different file.
-                if path:
-                    self.kind = "heuristic"
-                    self.baseline()
-                    return
-            else:
-                try:
-                    self.bot = import_module("catan.rl.agent").NeuralBot(
-                        str(model), device="cpu", trades=trades)
-                    self.backend = "torch"
-                    return
-                except Exception:
-                    pass
-            self.load_portable()
+            self._load(candidates(path))
             return
         self.baseline()
 
-    def load_portable(self) -> None:
-        try:
-            file = portable_checkpoint()
-            if file:
-                from catan.rl.portable import PortableBot
-                self.bot = PortableBot(file, trades=self.trades)
-                self.backend = "portable"
+    def _load(self, files: Iterator[Path]) -> None:
+        for file in files:
+            try:
+                if file.suffix == ".pt":
+                    self.bot = import_module("catan.rl.agent").NeuralBot(
+                        str(file), device="cpu", trades=self.trades)
+                    self.backend = "torch"
+                else:
+                    from catan.rl.portable import PortableBot
+                    self.bot = PortableBot(file, trades=self.trades)
+                    self.backend = "portable"
                 return
-        except Exception:
-            pass
+            except Exception:
+                # A readable file can still be corrupt or require unavailable torch.
+                continue
         self.kind = "heuristic"
         self.backend = None
         self.baseline()
+
+    def load_portable(self) -> None:
+        self._load(p for p in candidates() if p.suffix == ".npz")
 
     @property
     def search(self) -> bool:

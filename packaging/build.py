@@ -6,11 +6,13 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from catan.rl.trader_install_config import HARD_ORDER
+
 WEB = ROOT / "web/dist"
-MODEL = Path("checkpoints/v3a-combined/hard.npz")
+MODEL = Path("checkpoints") / HARD_ORDER[0] / "hard.npz"
+NEGOTIATION = ["catan.rl.trade_search", "catan.rl.trade_search_value"]
 SERVER_DATA = [Path("catan/server/puzzles.json")]
-WORK = ROOT / "build/tidehold"
-OUTPUT = ROOT / "dist/Tidehold"
 EXCLUDE = ["torch", "playwright", "catan.bridge", "catan.server.bridge", "catan.rl.model",
            "pytest", "tkinter"]
 
@@ -31,15 +33,21 @@ def run(*args: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--output-root", type=Path, default=ROOT,
+                        help="Parent of build/ and dist/ for an isolated build")
+    parser.add_argument("--skip-install", action="store_true", help="Reuse installed web dependencies")
     args = parser.parse_args()
     if args.dry_run:
-        print(json.dumps(dict(entry="packaging/launch.py", exclude=EXCLUDE,
+        print(json.dumps(dict(entry="packaging/launch.py", exclude=EXCLUDE, hidden=NEGOTIATION,
                               server_data=[p.as_posix() for p in SERVER_DATA],
                               files=[p.as_posix() for p in files()]), indent=2))
         return
     if sys.platform != "win32":
         parser.error("Build the Windows distribution on Windows")
-    run("npm.cmd", "--prefix", "web", "ci")
+    work = args.output_root.resolve() / "build/tidehold"
+    output = args.output_root.resolve() / "dist/Tidehold"
+    if not args.skip_install:
+        run("npm.cmd", "--prefix", "web", "ci")
     run("npm.cmd", "--prefix", "web", "run", "build")
     run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
 
@@ -48,11 +56,13 @@ def main() -> None:
         options.extend(["--add-data", f"{ROOT / path}:{path.parent.as_posix()}"])
     for module in EXCLUDE:
         options.extend(["--exclude-module", module])
+    for module in NEGOTIATION:
+        options.extend(["--hidden-import", module])
     run(sys.executable, "-m", "PyInstaller", "--onedir", "--name", "Tidehold",
-        "--workpath", str(WORK), "--specpath", str(WORK), "--distpath", str(OUTPUT.parent),
+        "--workpath", str(work), "--specpath", str(work), "--distpath", str(output.parent),
         "--paths", str(ROOT), "--noupx", *options, "packaging/launch.py")
-    size = sum(p.stat().st_size for p in OUTPUT.rglob("*") if p.is_file())
-    print(f"{OUTPUT} ({size / 2**20:.1f} MiB)")
+    size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())
+    print(f"{output} ({size / 2**20:.1f} MiB)")
 
 
 if __name__ == "__main__":

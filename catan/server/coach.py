@@ -6,23 +6,30 @@ from random import Random
 import numpy as np
 
 from catan.engine import ACTION_SPACE_SIZE, Game, PublicView, bundle, decode
-from .policies import Policy, checkpoint, portable_checkpoint
+from .policies import Policy, candidates
 from .views import RESOURCES, action_data
 
 
 @lru_cache(maxsize=4)
-def _load(path: str | None, modified: int, trades: bool) -> Policy:
+def _load(path: str | None, files: tuple[tuple[str, int], ...], trades: bool) -> Policy:
     return Policy("neural", path, trades=trades)
 
 
 def advisor(count: int, trades: bool, path: str | None = None) -> Policy:
     if count == 4:
-        try:
-            file = checkpoint(path)
-            return _load(str(file), file.stat().st_mtime_ns, trades)
-        except (OSError, ValueError):
-            if not path and (file := portable_checkpoint()):
-                return _load(None, file.stat().st_mtime_ns, trades)
+        # Preserve automatic selection on a failed load. Cache invalidation also
+        # includes the manifest, which can change without changing any tensor.
+        files = []
+        for model in candidates(path):
+            try:
+                files.append((str(model), model.stat().st_mtime_ns))
+                if model.suffix == ".npz":
+                    meta = model.with_suffix(".json")
+                    files.append((str(meta), meta.stat().st_mtime_ns))
+            except OSError:
+                continue
+        if files:
+            return _load(path, tuple(files), trades)
     return Policy("heuristic", None, trades=trades)
 
 

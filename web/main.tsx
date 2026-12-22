@@ -359,7 +359,7 @@ function Lobby({
               <label>
                 Hard AI model
                 <select className="entry" value={model} onChange={(e) => setModel(e.target.value)}>
-                  <option value="">Automatic · newest best.pt</option>
+                  <option value="">Automatic · default Hard AI</option>
                   {models.map((path) => (
                     <option key={path} value={path}>
                       {path.replace(/^checkpoints\//, '')}
@@ -416,7 +416,7 @@ function Lobby({
               {Object.entries({
                 random: 'Picks legal moves at random.',
                 heuristic: 'Balances expansion, upgrades and trades.',
-                neural: 'Uses the latest champion and its search with four seats.',
+                neural: 'The default Hard AI plans builds and negotiates trades with four seats.',
                 city: 'Saves wheat and ore for city upgrades.',
                 road: 'Extends routes to claim Longest Road.',
                 army: 'Buys cards to race for Largest Army.',

@@ -290,7 +290,7 @@ export function Bridge() {
             <label>
               Model
               <select name="model" defaultValue="latest">
-                <option value="latest">Trained AI · Latest best</option>
+                <option value="latest">Trained AI · Default Hard AI</option>
                 <option value="medium">Medium · Heuristic</option>
                 {setup?.models.map((m) => (
                   <option key={m} value={m}>
