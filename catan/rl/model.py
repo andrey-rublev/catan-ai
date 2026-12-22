@@ -8,6 +8,7 @@ from torch import Tensor, nn
 from catan.engine import ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE
 from .encode import INPUT_SIZE, TRADE_INPUT_SIZE, TILES, VERTICES
 from .search import JointSearch, SearchConfig
+from .trader_install_config import trade_mode
 
 
 class PolicyValue(nn.Module):
@@ -20,6 +21,7 @@ class PolicyValue(nn.Module):
         if trades:
             self.arch["trades"] = True
         self.search: SearchConfig | None = None
+        self.trade_search: str | None = None
         if blocks:
             # Bottleneck blocks keep the CPU rollout working set small.
             inner = max(1, hidden // 2)
@@ -86,5 +88,7 @@ def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:
     if data.get("search"):
         config = JointSearch if data["search"].get("joint") else SearchConfig
         model.search = config(**data["search"])
+    model.trade_search = trade_mode(data.get("trade_search"), learned=model.trades,
+                                   planner=model.search is not None)
     model.load_state_dict(data["model"])
     return model.to(device).eval()

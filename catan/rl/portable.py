@@ -11,11 +11,12 @@ import numpy as np
 from catan.engine import ACTION_SPACE_SIZE, Game
 from .encode import INPUT_SIZE
 from .rollout import Weights, predict
-from .search import SearchConfig
+from .search import JointSearch, SearchConfig
+from .trader_install_config import HARD_ORDER, trade_mode
 from .trading import TradeBot
 
-SOURCE = Path("checkpoints/v3a-combined/best.pt")
-PORTABLE = Path("v3a-combined/hard.npz")
+PORTABLE = Path(HARD_ORDER[0]) / "hard.npz"
+SOURCE = Path("checkpoints") / PORTABLE.with_name("best.pt")
 
 
 def export(checkpoint: Path, destination: Path) -> None:
@@ -26,12 +27,12 @@ def export(checkpoint: Path, destination: Path) -> None:
     digest = sha256(checkpoint.read_bytes()).hexdigest()
     model = load_model(checkpoint)
     if model.trades or not model.search:
-        raise ValueError("Expected a legacy policy with search, like v3a-combined")
+        raise ValueError("Expected a legacy policy with search")
     destination.parent.mkdir(parents=True, exist_ok=True)
     np.savez(destination, **model.cpu_weights())
     metadata = dict(version=1, source=checkpoint.parent.name, source_sha256=digest,
                     weights_sha256=sha256(destination.read_bytes()).hexdigest(),
-                    search=asdict(model.search))
+                    search=asdict(model.search), trade_search=model.trade_search)
     destination.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n",
                                                 encoding="utf-8")
 
@@ -44,7 +45,9 @@ class PortableModel:
         meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         if meta["version"] != 1 or sha256(path.read_bytes()).hexdigest() != meta["weights_sha256"]:
             raise ValueError("Invalid portable model or mismatched manifest")
-        self.search = SearchConfig(**meta["search"])
+        config = JointSearch if meta["search"].get("joint") else SearchConfig
+        self.search = config(**meta["search"])
+        self.trade_search = trade_mode(meta.get("trade_search"))
         with np.load(path, allow_pickle=False) as data:
             self.weights = dict(data)
         # Fail during seat selection if the engine and exported network disagree.
@@ -60,7 +63,8 @@ class PortableBot:
 
     def __init__(self, path: str | Path, *, trades: bool = True):
         self.model = PortableModel(Path(path))
-        self.trader = TradeBot(self.model.cpu_weights(), self.model.search)
+        self.trader = TradeBot(self.model.cpu_weights(), self.model.search,
+                               trade_search=self.model.trade_search if trades else None)
         self.planner = self.trader.planner
         self.trades = trades
 
@@ -76,10 +80,11 @@ class PortableBot:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=SOURCE)
-    parser.add_argument("--output", type=Path, default=Path("checkpoints") / PORTABLE)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    export(args.checkpoint, args.output)
-    print(args.output, args.output.with_suffix(".json"))
+    output = args.output or args.checkpoint.with_name("hard.npz")
+    export(args.checkpoint, output)
+    print(output, output.with_suffix(".json"))
 
 
 if __name__ == "__main__":

@@ -22,13 +22,20 @@ class NeuralBot:
         self.device = device
         self.greedy = greedy
         self.v5 = None
+        self.negotiating: TradeBot | None = None
         if self.model.trades:
             self.v5 = TradeBot(self.model.cpu_weights(), self.model.search if greedy else None)
             self.rng = None if greedy else np.random.default_rng()
             return
-        self.trader = HeuristicBot() if trades else None
-        self.planner = (SearchBot(self.model.cpu_weights(), self.model.search)
-                        if greedy and self.model.search else None)
+        if greedy and trades and self.model.trade_search:
+            self.negotiating = TradeBot(self.model.cpu_weights(), self.model.search,
+                                        trade_search=self.model.trade_search)
+            self.planner = self.negotiating.planner
+            self.trader = None
+        else:
+            self.trader = HeuristicBot() if trades else None
+            self.planner = (SearchBot(self.model.cpu_weights(), self.model.search)
+                            if greedy and self.model.search else None)
 
     @torch.inference_mode()
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
@@ -36,6 +43,8 @@ class NeuralBot:
             raise ValueError("Expected a nonterminal four-player decision")
         if self.v5 is not None:
             return self.v5.choose(game, legal_actions, self.rng)[0]
+        if self.negotiating is not None:
+            return self.negotiating.act(game, legal_actions)
         if game.state.pending_offer is not None:
             if self.trader:
                 return self.trader.act(game, legal_actions)
