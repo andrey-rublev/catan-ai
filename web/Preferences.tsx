@@ -10,6 +10,8 @@ const defaults = {
   sound: false,
   volume: 55,
   palette: false,
+  contrast: false,
+  textSize: 100,
   confirm: false,
 }
 export type Preferences = typeof defaults
@@ -31,6 +33,10 @@ function load() {
           : defaults.volume,
       sound: saved.sound === true,
       palette: saved.palette === true,
+      contrast: saved.contrast === true,
+      textSize: [100, 115, 130].includes(saved.textSize)
+        ? Number(saved.textSize)
+        : defaults.textSize,
       confirm: saved.confirm === true,
     }
   } catch {
@@ -49,6 +55,9 @@ export function usePreferences() {
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
+  useEffect(() => {
+    document.documentElement.style.fontSize = saved.textSize + '%'
+  }, [saved.textSize])
   useAudio(saved.sound, saved.volume)
   function change(next: Preferences) {
     const settings = next.motionChosen ? next : { ...next, motion: saved.motion }
@@ -123,9 +132,34 @@ export function PreferencesDialog({
             onChange={(e) => change({ ...value, volume: Number(e.target.value) })}
           />
         </label>
+        <label>
+          Colour vision
+          <select
+            className="entry"
+            value={value.palette ? 'safe' : 'standard'}
+            onChange={(e) => change({ ...value, palette: e.target.value === 'safe' })}
+          >
+            <option value="standard">Standard</option>
+            <option value="safe">Colour-blind safe</option>
+          </select>
+        </label>
+        <label>
+          Text size
+          <select
+            className="entry"
+            value={value.textSize}
+            onChange={(e) => change({ ...value, textSize: Number(e.target.value) })}
+          >
+            {[100, 115, 130].map((n) => (
+              <option key={n} value={n}>
+                {n}%
+              </option>
+            ))}
+          </select>
+        </label>
         {(
           [
-            ['palette', 'Colour-blind friendly palette'],
+            ['contrast', 'High contrast'],
             ['confirm', 'Confirm end turn with resources'],
           ] as const
         ).map(([field, title]) => (

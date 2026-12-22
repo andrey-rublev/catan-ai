@@ -14,7 +14,7 @@ dialog.paper:has(.recap-heading) {
   background: #103d52 url(/sea.svg);
 }
 .recap-heading strong {
-  font: 700 23px var(--display);
+  font: 700 1.4375rem var(--display);
   color: #ffda8d;
 }
 .recap-heading span {
@@ -45,17 +45,17 @@ dialog.paper:has(.recap-heading) {
   margin-top: 12px;
 }
 .recap-grid .moment {
-  font-size: 14px;
+  font-size: 0.875rem;
   min-height: 36px;
 }
 .awards h3,
 .histogram h3 {
   margin-block: 10px 5px;
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 .scorebook table {
   width: 100%;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 760;
   line-height: 1.35;
 }
@@ -88,7 +88,7 @@ dialog.paper:has(.recap-heading) {
 }
 .vp-total,
 .earned-total {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 950;
 }
 .vp-total {
@@ -112,7 +112,7 @@ dialog.paper:has(.recap-heading) {
 }
 .histogram small {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: #435765;
   letter-spacing: 0;
 }
@@ -120,7 +120,7 @@ dialog.paper:has(.recap-heading) {
   display: flex;
   margin-top: 30px;
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .histogram li {
   flex: 1;
@@ -174,7 +174,7 @@ dialog.paper:has(.recap-heading) {
   }
   .scorebook table,
   .recap-grid .moment {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .scorebook thead i {
     display: block;
@@ -182,7 +182,7 @@ dialog.paper:has(.recap-heading) {
   }
   .scorebook .vp-total,
   .scorebook .earned-total {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }
 @media (max-width: 720px) {
@@ -190,7 +190,7 @@ dialog.paper:has(.recap-heading) {
     grid-template-columns: minmax(0, 1fr);
   }
   .recap-heading strong {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
   .recap-heading {
     padding: 6px 10px;
@@ -208,7 +208,7 @@ dialog.paper:has(.recap-heading) {
     width: 42px;
     height: 30px;
     margin: -15px -21px;
-    font-size: 14px;
+    font-size: 0.875rem;
     gap: 2px;
   }
 }
@@ -221,7 +221,7 @@ dialog.paper:has(.recap-heading) {
   justify-content: center;
   gap: 4px;
   align-items: center;
-  font-size: 16px;
+  font-size: 1.0rem;
   font-weight: 950;
   width: 50px;
   height: 36px;

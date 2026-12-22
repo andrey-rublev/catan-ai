@@ -75,7 +75,7 @@ export function Journal({ s }: { s: Pick<Frame, 'log' | 'rev' | 'player' | 'seat
         <ScrollText />
         Game log <small>Latest first</small>
       </h3>
-      <ol tabIndex={0} aria-label="Recent moves" aria-live="polite" aria-relevant="additions">
+      <ol tabIndex={0} aria-label="Recent moves">
         {!s.log.length && <li>Island ready. Setup begins.</li>}
         {s.log
           .slice()

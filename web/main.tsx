@@ -23,6 +23,7 @@ import './style.css'
 import './coach.css'
 import './play.css'
 import './feel.css'
+import './access.css'
 import { Settings, PreferencesDialog, Profile, usePreferences } from './Preferences'
 import { type Guide, useTutorial } from './Tutorial'
 import { Library, Replay, type Archive } from './History'
@@ -68,9 +69,10 @@ function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby
         <h3>Quick reference</h3>
         <Reference />
         <p>
-          <b>Keyboard controls.</b> Tab to the island, then use the arrow keys to explore legal
-          sites. Page Up and Page Down cycle through every option. Home and End jump to the first
-          and last sites. Enter or Space confirms a move. Escape cancels a build or closes a menu.
+          <b>Keyboard controls.</b> Press ? for shortcuts. Tab to the island, then use the arrow
+          keys to explore legal sites. Page Up and Page Down cycle through every option. Home and
+          End jump to the first and last sites. Enter or Space confirms a move. Escape cancels a
+          build or closes a menu.
         </p>
         <p>
           <b>Settle the island.</b> Place a settlement on a highlighted corner, then connect a road.
@@ -324,11 +326,9 @@ function Lobby({
                 </select>
               </label>
               <label className="select" title={choices[role]}>
-                {role === 'neural' && (
-                  <span className="wrapped" aria-hidden="true">
-                    {choices[role]}
-                  </span>
-                )}
+                <span className="wrapped" aria-hidden="true">
+                  {choices[role]}
+                </span>
                 <select
                   aria-label={'Seat ' + (i + 1) + ' player'}
                   value={role}
@@ -441,6 +441,27 @@ function Lobby({
 function App() {
   const guide = useTutorial()
   const [prefs, change] = usePreferences()
+  const [shortcuts, setShortcuts] = useState(false)
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.isComposing ||
+        event.repeat ||
+        (event.target instanceof Element &&
+          event.target.closest('input,textarea,select,[contenteditable],[role=textbox]'))
+      )
+        return
+      if (event.key === '?') {
+        event.preventDefault()
+        setShortcuts((shown) => !shown)
+      }
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [])
   const [settings, setSettings] = useState(false)
   const [profile, setProfile] = useState(false)
   const [session, setSession] = useState<Session | null>(() =>
@@ -476,7 +497,12 @@ function App() {
   }
   return (
     <Settings.Provider value={prefs}>
-      <div data-motion={prefs.motion} data-palette={prefs.palette ? 'accessible' : 'standard'}>
+      <div
+        data-contrast={prefs.contrast}
+        data-size={prefs.textSize}
+        data-motion={prefs.motion}
+        data-palette={prefs.palette ? 'accessible' : 'standard'}
+      >
         <header>
           <div className="brand">
             <img src="/crest.svg" alt="" />
@@ -546,7 +572,7 @@ function App() {
                 onClick={() => setJoin(true)}
               >
                 <Link2 size={18} />
-                Join<span className="join-label">game</span>
+                Join <span className="join-label">game</span>
               </button>
             )}
           </div>
@@ -555,9 +581,40 @@ function App() {
         {replay ? (
           <Replay {...replay} />
         ) : session ? (
-          <Table guide={guide} session={session} exit={exit} coach={coach} open={open} />
+          <Table
+            guide={guide}
+            session={session}
+            exit={exit}
+            coach={coach}
+            dismissCoach={() => setCoach(false)}
+            open={open}
+          />
         ) : (
           <Lobby enter={enter} guide={guide} delay={prefs.delay} />
+        )}
+        {shortcuts && (
+          <Modal title="Keyboard shortcuts" close={() => setShortcuts(false)}>
+            <dl className="reference">
+              {[
+                ['?', 'Toggle shortcuts'],
+                ['Tab / Shift + Tab', 'Next or previous control'],
+                ['Arrows', 'Neighbouring legal spot'],
+                ['Page Up / Down', 'Cycle all legal spots'],
+                ['Home / End', 'First or last spot'],
+                ['Enter / Space', 'Choose or play'],
+                ['Escape', 'Close or cancel a build'],
+              ].map(([key, text]) => (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd>{text}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4">
+              Choose a build to focus the board. Use Tab to reach trades, cards and turn controls.
+              Required choices stay open until you play.
+            </p>
+          </Modal>
         )}
         {settings && (
           <PreferencesDialog value={prefs} change={change} close={() => setSettings(false)} />

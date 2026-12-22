@@ -1,6 +1,10 @@
 ﻿import { useRef, useLayoutEffect, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
+export function Announcer() {
+  return <div className="sr-only announcer" aria-live="polite" aria-relevant="additions" />
+}
+
 export function Modal({
   title,
   close,
@@ -34,6 +38,7 @@ export function Modal({
           </button>
         )}
       </div>
+      <Announcer />
       {children}
     </dialog>
   )

@@ -196,6 +196,7 @@ function Chart({
             key={p}
             points={rows.map((row, i) => [x(i), y(row[p])].join(',')).join(' ')}
             stroke={inks[palette[p]]}
+            strokeDasharray={['none', '7 2', '2 2', '7 2 2 2'][p]}
             strokeWidth={highlight === p ? 2.7 : 1.8}
             opacity={highlight === undefined || highlight === p ? 1 : 0.14}
             strokeLinejoin="round"
@@ -223,6 +224,12 @@ function Chart({
           max={last}
           value={index}
           aria-label="Inspect move"
+          aria-valuetext={
+            'Move ' +
+            index +
+            ', ' +
+            rows[index].map((v, p) => seat(p) + ' ' + (neural ? percent(v) : v + ' VP')).join(', ')
+          }
           onChange={(e) => inspect(+e.target.value)}
         />
       )}

@@ -1,9 +1,9 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { ResourceIcon } from './ResourceIcon'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
   Boxes,
-  BrickWall,
   Castle,
   Copy,
   ScrollText,
@@ -12,14 +12,12 @@ import {
   House,
   Landmark,
   Layers,
-  Mountain,
   Pause,
   Play,
   Route,
   SkipForward,
-  TreePine,
   UsersRound,
-  Wheat,
+  X,
 } from 'lucide-react'
 import { usePlayback } from './playback'
 import { Settings } from './Preferences'
@@ -29,7 +27,7 @@ import { Analysis, type Open } from './History'
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
 import { QuickRules } from './Rules'
-import { Modal } from './Modal'
+import { Modal, Announcer } from './Modal'
 import { Trade, TradeReply, cardName } from './Trade'
 import { colors, label, names, resources, type Frame, type Move, type Session } from './types'
 
@@ -104,10 +102,12 @@ export function Table({
   guide,
   exit,
   coach,
+  dismissCoach,
   open,
 }: {
   session: Session
   guide: Guide
+  dismissCoach: () => void
   coach: boolean
   open: Open
   exit: () => void
@@ -198,6 +198,7 @@ export function Table({
   const revealed = !hot || (ready && state.player === next)
   return (
     <>
+      <Announcer />
       {revealed || waiting || state.phase === 'OVER' ? (
         <Game
           key={waiting ? 'public' : token}
@@ -205,6 +206,7 @@ export function Table({
           game={session.id}
           token={token}
           coach={coach}
+          dismissCoach={dismissCoach}
           open={open}
           s={hot && (waiting || state.scores) ? { ...state, player: null, actions: [] } : state}
           shared={hot}
@@ -259,9 +261,9 @@ export function Table({
 
 function Stock({ values }: { values: number[] }) {
   return (
-    <div className="stock">
+    <span className="stock" role="list">
       {resources.map((name, i) => (
-        <span key={name}>
+        <span key={name} role="listitem">
           <b className={'resource r' + i}>
             <span aria-hidden="true">
               <ResourceSymbol id={i} />
@@ -271,28 +273,14 @@ function Stock({ values }: { values: number[] }) {
           {name}
         </span>
       ))}
-    </div>
+    </span>
   )
 }
 
 function ResourceSymbol({ id }: { id: number }) {
-  const Icon = [TreePine, BrickWall, null, Wheat, Mountain][id]
   return (
     <span className={'symbol r' + id} role="img" title={resources[id]} aria-label={resources[id]}>
-      {Icon ? (
-        <Icon size={14} strokeWidth={2.5} />
-      ) : (
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-        >
-          <path d="M4 11v3m6-3v3M3 11Q0 8 3 6q0-4 4-3 3-2 5 2l2 1v3h-3q0 3-8 2Z" />
-        </svg>
-      )}
+      <ResourceIcon id={id} />
     </span>
   )
 }
@@ -504,7 +492,7 @@ function Turn({
         } as Record<string, string>
       )[s.phase]
   return (
-    <div className="turn" role="status">
+    <div className="turn" role="status" aria-live="off" tabIndex={-1}>
       {s.scores ? (
         <button className="glass" onClick={summary}>
           View game recap
@@ -552,6 +540,7 @@ function Game({
   shared,
   token,
   coach,
+  dismissCoach,
   open,
   s,
   send,
@@ -566,6 +555,7 @@ function Game({
   guide: Guide
   shared: boolean
   token: string
+  dismissCoach: () => void
   coach: boolean
   open: Open
 }) {
@@ -593,6 +583,7 @@ function Game({
   ) : null
   const find = (k: string) => s.actions.filter((m) => m.kind === k)
   const act: Act = (m) => {
+    setPanel('')
     if (guide.active) {
       if (guide.step === 0 && s.phase === 'SETUP_SETTLEMENT') guide.show(1)
       else if (guide.step === 1 && s.phase === 'SETUP_ROAD') guide.show(2)
@@ -614,17 +605,122 @@ function Game({
   const placements = s.phase === 'MAIN' ? find(kind) : s.actions
   const cancel = () => {
     setKind('')
-    main.current?.querySelector<HTMLButtonElement>('.cost[aria-pressed="true"]')?.focus()
+    const cost = main.current?.querySelector<HTMLButtonElement>('.cost[aria-pressed="true"]')
+    if (cost?.offsetWidth) cost.focus()
+    else main.current?.querySelector<HTMLButtonElement>('.show-builds')?.focus()
   }
-  // Keep keyboard play moving when the previous action disappears.
-  useEffect(() => {
-    if (!current || document.querySelector('dialog[open]')) return
+  // A disabled/removed action releases focus. Park it on the prompt while
+  // bots play, without interrupting a reader exploring other controls.
+  useLayoutEffect(() => {
+    const modal = document.querySelector('dialog[open]')
     const focus = document.activeElement
-    if (!kind && focus !== document.body && !focus?.closest('.island')) return
-    main.current
-      ?.querySelector<HTMLElement | SVGGElement>('.target[tabindex="0"], .hand .primary:enabled')
-      ?.focus()
-  }, [current, s.phase, kind, s.rev])
+    if (modal) {
+      if (focus === document.body) modal.querySelector<HTMLElement>('button:enabled')?.focus()
+      return
+    }
+    const root = main.current!
+    const prompt = root.querySelector<HTMLElement>('.turn')!
+    const board = root.querySelector<SVGGElement>('.target[tabindex="0"]')
+    if (
+      !kind &&
+      focus !== document.body &&
+      focus !== prompt &&
+      !focus?.matches(':disabled, .target, .island [role=img]')
+    )
+      return
+    const action = root.querySelector<HTMLButtonElement>(
+      '.hand .primary:enabled, .playback .primary',
+    )
+    const next = board ?? action ?? prompt
+    if (focus !== next) next.focus({ preventScroll: true })
+  }, [current, s.phase, kind, s.rev, panel, active])
+  const builds = (
+    <section className="panel builds">
+      <h3>
+        <House />
+        Build costs
+      </h3>
+      {costs.map(({ name, kind: k, icon: Icon, cost }) => {
+        const available = s.phase === 'MAIN' && find(k).length > 0
+        const price = cost.flatMap((n, i) => (n ? [n + ' ' + resources[i]] : [])).join(', ')
+        return (
+          <button
+            key={k}
+            className="cost"
+            aria-description={price}
+            title={price}
+            aria-pressed={k === 'BUY_DEV' ? undefined : kind === k}
+            disabled={!available}
+            onClick={() => {
+              setPanel('')
+              if (k === 'BUY_DEV') act(find(k)[0])
+              else setKind(kind === k ? '' : k)
+            }}
+          >
+            <span>
+              <Icon size={16} />
+              {name}
+            </span>
+            <span className="price" aria-hidden="true">
+              {cost.map(
+                (n, i) =>
+                  n > 0 && (
+                    <span key={i} className={'ingredient r' + i}>
+                      {n > 1 && n}
+                      <ResourceSymbol id={i} />
+                    </span>
+                  ),
+              )}
+            </span>
+          </button>
+        )
+      })}
+    </section>
+  )
+  const development = !watch && (
+    <section className="panel development">
+      <h3>
+        <Award />
+        Development{' '}
+        <small>
+          {s.dev_counts[s.player!] || 'No'} {s.dev_counts[s.player!] === 1 ? 'card' : 'cards'}
+        </small>
+      </h3>
+      {cards.map((name, i) => {
+        const options = find(devKinds[i])
+        return (
+          s.dev_cards[i] > 0 && (
+            <button
+              key={i}
+              className="card"
+              disabled={!options.length}
+              onClick={() => {
+                setPanel('')
+                if (i >= 2) setChoices(options)
+                else act(options[0])
+              }}
+            >
+              {name} × {s.dev_cards[i]}{' '}
+              <b>{options.length ? 'Play' : i === 4 ? '+ VP' : 'Unavailable'}</b>
+            </button>
+          )
+        )
+      })}
+    </section>
+  )
+  const hand = !watch && (
+    <>
+      <h3>
+        <Boxes />
+        {panel === 'My hand' ? 'Resources' : 'My hand'}{' '}
+        <small>
+          {s.my_vp} VP · {s.resource_counts[s.player!]}{' '}
+          {s.resource_counts[s.player!] === 1 ? 'resource' : 'resources'}
+        </small>
+      </h3>
+      <Stock values={s.resources} />
+    </>
+  )
   const menu = [
     { title: 'Players', icon: UsersRound, content: <Players s={s} /> },
     { title: 'Game log', icon: ScrollText, content: <Journal s={s} /> },
@@ -651,7 +747,7 @@ function Game({
           selected={selected}
           choose={choose}
         />
-        <div className="result" aria-live="polite">
+        <div className="result">
           {s.roll ? (
             <Roll s={s} />
           ) : (
@@ -671,7 +767,22 @@ function Game({
         {invite && <button onClick={invite}>Invites</button>}
       </nav>
       <aside className="right" aria-label="Game controls">
-        {tips}
+        {tips && (
+          <div
+            className="advice-sheet"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                dismissCoach()
+              }
+            }}
+          >
+            <button className="dismiss-coach icon" onClick={dismissCoach} aria-label="Close coach">
+              <X size={18} />
+            </button>
+            {tips}
+          </div>
+        )}
         {watch ? (
           !s.scores &&
           (shared ? (
@@ -680,17 +791,29 @@ function Game({
             <Playback s={s} send={send} />
           ))
         ) : (
-          <section className="panel hand">
-            <h3>
-              <Boxes />
-              My hand{' '}
-              <small>
-                {s.my_vp} VP · {s.resource_counts[s.player!]}{' '}
-                {s.resource_counts[s.player!] === 1 ? 'resource' : 'resources'}
-              </small>
-            </h3>
-            <Stock values={s.resources} />
+          <section className="panel hand" aria-label="Turn actions">
+            <div className="hand-details">{hand}</div>
+            <button
+              className="show-hand"
+              onClick={() => setPanel('My hand')}
+              aria-haspopup="dialog"
+            >
+              <Boxes size={18} />{' '}
+              <span>
+                <span className="sr-only">My </span>Hand
+              </span>
+              <span className="hand-counts" aria-hidden="true">
+                <Stock values={s.resources} />
+              </span>
+            </button>
             <div className="actions">
+              <button
+                className="secondary show-builds"
+                aria-haspopup="dialog"
+                onClick={() => setPanel('Build')}
+              >
+                <House size={17} /> Build
+              </button>
               {find('ROLL').map((m) => (
                 <button className="primary" key={m.id} onClick={() => act(m)}>
                   <Dices />
@@ -723,70 +846,8 @@ function Game({
             </div>
           </section>
         )}
-        <section className="panel builds">
-          <h3>
-            <House />
-            Build costs
-          </h3>
-          {costs.map(({ name, kind: k, icon: Icon, cost }) => {
-            const available = s.phase === 'MAIN' && find(k).length > 0
-            const price = cost.flatMap((n, i) => (n ? [n + ' ' + resources[i]] : [])).join(', ')
-            return (
-              <button
-                key={k}
-                className="cost"
-                aria-label={name + ', ' + price}
-                title={price}
-                aria-pressed={k === 'BUY_DEV' ? undefined : kind === k}
-                disabled={!available}
-                onClick={() => (k === 'BUY_DEV' ? act(find(k)[0]) : setKind(kind === k ? '' : k))}
-              >
-                <span>
-                  <Icon size={16} />
-                  {name}
-                </span>
-                <span className="price">
-                  {cost.map(
-                    (n, i) =>
-                      n > 0 && (
-                        <span key={i} className={'ingredient r' + i}>
-                          {n > 1 && n}
-                          <ResourceSymbol id={i} />
-                        </span>
-                      ),
-                  )}
-                </span>
-              </button>
-            )
-          })}
-        </section>
-        {!watch && (
-          <section className="panel development">
-            <h3>
-              <Award />
-              Development{' '}
-              <small>
-                {s.dev_counts[s.player!] || 'No'} {s.dev_counts[s.player!] === 1 ? 'card' : 'cards'}
-              </small>
-            </h3>
-            {cards.map((name, i) => {
-              const options = find(devKinds[i])
-              return (
-                s.dev_cards[i] > 0 && (
-                  <button
-                    key={i}
-                    className="card"
-                    disabled={!options.length}
-                    onClick={() => (i >= 2 ? setChoices(options) : act(options[0]))}
-                  >
-                    {name} × {s.dev_cards[i]}{' '}
-                    <b>{options.length ? 'Play' : i === 4 ? '+ VP' : 'Unavailable'}</b>
-                  </button>
-                )
-              )
-            })}
-          </section>
-        )}
+        {panel !== 'Build' && builds}
+        {panel !== 'My hand' && development}
         {active ? (
           <button className="glass open-bank" onClick={() => setPanel('Bank')}>
             <Landmark size={16} />
@@ -838,13 +899,22 @@ function Game({
         />
       )}
       {current && s.offer && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
-      {panel && !(current && s.offer) && (
+      {panel && !(current && (s.offer || s.phase === 'DISCARD')) && !s.scores && (
         <Modal title={panel} close={() => setPanel('')}>
-          {menu.find((item) => item.title === panel)?.content}
+          {panel === 'Build' ? (
+            builds
+          ) : panel === 'My hand' ? (
+            <>
+              {hand}
+              {development}
+            </>
+          ) : (
+            menu.find((item) => item.title === panel)?.content
+          )}
         </Modal>
       )}
       {current && s.phase === 'DISCARD' && (
-        <Choices tips={tips} s={s} moves={s.actions} act={act} />
+        <Choices key={s.rev} tips={tips} s={s} moves={s.actions} act={act} />
       )}
       {!!choices.length && (
         <Choices tips={tips} s={s} moves={choices} act={act} close={() => setChoices([])} />

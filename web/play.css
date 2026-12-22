@@ -93,7 +93,7 @@ line.example {
 }
 .swatches,
 .totals dt {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: #405968;
 }
 .swatches span {
@@ -107,7 +107,7 @@ line.example {
   font-weight: 850;
 }
 .rating strong {
-  font: 750 32px var(--display);
+  font: 750 2.0rem var(--display);
   color: var(--gold);
 }
 .totals {
@@ -115,13 +115,13 @@ line.example {
   text-align: center;
 }
 .totals dd {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 900;
 }
 .ladder {
   width: 100%;
   text-align: right;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .ladder th:first-child {
   text-align: left;
@@ -134,7 +134,7 @@ line.example {
 }
 .ladder thead {
   color: #42596a;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .guide summary {
   cursor: pointer;
@@ -160,7 +160,7 @@ line.example {
   padding: 32px;
 }
 .handoff small {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 800;
 }
 .handoff p {
@@ -193,11 +193,11 @@ line.example {
   box-shadow:
     0 3px 0 #d9c8a7,
     0 8px 18px #0524353d;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.35;
 }
 .lesson h3 {
-  font: 730 21px var(--display);
+  font: 730 1.3125rem var(--display);
   margin: 0 0 5px;
 }
 .lesson h3 svg {
@@ -205,7 +205,7 @@ line.example {
 }
 .lesson-nav {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .lesson-nav span {
   margin-left: auto;
@@ -275,7 +275,7 @@ line.example {
     padding-inline: 8px;
   }
   .setup .tabs button {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }
 @media (min-width: 761px) and (max-width: 960px) {
@@ -283,7 +283,7 @@ line.example {
     padding-inline: 2.5vw;
   }
   header .brand {
-    font-size: 26px;
+    font-size: 1.625rem;
     gap: 6px;
   }
   header .brand img {
@@ -294,7 +294,7 @@ line.example {
   }
   header button.help,
   header .glass {
-    font-size: 14px;
+    font-size: 0.875rem;
     gap: 6px;
     padding-inline: 8px;
   }
@@ -314,7 +314,7 @@ line.example {
   }
   .game[data-lesson] .hand h3,
   .game[data-lesson] .builds h3 {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .game[data-lesson] .hand .stock b {
     padding-block: 2px;
@@ -344,7 +344,7 @@ line.example {
     gap: 2px;
   }
   header .brand {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
   header .brand img {
     width: 28px;
@@ -374,10 +374,10 @@ line.example {
   }
   .lesson {
     padding: 9px 13px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .lesson h3 {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   .lesson-nav {
     margin-top: 4px;
@@ -392,7 +392,7 @@ line.example {
   .totals dt,
   .reference,
   .ladder {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 }
 @media (max-width: 370px) {
@@ -401,10 +401,10 @@ line.example {
     gap: 0;
   }
   .map-actions .glass {
-    font-size: 13px;
+    font-size: 0.8125rem;
     padding-inline: 9px;
   }
   .setup .tabs button {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
 }

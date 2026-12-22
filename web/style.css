@@ -62,7 +62,7 @@ header {
   display: flex;
   align-items: center;
   gap: 11px;
-  font: 700 32px var(--display);
+  font: 700 2.0rem var(--display);
   letter-spacing: -1.35px;
 }
 .brand img {
@@ -71,7 +71,7 @@ header {
 .glass,
 .help {
   padding: 10px 18px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   border-radius: 12px;
 }
 .glass {
@@ -148,15 +148,15 @@ h1,
 h2 {
   font-family: var(--display);
   letter-spacing: -1.2px;
-  font-size: 36px;
+  font-size: 2.25rem;
   font-weight: 710;
   line-height: 1.15;
 }
 h2 {
-  font-size: 29px;
+  font-size: 1.8125rem;
 }
 h3 {
-  font-size: 18px;
+  font-size: 1.125rem;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -180,7 +180,7 @@ h3 svg,
 .count button {
   border-radius: 10px;
   color: #475867;
-  font-size: 15px;
+  font-size: 0.9375rem;
   min-height: 40px;
   flex: 1;
 }
@@ -243,7 +243,7 @@ h3 svg,
   border: 1px solid #79898c;
   border-radius: 10px;
   font-weight: 750;
-  font-size: 15px;
+  font-size: 0.9375rem;
   width: 100%;
   height: 44px;
 }
@@ -311,7 +311,7 @@ h3 svg,
   background: var(--gold);
   box-shadow: 0 3px 0 #d39033;
   color: #1f3441;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 900;
   width: 100%;
   border-radius: 13px;
@@ -337,7 +337,7 @@ h3 svg,
   border: 1px solid #76888b;
   border-radius: 10px;
   background: #f4f4eb;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .secondary:not(:disabled):hover,
 .icon:hover {
@@ -387,7 +387,7 @@ dialog::backdrop {
   height: 50px;
   font-weight: 850;
   width: 100%;
-  font-size: 16px;
+  font-size: 1.0rem;
   border-radius: inherit;
   background: transparent;
   color: inherit;
@@ -399,7 +399,7 @@ dialog::backdrop {
 .trade-note {
   color: #475867;
   margin: 0 0 20px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.45;
 }
 @media (max-width: 370px) {
@@ -407,7 +407,7 @@ dialog::backdrop {
   .trade-card select { padding: 0 2px; }
 }
 .guide {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.5;
 }
 .guide b {
@@ -421,7 +421,7 @@ small,
 .muted {
   display: block;
   color: #566873;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.4;
 }
 .notice {
@@ -452,7 +452,7 @@ small,
 }
 .lobby-heading span {
   color: #43616b;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
 }
 .select select {
@@ -469,7 +469,7 @@ small,
   background: #fffdf8;
   border: 1px solid #79898c;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 0.875rem;
   padding: 4px 24px 4px 10px;
   line-height: 1.35;
 }
@@ -490,7 +490,7 @@ small,
 .select select,
 .entry,
 .seed input {
-  font-size: 16px;
+  font-size: 1.0rem;
 }
 .entry:is(select) {
   appearance: auto;
@@ -508,7 +508,7 @@ small,
   grid-template-areas: 'left board right';
   padding: 18px 2vw 24px;
   gap: 1.4vw;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .left {
   grid-area: left;
@@ -532,7 +532,7 @@ small,
     0 8px 18px #0524353d;
 }
 .panel h3 {
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 900;
 }
 .panel h3 > small {
@@ -570,7 +570,7 @@ small,
   justify-content: space-between;
   gap: 4px;
   margin: 4px 0;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .stats span {
   gap: 5px;
@@ -584,7 +584,7 @@ small,
   flex-wrap: wrap;
   gap: 2px 8px;
   color: #42596a;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.35;
 }
 .journal ol {
@@ -600,7 +600,7 @@ small,
   gap: 9px;
   padding: 8px 4px 8px 0;
   border-top: 1px solid var(--edge);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 .journal li:first-child {
@@ -647,11 +647,11 @@ small,
 .turn strong {
   font-weight: 950;
   color: var(--gold);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 .turn p {
   color: #d4f0ef;
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-top: 5px;
 }
 .turn button {
@@ -685,18 +685,18 @@ small,
   height: 18px;
   border: 1px solid currentColor;
   color: #15263a;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 1000;
   font-style: normal;
   background: white;
   box-shadow: none;
 }
 .gains span {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .roll strong {
   color: var(--gold);
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .dice {
   gap: 6px;
@@ -709,7 +709,7 @@ small,
 }
 .stock > span {
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 .stock b {
@@ -717,7 +717,7 @@ small,
   gap: 4px;
   padding: 8px 0;
   margin-bottom: 4px;
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1.25;
   font-weight: 950;
   border-radius: 9px;
@@ -758,7 +758,7 @@ small,
 .actions button {
   flex: 1;
   min-height: 44px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   padding: 8px 6px;
 }
 .card,
@@ -770,7 +770,7 @@ small,
   min-height: 42px;
   padding: 6px 8px;
   background: #efeee6;
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-top: 6px;
 }
 .cost span {
@@ -801,7 +801,7 @@ small,
 }
 .bank .stock b {
   padding: 5px 0;
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 .bank .symbol {
   display: none;
@@ -913,7 +913,7 @@ dialog .journal ol {
   }
   .select select {
     padding-left: 9px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .select svg {
     right: 7px;
@@ -943,7 +943,7 @@ dialog .journal ol {
   .quick button {
     flex: auto;
     min-height: 42px;
-    font-size: 14px;
+    font-size: 0.875rem;
     gap: 6px;
     border-radius: 13px;
   }
@@ -988,7 +988,7 @@ dialog .journal ol {
     --head: 58px;
   }
   .brand {
-    font-size: 25px;
+    font-size: 1.5625rem;
     gap: 6px;
   }
   .brand img {
@@ -1002,7 +1002,7 @@ dialog .journal ol {
   }
   .glass {
     padding: 8px 12px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .lobby {
     display: flex;
@@ -1020,14 +1020,14 @@ dialog .journal ol {
     gap: 10px;
   }
   .setup h1 {
-    font-size: 29px;
+    font-size: 1.8125rem;
   }
   .seats {
     gap: 6px;
   }
   .seat,
   .settings {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .color {
     gap: 4px;
@@ -1090,7 +1090,7 @@ dialog .journal ol {
     padding: 10px 13px;
   }
   .panel h3 {
-    font-size: 16px;
+    font-size: 1.0rem;
   }
   .stock {
     margin-top: 6px;
@@ -1104,10 +1104,10 @@ dialog .journal ol {
   }
   .turn-line,
   .turn p {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .turn strong {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .turn {
     padding: 8px 4px;
@@ -1124,7 +1124,7 @@ dialog .journal ol {
   }
   .result:has(> span) {
     min-height: 24px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .game {
     gap: 8px;
@@ -1149,7 +1149,7 @@ dialog .journal ol {
   }
   .cost {
     padding: 5px 1px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .cost > span:first-child svg {
     display: none;
@@ -1171,14 +1171,14 @@ dialog .journal ol {
   .settings,
   .tabs button,
   .quick button {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .color svg:first-child {
     width: 22px;
   }
   .select select,
   .select .wrapped {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .quick svg {
     display: none;
@@ -1187,7 +1187,7 @@ dialog .journal ol {
     gap: 3px;
   }
   .stock b {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
   .roll {
     gap: 6px;
@@ -1198,7 +1198,7 @@ dialog .journal ol {
     padding-left: 5px;
   }
   .gains span {
-    font-size: 12px;
+    font-size: 0.75rem;
     gap: 2px;
   }
 }

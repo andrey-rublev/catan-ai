@@ -1,0 +1,441 @@
+[data-contrast='true'] {
+  --ink: #061824;
+  --edge: #65747b;
+  --paper: white;
+  --gold: #ffdc57;
+  background: #041725;
+  color: white;
+  min-height: 100dvh;
+}
+[data-contrast='true'] :is(.turn, .roll, .quick, header, .glass) {
+  background: #041725;
+  border-color: white;
+}
+[data-contrast='true'] :is(.panel, .paper) {
+  background: white;
+  box-shadow: inset 0 0 0 2px #041725;
+}
+[data-contrast='true']
+  :is(.secondary, .cost, .entry, .select select, .seed, .card, .icon, .primary, .toggle span) {
+  border: 2px solid #061824;
+}
+[data-contrast='true'] :is(.muted, small, .identity, .trade-note, .guide-link, .swatches) {
+  color: #142d40;
+}
+[data-contrast='true'] .number-token circle:nth-child(2) {
+  fill: white;
+  stroke: black;
+  stroke-width: 3;
+}
+[data-contrast='true'] .number-token {
+  fill: #091624;
+}
+[data-contrast='true'] .piece {
+  stroke: black;
+  filter: drop-shadow(0 0 2px white);
+}
+.terrain-key,
+.show-hand,
+.show-builds,
+.spot-picker {
+  display: none;
+}
+[data-palette='accessible'] .terrain-key {
+  display: inline;
+}
+.target:focus-visible {
+  outline: 4px solid #051628;
+  outline-offset: 0;
+  filter: drop-shadow(0 0 2px white) drop-shadow(0 0 2px white);
+}
+.turn:focus-visible,
+.seed:focus-within {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.advice-sheet {
+  display: contents;
+}
+.dismiss-coach {
+  display: none;
+}
+.lobby-heading {
+  gap: 8px;
+}
+#root .select:has(.wrapped),
+#root .select .wrapped + select {
+  height: auto;
+}
+.select .wrapped + select {
+  min-width: 0;
+}
+.select .wrapped {
+  font-size: 1rem;
+}
+.preferences {
+  gap: 12px;
+}
+.swatches,
+.totals,
+.map-actions,
+.lesson-nav,
+.lobby-heading,
+.panel h3 {
+  flex-wrap: wrap;
+}
+.game .playfield .island {
+  touch-action: none;
+  overflow: hidden;
+}
+.playfield {
+  position: relative;
+}
+.fit-board {
+  position: absolute;
+  right: 4px;
+  top: 24%;
+  background: #0c3249;
+  z-index: 1;
+}
+.result > span {
+  background: #103d52;
+  border-radius: 12px;
+  padding: 4px 12px;
+}
+dialog.paper > h3 {
+  flex-wrap: wrap;
+}
+dialog .development h3,
+dialog .builds h3 {
+  font-size: 1rem;
+  margin-top: 12px;
+}
+[data-size='130'] header .help span {
+  display: none;
+}
+[data-size='130'] .setup .tabs svg {
+  display: none;
+}
+[data-size='130'] .stock .symbol {
+  display: none;
+}
+[data-size='130'] .game .panel {
+  padding-inline: 10px;
+}
+[data-size='130'] .cost {
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  #root :is(button, select, summary, input, .upload, .export) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  #root .seed input {
+    min-width: 0;
+  }
+  .seed {
+    padding-right: 0;
+  }
+  header .help span {
+    display: none;
+  }
+  .setup > div:has(.count) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .setup .tabs button {
+    line-height: 1.2;
+  }
+  .color {
+    flex-shrink: 0;
+  }
+  .seat .select {
+    flex: 1;
+    margin-left: 8px;
+  }
+  .seat .select select {
+    height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  header {
+    gap: 4px;
+  }
+  header > div:last-child {
+    gap: 1px;
+  }
+  header .glass {
+    padding-inline: 7px;
+  }
+  header .brand {
+    font-size: 1.25rem;
+  }
+  [data-size]:not([data-size='100']) .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #root dialog.paper {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 18px 18px max(24px, env(safe-area-inset-bottom));
+    box-shadow: 0 -12px 36px #001c3340;
+  }
+  dialog.paper::before {
+    display: block;
+    content: '';
+    margin: -8px auto 10px;
+    width: 40px;
+    height: 4px;
+    background: #a4b1b4;
+    border-radius: 4px;
+  }
+  .game:not(.replay) {
+    justify-content: space-evenly;
+  }
+  .game:has(.hand) {
+    --dock: calc(132px + env(safe-area-inset-bottom));
+    padding-bottom: var(--dock);
+  }
+  .game.coached-setup {
+    --dock: calc(82px + env(safe-area-inset-bottom));
+  }
+  .game .right:has(.hand) {
+    position: fixed;
+    bottom: 0;
+    inset-inline: 0;
+    z-index: 4;
+    display: block;
+    max-width: none;
+  }
+  #root .right > :is(.builds, .development),
+  .hand-details {
+    display: none;
+  }
+  .game .right .hand {
+    padding: 7px max(12px, calc((100% - 510px) / 2)) calc(11px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -5px 22px #06243e40;
+  }
+  .hand .actions,
+  .game[data-lesson] .hand .actions {
+    display: flex;
+    margin-top: 6px;
+  }
+  .hand .actions button {
+    gap: 4px;
+    line-height: 1.1;
+  }
+  .show-builds,
+  .show-hand {
+    display: flex;
+  }
+  .show-hand {
+    width: 100%;
+    gap: 6px;
+    border-radius: 10px;
+  }
+  .hand-counts {
+    flex: 1;
+  }
+  .show-hand .stock {
+    margin: 0;
+    gap: 4px;
+  }
+  .show-hand .stock > span {
+    font-size: 0;
+  }
+  .show-hand .stock b {
+    font-size: 1rem;
+    margin: 0;
+    gap: 2px;
+    padding-block: 6px;
+  }
+  .show-hand .symbol svg {
+    width: 14px;
+    height: 14px;
+  }
+  [data-size] .show-hand .stock b .symbol {
+    display: grid;
+  }
+
+  #root .game .quick {
+    flex-wrap: wrap;
+    max-width: 510px;
+  }
+  .quick button {
+    padding-inline: 4px;
+  }
+  .game:not(.replay) .playfield {
+    flex: 1;
+    gap: clamp(5px, 1.5dvh, 16px);
+    justify-content: space-evenly;
+  }
+  .game:not(.replay) .playfield .island {
+    max-height: min(46dvh, 100vw);
+    min-height: 0;
+  }
+  .game[data-lesson] .playfield .island {
+    max-height: 33dvh;
+  }
+  .game:has(.spot-picker) .result:has(> span) {
+    display: none;
+  }
+  .game .turn p {
+    text-wrap: balance;
+  }
+  .spot-picker {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 44px 1fr 44px;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .spot-picker button {
+    border-radius: 13px;
+    background: #0c344c;
+    border: 1px solid #8cbdc6;
+  }
+  .spot-picker .place {
+    flex-direction: column;
+    gap: 3px;
+    background: var(--gold);
+    color: var(--ink);
+    border-color: var(--gold);
+    line-height: 1.15;
+    padding: 7px 3px;
+  }
+  .place small {
+    color: #253747;
+    font-size: 0.8125rem;
+  }
+  .target[tabindex='0'] .spot {
+    stroke: #ffdc57;
+    stroke-width: 8px;
+    stroke-dasharray: none;
+    filter: drop-shadow(0 0 3px #041725) drop-shadow(0 0 2px #041725);
+  }
+  .target[tabindex='0'] {
+    outline: 3px solid white;
+    outline-offset: 0;
+  }
+  dialog .builds {
+    grid-template-columns: 1fr 1fr;
+  }
+  dialog .cost {
+    font-size: 0.95rem;
+    padding: 8px 2px;
+  }
+  dialog .cost .ingredient {
+    padding-inline: 3px;
+  }
+  .game .advice-sheet {
+    max-width: 540px;
+    margin: auto;
+    display: block;
+    max-height: 34dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -8px 22px #031f3540;
+    background: var(--paper);
+  }
+  .advice-sheet .dismiss-coach {
+    display: flex;
+    position: sticky;
+    top: 6px;
+    float: right;
+    margin: 6px 10px 0;
+    color: var(--ink);
+  }
+  .game .advice-sheet .coach {
+    border-radius: 20px 20px 0 0;
+    padding: 12px 16px;
+  }
+  .advice-sheet .coach h3 {
+    min-height: 34px;
+    padding-right: 8px;
+  }
+  .game .advice-sheet + .hand {
+    border-radius: 0;
+    border-top: 1px solid var(--edge);
+    box-shadow: none;
+  }
+  .game:has(.advice-sheet) {
+    padding-bottom: calc(var(--dock) + 33dvh);
+  }
+  .game:has(.advice-sheet) :is(.quick,.playfield) :focus {
+    scroll-margin-bottom: calc(var(--dock) + 34dvh);
+  }
+  .advice-sheet .pick {
+    clear: both;
+  }
+  .setup .select .wrapped {
+    font-size: 0.875rem;
+  }
+  .lobby-heading h1 {
+    text-wrap: balance;
+  }
+  .game:has(.advice-sheet) .playfield .island {
+    max-height: 30dvh;
+  }
+  .game:has(.advice-sheet) .turn p {
+    display: none;
+  }
+  .game .quick svg {
+    display: inline;
+  }
+  [data-size]:not([data-size='100'])
+    :is(.quick, .hand .actions, .show-hand, .map-actions)
+    > button
+    > svg {
+    display: none;
+  }
+  [data-size]:not([data-size='100']) :is(.roll, .gains) {
+    gap: 4px;
+    padding-inline: 5px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  [data-size]:not([data-size='100']) .roll {
+    max-width: 96vw;
+  }
+  [data-size]:not([data-size='100']) .scorebook tr > :first-child {
+    padding-left: 1px;
+  }
+  [data-size]:not([data-size='100']) .scorebook th {
+    overflow-wrap: anywhere;
+  }
+  [data-size]:not([data-size='100']) .chart h3 {
+    flex-wrap: wrap;
+  }
+  .map-actions {
+    justify-content: center;
+  }
+  .game :focus {
+    scroll-margin-bottom: var(--dock, 16px);
+  }
+}
+@media (max-width: 385px) {
+  header .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .show-hand > svg {
+    display: none;
+  }
+  .setup .guide-link {
+    font-size: 0.75rem;
+  }
+  .setup h3 {
+    font-size: 1rem;
+  }
+  .hand .actions button svg {
+    display: none;
+  }
+}

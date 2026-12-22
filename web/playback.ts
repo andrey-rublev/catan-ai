@@ -1,3 +1,4 @@
+import { narration } from './announce'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { sound } from './audio'
 import { animateTurn } from './turnMotion'
@@ -11,6 +12,7 @@ export function usePlayback(motion: string, token: string) {
   const [display, show] = useState<Display>()
   const queue = useRef<Frame[]>([])
   const latest = useRef<Frame | undefined>(undefined)
+  const [speech] = useState(narration)
   const timer = useRef(0)
   const budget = useRef({ turn: -1, used: 0 })
   const speed = useRef(motion)
@@ -25,6 +27,7 @@ export function usePlayback(motion: string, token: string) {
   }
   function reset() {
     clear()
+    speech.reset()
     latest.current = undefined
     budget.current = { turn: -1, used: 0 }
   }
@@ -33,6 +36,7 @@ export function usePlayback(motion: string, token: string) {
     const frame = queue.current.shift()
     if (!frame) return
     const previous = latest.current
+    if (previous) speech.add(previous, frame)
     latest.current = frame
     const full = speed.current === 'full'
     let duration = 0
@@ -68,9 +72,8 @@ export function usePlayback(motion: string, token: string) {
         (tail.paused !== frame.paused || tail.delay_ms !== frame.delay_ms)
       ) {
         // An explicit playback control takes precedence over queued visuals.
-        clear()
-        latest.current = frame
-        show({ frame, duration: 0 })
+        queue.current[queue.current.length - 1] = frame
+        catchUp()
       } else if (queue.current.length) queue.current[queue.current.length - 1] = frame
       else {
         latest.current = frame
@@ -82,21 +85,24 @@ export function usePlayback(motion: string, token: string) {
     if (!timer.current) drain()
   }
 
-  useLayoutEffect(() => {
-    function catchUp() {
-      const tail = queue.current.at(-1)
-      clear()
-      if (tail) {
-        latest.current = tail
-        show({ frame: tail, duration: 0 })
-      }
+  function catchUp() {
+    for (const frame of queue.current) {
+      if (latest.current) speech.add(latest.current, frame)
+      latest.current = frame
     }
+    if (queue.current.length) show({ frame: latest.current!, duration: 0 })
+    clear()
+  }
+  useLayoutEffect(() => {
     speed.current = motion
     catchUp()
     document.addEventListener('visibilitychange', catchUp)
     return () => document.removeEventListener('visibilitychange', catchUp)
   }, [motion])
   useLayoutEffect(() => reset, [token])
+  useLayoutEffect(() => {
+    if (display) speech.publish(display.frame.paused)
+  }, [display])
 
   useLayoutEffect(() => {
     if (!display) return
