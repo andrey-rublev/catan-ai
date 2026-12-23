@@ -3,9 +3,10 @@ from random import Random
 
 import numpy as np
 
-from catan.engine import ACTION_SPACE_SIZE, Game, Phase, PublicView, actions as A
+from catan.engine import Game, Phase, PublicView, actions as A
+from catan.engine.game import _apply
 from .encode import encode
-from .rollout import predict
+from .rollout import predict_values
 from .search import SearchBot, TurnSearch, determinize
 
 MAX_ACTIONS = 4
@@ -31,11 +32,16 @@ def position(game: Game) -> tuple:
 
 def plans(view: PublicView, limit: int = MAX_PLANS, depth: int = MAX_ACTIONS) -> list[Plan]:
     """Shortest route to each distinct position, breadth first. The empty plan ends the turn."""
+    return [plan for plan, _ in _reach(view, limit, depth)]
+
+
+def _reach(view: PublicView, limit: int, depth: int = MAX_ACTIONS) -> list[tuple[Plan, Game]]:
+    """Each plan with the position it reaches in one hidden world."""
     if view.phase != Phase.MAIN:
         raise ValueError("Expected a main phase")
     root = determinize(view, Random(0))
     seen = {position(root)}
-    found: list[Plan] = [()]
+    found: list[tuple[Plan, Game]] = [((), root)]
     layer: list[tuple[Plan, Game]] = [((), root)]
     for _ in range(depth):
         following = []
@@ -43,8 +49,8 @@ def plans(view: PublicView, limit: int = MAX_PLANS, depth: int = MAX_ACTIONS) ->
             for move in game.legal_actions():
                 if not _plannable(move):
                     continue
-                trial = game.clone()
-                trial.step(move)
+                trial = game.clone(share_rng=True)  # No plannable move is random.
+                _apply(trial.state, trial._board, move)  # Known to be legal.
                 key = (*position(trial), trial.is_over)
                 if key in seen:
                     continue
@@ -52,7 +58,7 @@ def plans(view: PublicView, limit: int = MAX_PLANS, depth: int = MAX_ACTIONS) ->
                 line = (*plan, move)
                 # A free road that is still owed leaves the turn unfinished.
                 if trial.is_over or trial.state.phase == Phase.MAIN:
-                    found.append(line)
+                    found.append((line, trial))
                     if len(found) >= limit:
                         return found
                 if not trial.is_over:
@@ -80,18 +86,27 @@ def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: in
     p = view.player
     out = np.zeros((worlds, len(arms)))
     leaves, where = [], []
+    # Every arm replays the same two streams. Restoring a state is far cheaper than copying a generator.
+    steals, rolls = Random(0), Random(0)
+    world = None
     for w in range(worlds):
-        world, dice = determinize(view, rng), rng.getrandbits(128)
+        world = determinize(view, rng, like=world)
+        steal_state = world.state.rng.getstate()
+        rolls.seed(rng.getrandbits(128))
+        roll_state = rolls.getstate()
         same = {}
         for j, arm in enumerate(arms):
-            sim = world.clone()
+            sim = world.clone(share_rng=True)
+            sim.state.rng = steals
+            steals.setstate(steal_state)
+            rolls.setstate(roll_state)
             arm(sim) if callable(arm) else play(sim, arm)
             key = reached(sim)
             if key in same:  # Identical turns share one continuation, so they differ by exactly zero.
                 same[key].append(j)
                 continue
             same[key] = [j]
-            bot._advance(sim, p, end, Random(dice))
+            bot._advance(sim, p, end, rolls)
             if sim.is_over:
                 out[w, j] = sim.winner == p
             else:
@@ -100,49 +115,59 @@ def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: in
         for first, *rest in same.values():
             where += [(w, j, first) for j in rest]
     if leaves:
-        _, values = predict(bot.weights, np.stack(leaves), np.ones((len(leaves), ACTION_SPACE_SIZE), bool))
+        values = predict_values(bot.weights, np.stack(leaves), skip_zeros=True)
         out[tuple(zip(*[x for x in where if len(x) == 2]))] = values
     for w, j, first in (x for x in where if len(x) == 3):
         out[w, j] = out[w, first]
     return out
 
 
-def _shortlist(bot: SearchBot, view: PublicView, options: list[Plan], keep: int) -> list[Plan]:
-    """Rank finished turns by the network alone, in one hidden world."""
-    if len(options) <= keep:
-        return options
-    world, leaves = determinize(view, Random(0)), []
-    for plan in options:
-        sim = world.clone()
-        for move in plan:
-            if sim.is_over:
-                break
-            sim.step(move)
-        leaves.append(encode(sim.state.public_view(view.player)).flat())
-    _, values = predict(bot.weights, np.stack(leaves), np.ones((len(leaves), ACTION_SPACE_SIZE), bool))
-    return [options[i] for i in np.argsort(-values, kind="stable")[:keep]]
+def _shortlist(bot: SearchBot, view: PublicView, options: list[tuple[Plan, Game]], keep: int) -> list[Plan]:
+    """Rank the reached positions by the network alone."""
+    if len(options) > keep:
+        leaves = np.stack([encode(sim.state.public_view(view.player)).flat() for _, sim in options])
+        order = np.argsort(-predict_values(bot.weights, leaves, skip_zeros=True), kind="stable")[:keep]
+        options = [options[i] for i in order]
+    return [plan for plan, _ in options]
 
 
 def improve(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> int:
     """Start a better whole turn, or keep the planner's choice unless a plan clearly leads."""
+    plan = better_plan(bot, view, choice, rng)
+    return choice if plan is None else (*plan, A.END_TURN)[0]
+
+
+def better_plan(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> Plan | None:
+    """The plan that clearly beats ``choice``, or None.
+
+    Every round compares the remaining plans on shared worlds and keeps the better half, until two are left for the final.
+    """
     cfg: TurnSearch = bot.config
-    options = [plan for plan in plans(view, cfg.plan_limit) if plan or choice != A.END_TURN]
+    options = [x for x in _reach(view, cfg.plan_limit) if x[0] or choice != A.END_TURN]
     left = _shortlist(bot, view, options, cfg.plan_keep)
     if not left:
-        return choice
+        return None
 
     def usual(sim: Game) -> None:
         sim.step(choice)  # HeuristicBot finishes this turn, as in the planner's own rollouts.
 
     end = view.turn + 4 * cfg.rounds
-    first = evaluate(bot, view, [usual, *left], cfg.plan_worlds, rng, end)
-    half = np.argsort(-first[:, 1:].mean(0), kind="stable")[:max(1, len(left) // 2)]
-    left = [left[i] for i in half]
-    rows = np.concatenate((first[:, [0, *(1 + half)]],
-                           evaluate(bot, view, [usual, *left], cfg.plan_final, rng, end)))
-    best = 1 + int(rows[:, 1:].mean(0).argmax())
-    lead = rows[:, best] - rows[:, 0]
-    error = lead.std(ddof=1) / len(lead) ** .5
-    if lead.mean() <= max(cfg.plan_lead, cfg.plan_errors * error):
-        return choice
-    return (*left[best - 1], A.END_TURN)[0]
+    rows = np.empty((0, 1 + len(left)))
+
+    def lead() -> tuple[np.ndarray, np.ndarray]:
+        gain = rows[:, 1:] - rows[:, :1]
+        return gain.mean(0), gain.std(0, ddof=1) / len(gain) ** .5
+
+    while True:
+        final = len(left) <= 2
+        worlds = cfg.plan_final if final else cfg.plan_worlds
+        rows = np.concatenate((rows, evaluate(bot, view, [usual, *left], worlds, rng, end)))
+        mean, error = lead()
+        best = int(mean.argmax())
+        if final:
+            return left[best] if mean[best] > max(cfg.plan_lead, cfg.plan_errors * error[best]) else None
+        if (mean + 2 * error < cfg.plan_lead).all():
+            return None  # Nothing is likely to catch the usual choice.
+        half = np.argsort(-mean, kind="stable")[:max(2, len(left) // 2)]
+        left = [left[i] for i in half]
+        rows = rows[:, [0, *(1 + half)]]

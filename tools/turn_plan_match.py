@@ -30,6 +30,8 @@ from catan.rl.train import worker_pool
 BUDGETS = {
     "tiny": dict(plan_limit=60, plan_keep=4, plan_worlds=3, plan_final=6),
     "small": dict(),
+    # Chosen offline with turn_plan_budgets.py, before any game was played with it.
+    "fast": dict(plan_limit=150, plan_keep=8, plan_worlds=3, plan_final=12, plan_errors=1.),
     "large": dict(plan_limit=400, plan_keep=10, plan_worlds=8, plan_final=32),
 }
 
