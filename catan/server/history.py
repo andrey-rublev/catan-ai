@@ -7,10 +7,11 @@ import logging
 from pathlib import Path
 from random import Random
 import secrets
-from typing import Annotated, Iterator, Literal, TYPE_CHECKING
+from threading import Lock
+from time import sleep
+from typing import Annotated, Callable, Iterator, Literal, TYPE_CHECKING, TypeVar
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from catan.engine import Board, Game, Phase, PublicView, State, TRADE_ACTION_SPACE_SIZE, decode
@@ -26,6 +27,21 @@ Decision = tuple[list[PublicView], list[int], int]
 
 Probability = Annotated[float, Field(ge=0, le=1)]
 Text = Annotated[str, Field(max_length=240)]
+
+_archive_lock = Lock()
+_T = TypeVar("_T")
+
+
+def _archive_io(operation: Callable[[], _T]) -> _T:
+    """Windows can deny either open or replace during a concurrent access."""
+    for delay in (0.01, 0.02, 0.04):
+        try:
+            with _archive_lock:
+                return operation()
+        except PermissionError:
+            sleep(delay)  # External file holder. Let other games proceed.
+    with _archive_lock:
+        return operation()
 
 
 class Record(BaseModel):
@@ -134,7 +150,7 @@ class Replay(Record):
         dest = directory / f"{code}.json"
         temp = dest.with_suffix(".tmp")
         temp.write_text(self.model_dump_json(), encoding="utf-8")
-        temp.replace(dest)
+        _archive_io(lambda: temp.replace(dest))
 
 
 def initial_game(room: Room) -> Game:
@@ -224,7 +240,7 @@ def analyze(replay: Replay, decisions: list[Decision], directory: Path, code: st
 def archives(directory: Path) -> Iterator[tuple[str, Replay]]:
     for path in directory.glob("????????.json"):
         try:
-            yield path.stem, Replay.model_validate_json(path.read_bytes())
+            yield path.stem, Replay.model_validate_json(_archive_io(path.read_bytes))
         except (ValidationError, OSError):
             logging.warning("Skipping unreadable replay %s", path.name)
 
@@ -232,15 +248,15 @@ def archives(directory: Path) -> Iterator[tuple[str, Replay]]:
 def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
     api = APIRouter(prefix="/api/history")
 
-    def file(code: str) -> Path:
-        path = directory / f"{code}.json"
-        if len(code) != 8 or set(code) - set("0123456789ABCDEF") or not path.is_file():
+    def load(code: str) -> tuple[Replay, bytes]:
+        if len(code) != 8 or set(code) - set("0123456789ABCDEF"):
             raise HTTPException(404, "Replay not found")
-        return path
-
-    def load(path: Path) -> Replay:
+        path = directory / f"{code}.json"
         try:
-            return Replay.model_validate_json(path.read_bytes())
+            raw = _archive_io(path.read_bytes)
+            return Replay.model_validate_json(raw), raw
+        except FileNotFoundError:
+            raise HTTPException(404, "Replay not found")
         except (ValidationError, OSError):
             raise HTTPException(422, "Unreadable replay")
 
@@ -256,18 +272,19 @@ def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
         return data.summary(code)
 
     @api.get("/{code}/export")
-    async def download(code: str) -> FileResponse:
-        path = file(code)
+    async def download(code: str) -> Response:
         if task := pending.get(code):
             await asyncio.shield(task)
-        # Only serve validated archives, even if a recovery file was placed here by mistake.
-        await asyncio.to_thread(load, path)
-        return FileResponse(path, filename=f"Tidehold-{code}.json")
+        # Send the validated snapshot without reopening the file during transfer.
+        _, raw = await asyncio.to_thread(load, code)
+        return Response(raw, media_type="application/json", headers={
+            "Content-Disposition": f'attachment; filename="Tidehold-{code}.json"',
+        })
 
     @api.get("/{code}")
     def read(code: str) -> dict:
         analyzing = code in pending
-        data = load(file(code))
+        data, _ = load(code)
         board = Board.generate(data.seed, separate_red=data.separate_red)
         return dict(**data.model_dump(), id=code, board=board_data(board), pending=analyzing)
 
