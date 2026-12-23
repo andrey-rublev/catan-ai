@@ -1,7 +1,7 @@
 """Shared release order and optional negotiation metadata. No torch dependency."""
 
 # The first entry is the automatic four-seat Hard AI.
-HARD_ORDER = ("v6a-trader", "v3a-trader", "v6a", "v3a-combined", "v3a-search2", "v3a-plus", "v3a")
+HARD_ORDER = ("v7a-trader", "v6a-trader", "v3a-trader", "v6a", "v3a-combined", "v3a-search2", "v3a-plus", "v3a")
 
 # Decoded v8 endpoints. Integer endpoints denote integer-only settings.
 TRADE_BOUNDS = {

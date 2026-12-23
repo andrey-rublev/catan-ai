@@ -1,5 +1,24 @@
 # V7 trader gate
 
+## Result on 2026-12-22
+
+**Passed. v7a-trader is the four-seat Hard AI.** The gate ran once on the PC on
+generation 352 of v7a. The win totals were recounted from the 1,800 raw board files.
+
+| Focal player vs three opponents | Wins | Rate | 95% Wilson | Wins by seat 0-3 |
+| --- | ---: | ---: | ---: | --- |
+| v7a-trader vs v6a-trader | 1,274/4,800 | 26.54% | 25.31-27.81% | 340, 334, 290, 310 |
+| v7a-trader vs heuristic | 1,314/2,400 | 54.75% | 52.75-56.73% | 329, 334, 318, 333 |
+| v6a-trader vs heuristic | 1,275/2,400 | 53.13% | 51.13-55.11% | 299, 314, 324, 338 |
+
+Trade and build p95 were 11.1 and 14.0 ms on one pinned PC core. The head-to-head
+total happens to equal v6a-trader's own confirmation total; the seeds, seat
+splits and weights differ. Without trading, v7a had missed its own gate against
+v3a-combined (1,240/4,800 = 25.83%, lower bound 24.61%), so the gain is small.
+The checkpoint SHA-256 is
+`fced05d89fad4fc2b9dc09f720d78c9c475239ca86ca20e55da7acb0938b0081`.
+These seeds are spent.
+
 Run one instance from the repo root after `runs/v7a/summary.json` appears.
 The only extra input is `checkpoints/v6a-trader/best.pt` with SHA-256
 `c0ce3b8f2ac05c8c6056a59b01fedff3fa9baafa81d36f1ee34601dc49fc4e6b`.
