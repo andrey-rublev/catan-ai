@@ -12,7 +12,7 @@ from catan.engine import ACTION_SPACE_SIZE, Game
 from .encode import INPUT_SIZE
 from .rollout import Weights, predict
 from .search import JointSearch, SearchConfig
-from .trader_install_config import HARD_ORDER, trade_mode
+from .trader_install_config import HARD_ORDER, trade_mode, trade_settings
 from .trading import TradeBot
 
 PORTABLE = Path(HARD_ORDER[0]) / "hard.npz"
@@ -33,6 +33,8 @@ def export(checkpoint: Path, destination: Path) -> None:
     metadata = dict(version=1, source=checkpoint.parent.name, source_sha256=digest,
                     weights_sha256=sha256(destination.read_bytes()).hexdigest(),
                     search=asdict(model.search), trade_search=model.trade_search)
+    if model.trade_settings is not None:
+        metadata["trade_settings"] = model.trade_settings
     destination.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n",
                                                 encoding="utf-8")
 
@@ -45,6 +47,7 @@ class PortableModel:
         meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         if meta["version"] != 1 or sha256(path.read_bytes()).hexdigest() != meta["weights_sha256"]:
             raise ValueError("Invalid portable model or mismatched manifest")
+        self.trade_settings = trade_settings(meta)
         config = JointSearch if meta["search"].get("joint") else SearchConfig
         self.search = config(**meta["search"])
         self.trade_search = trade_mode(meta.get("trade_search"))
@@ -64,7 +67,8 @@ class PortableBot:
     def __init__(self, path: str | Path, *, trades: bool = True):
         self.model = PortableModel(Path(path))
         self.trader = TradeBot(self.model.cpu_weights(), self.model.search,
-                               trade_search=self.model.trade_search if trades else None)
+                               trade_search=self.model.trade_search if trades else None,
+                               trade_settings=self.model.trade_settings if trades else None)
         self.planner = self.trader.planner
         self.trades = trades
 

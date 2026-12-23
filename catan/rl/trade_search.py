@@ -16,6 +16,22 @@ class Policy:
     premium: bool
 
 
+@dataclass(frozen=True)
+class NegotiationSettings(Policy):
+    # Keep the three-field Policy serialized by existing trade gates unchanged.
+    danger: float = .15
+    allowance: float = .018
+    partner: float = .35
+    deficit: float = .004
+    worlds: int = 6
+    limit: int = 8
+    floor: float = .35
+    retry: float = .5
+    income: float = .1
+    dev: float = 5.
+    road: float = 2.
+
+
 POLICIES = {
     "selective": Policy(.012, .55, False),
     "active": Policy(.004, .25, True),
@@ -63,28 +79,37 @@ def _prospects(view: PublicView, bot: SearchBot, offers: list[int]) -> dict[int,
 
 
 class Negotiator:
-    def __init__(self, bot: SearchBot, mode: str):
+    def __init__(self, bot: SearchBot, mode: str, settings: dict | None = None):
         self.bot = bot
-        self.policy = POLICIES[mode]
+        if mode == "tuned":
+            if settings is None:
+                raise ValueError("Missing trade_settings")
+            self.policy = NegotiationSettings(
+                premium=False, **{k: v for k, v in settings.items() if k != "version"}
+            )
+        else:
+            named = POLICIES[mode]
+            self.policy = NegotiationSettings(named.margin, named.risk, named.premium)
 
     def respond(self, view: PublicView, moves: Sequence[int]) -> int:
         owner = view.turn_player
+        c = self.policy
         if owner != view.player:
-            if A.ACCEPT not in moves or view.visible_vp[owner] >= 8:
+            if A.ACCEPT not in moves or view.visible_vp[owner] >= c.limit:
                 return A.DECLINE
-            gain, rival = paired(self.bot, view)[owner]
-            risk = self.policy.risk + .15 * max(0, view.visible_vp[owner] - view.my_vp)
-            return (A.ACCEPT if gain > self.policy.margin + risk * max(0., rival)
+            gain, rival = paired(self.bot, view, c.worlds)[owner]
+            risk = c.risk + c.danger * max(0, view.visible_vp[owner] - view.my_vp)
+            return (A.ACCEPT if gain > c.margin + risk * max(0., rival)
                     else A.DECLINE)
 
         best, choice = 0., A.CANCEL
-        for q, (gain, rival) in paired(self.bot, view).items():
-            if A.CONFIRM + q not in moves or view.visible_vp[q] >= 8 and view.my_vp < 9:
+        for q, (gain, rival) in paired(self.bot, view, c.worlds).items():
+            if A.CONFIRM + q not in moves or view.visible_vp[q] >= c.limit and view.my_vp < 9:
                 continue
             # Our offers already complete a build. Discount noisy small negatives,
             # but cancel if simulation finds a substantial reversal.
             danger = max(0, view.visible_vp[q] - view.my_vp)
-            score = gain + .018 - (.35 + .15 * danger) * max(0., rival) - .004 * danger
+            score = gain + c.allowance - (c.partner + c.danger * danger) * max(0., rival) - c.deficit * danger
             if score > best:
                 best, choice = score, A.CONFIRM + q
         return choice
@@ -105,7 +130,8 @@ class Negotiator:
                  and (passing or banking or cost in (CITY, SETTLEMENT))]
         if not goals:
             return fallback
-        values = {CITY: 10., SETTLEMENT: 9., DEV: 5., ROAD: 2.}
+        c = self.policy
+        values = {CITY: 10., SETTLEMENT: 9., DEV: c.dev, ROAD: c.road}
         gains = {}
         for move in moves:
             if move < A.OFFER or move in view.offers:
@@ -122,7 +148,7 @@ class Negotiator:
                     continue
                 # Increment above saving for this build or spending at the bank.
                 # A productive surplus is cheaper to replace.
-                gain = (values[cost] - 3 * (n - m) + .1 * (pos.income[g] - pos.income[t])
+                gain = (values[cost] - 3 * (n - m) + c.income * (pos.income[g] - pos.income[t])
                         - .8 * (g >= 3) + .5 * (t >= 3))
                 if banking and g == A.decode(fallback).a and n >= pos.rates[g]:
                     continue
@@ -134,4 +160,4 @@ class Negotiator:
         chance = _prospects(view, self.bot, shortlist)
         expected = {i: chance[i] * gains[i] for i in shortlist}
         best = max(expected, key=expected.get)
-        return best if expected[best] > .35 + .5 * len(view.offers) else fallback
+        return best if expected[best] > c.floor + c.retry * len(view.offers) else fallback

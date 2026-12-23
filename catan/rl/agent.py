@@ -29,7 +29,8 @@ class NeuralBot:
             return
         if greedy and trades and self.model.trade_search:
             self.negotiating = TradeBot(self.model.cpu_weights(), self.model.search,
-                                        trade_search=self.model.trade_search)
+                                        trade_search=self.model.trade_search,
+                                        trade_settings=self.model.trade_settings)
             self.planner = self.negotiating.planner
             self.trader = None
         else:
