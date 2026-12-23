@@ -137,12 +137,18 @@ class Replay(Record):
         temp.replace(dest)
 
 
+def initial_game(room: Room) -> Game:
+    cfg = room.config
+    n = len(cfg.seats)
+    return Game(State(Board.generate(cfg.seed, separate_red=cfg.separate_red),
+                      n, Random(room.entropy), 500, player_trades=cfg.player_trades))
+
+
 def capture(room: Room) -> tuple[Replay, list[Decision]]:
     """Replay the completed game once. Keep analysis inputs in memory only."""
     cfg = room.config
     n = len(cfg.seats)
-    game = Game(State(Board.generate(cfg.seed, separate_red=cfg.separate_red),
-                      n, Random(room.entropy), 500, player_trades=cfg.player_trades))
+    game = initial_game(room)
     steps, decisions = [], []
     earned = [[0] * 5 for _ in range(n)]
     rolls = [0] * 11

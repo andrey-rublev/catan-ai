@@ -56,6 +56,8 @@ class Room:
         self.clients: dict[WebSocket, int | None] = {}
         self.log: list[tuple[int, str]] = []
         self.history: list[int] = []
+        self.reviews: dict[int, dict] = {}
+        self.thinking = False
         self.roll: dict[str, Any] | None = None
         self.events: list[dict[str, Any]] = []
         self.trade_result: str | None = None
@@ -136,7 +138,11 @@ class Room:
 
     async def bot_move(self) -> None:
         policy = self.policies[self.game.current_player]
-        self.advance(await asyncio.to_thread(policy.choose, self.game))
+        self.thinking = True
+        try:
+            self.advance(await asyncio.to_thread(policy.choose, self.game))
+        finally:
+            self.thinking = False
 
     async def command(self, ws: WebSocket, msg: dict, directory: Path | None) -> None:
         async with self.lock:

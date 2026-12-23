@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from catan.engine import Board
 
-from . import history, puzzle_api
+from . import game_review, history, puzzle_api
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
@@ -146,6 +146,10 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
                 room.clients.pop(ws, None)
                 if not room.clients:
                     room.wake.set()
+
+    @api.websocket("/api/games/{code}/review")
+    async def private_review(ws: WebSocket, code: str) -> None:
+        await game_review.serve(ws, rooms.get(code), rooms)
 
     @api.post("/api/games/{code}/coach")
     async def coach(code: str, request: CoachRequest) -> dict:
