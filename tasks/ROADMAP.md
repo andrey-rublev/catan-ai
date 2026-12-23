@@ -1,9 +1,12 @@
 # Autonomous roadmap (user away 2026-12-19 → 2026-12-28)
 
-The orchestrator (Claude) wakes twice a day, runs `python tools/autopilot_status.py`, and advances this queue.
-Astra (Codex `gpt-6.3-astra`) does all coding. Claude only launches, verifies (pytest), commits (~3 commits per large
-change, no Claude attribution), pushes, deploys to the PC and records progress here. Codex usage can be spent fully. Claude
-usage must stay small.
+The orchestrator (Claude) wakes every 3 hours, runs `python tools/autopilot_status.py`, and advances this queue. It verifies
+(pytest), commits (~3 commits per large change, no Claude attribution), pushes, deploys to the PC and records progress here.
+
+**Who codes (user decision, 2026-12-23):** the user has allowed Claude usage for coding. While the Codex week is at 95% or more,
+Claude does the coding itself, one contained task per wake-up, instead of launching Astra agents that would only wait for the
+reset. Once Codex resets (2026-12-26 ~21:05), Astra (`gpt-6.3-astra`) does the coding again. This replaces "Astra does all coding"
+in the scheduled prompt. Before starting, check `git status` and the last Log lines, so two sessions never edit the same files.
 
 ## Rules for each wake-up
 1. Run `python tools/autopilot_status.py`. Codex usage is to be used heavily. Keep up to 3 Astra agents running at once, as long as
@@ -57,7 +60,7 @@ usage must stay small.
 - [x] Laptop: `tasks/46_serve_tuned.md` (name `serve_tuned`). Done (1b32740..e745448): versioned `trade_settings` in Torch and portable, installer `python -m catan.rl.tuned_install`, 864/864 decisions match on both backends.
 - [ ] Laptop then PC: `tasks/47_release_gate.md` (name `release_gate`). General trades-on gate for any candidate vs the current Hard AI, including v8a settings on v7a-trader weights. Laptop part done (6a7a812..14360df). **Do not install v8a directly** (it is measured against v6a-trader, not v7a-trader). Queued on the PC: `runs\handover-v9a.cmd` waits for v8a's summary.json, unpacks `runs\staged-v9.tar` (14360df), runs this gate as `runs\v8a-on-v7a` (log `runs\v8a-on-v7a-gate.log`), then starts `runs\run-v9a.cmd` whatever the gate says. If the gate passes, install `runs\v8a-on-v7a\best.pt` with a new name first in `HARD_ORDER`, and judge v9a with this gate against that new champion. After a PC reboot, start `handover-v8a.cmd` and `handover-v9a.cmd` again.
 - [x] Laptop: `tasks/48_archive_race.md` (name `archive_race`). Done (e31c3fd..e9d8b65): race reproduced in both directions (166 of 500 saves denied, 32 of 500 history scans missed the game) and fixed with a lock plus short retries; 0 failures after.
-- [ ] Laptop then PC: `tasks/49_rl_v10.md` (name `rl_v10`). Settings tuning for any champion, including one with tuned settings (v8 only accepts v6a-trader). It is the next PC run after v9a (~2026-12-24 evening); launcher will be in docs/rl_v10.md. **Deploy to the PC only after v9a has a summary.json and its release gate has finished**, and tune whichever model is Hard AI then.
+- [ ] Laptop then PC: `tasks/49_rl_v10.md` (name `rl_v10`). Laptop part done, 452/452 tests (5 skipped). Settings tuning for any champion, including one with tuned settings (v8 only accepts v6a-trader). It is the next PC run after v9a (~2026-12-24 evening); launcher will be in docs/rl_v10.md. **Deploy to the PC only after v9a has a summary.json and its release gate has finished**, and tune whichever model is Hard AI then.
 - [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
       the laptop and one training run at a time on the PC, both always busy:
   - **Next brief:** Astra writes the next improvement brief itself. Give it the latest numbers and this list, and have it write
