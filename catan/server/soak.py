@@ -20,7 +20,7 @@ from .views import PRIVATE, PUBLIC, action_data
 
 LEVELS = ("random", "heuristic", "city", "road", "army", "port", "raider",
           "hotseat", "torch", "portable")
-MODEL = policies.CHECKPOINTS / "v6a-trader"
+MODEL = policies.CHECKPOINTS / policies.HARD_ORDER[0]
 PUBLIC_KEYS = set(PUBLIC) | set("""
 player board phase actions offers_left offer accepted rev log roll trade_result events
 colors paused delay_ms seats backends search requested
