@@ -1,9 +1,10 @@
 # Whole-turn plans
 
-Measured 2026-12-23 with v7a-trader, trades on. **Status: promising, too slow, not installed.** The Hard AI is unchanged.
+Measured 2026-12-23 with v7a-trader, trades on. **Status: the `fast` budget passed its screen and fits the time limit. The release
+gate is running (`runs/turns-v7a`). Not installed; the Hard AI is unchanged until the gate passes.**
 
-**The planner often misses better whole turns. Choosing among them won 30.25% against three Hard AIs in a screen (400 games),
-but it takes 305 ms at p95, and the release gate allows 50 ms. A version close to that limit won nothing.**
+**The planner often misses better whole turns. Choosing among them won 28.25% against three Hard AIs (339/1200, 95% 25.8-30.9%) at
+47-48 ms p95 per build decision on the laptop. The gate allows 50 ms.** Sections 1 and 2 are the first version, before the speed work in section 3.
 
 ## 1. Headroom probe: passed
 
@@ -45,7 +46,7 @@ Screen with `tools/turn_plan_match.py`: one planning seat against three Hard AIs
 | large | 400 / 10 | 8 + 32 | 121/400 = 30.25% | 26.0-34.9% |
 
 Large beat tiny by 5.75 +- 5.1 points on the same boards. These are screening seeds and the better of two settings, so expect a smaller
-number on fresh seeds. A `small` budget (the class defaults) exists but has only been played for 28 games.
+number on fresh seeds. This table used one halving round and its times predate section 3, so it cannot be reproduced exactly with the current code.
 
 Laptop time per non-forced decision outside setup, one thread. Tiny was timed on 6 games, large on 3:
 
@@ -55,19 +56,52 @@ Laptop time per non-forced decision outside setup, one thread. Tiny was timed on
 | tiny | 23 ms | 70 ms | 139 ms |
 | large | 96 ms | 305 ms | 634 ms |
 
+## 3. Fast enough
+
+**Same decisions, less work.** Rollouts used to build a full public view and list all legal moves for every simulated move, and every copied
+game rebuilt its board index. `catan/rl/fast_rollout.py` makes HeuristicBot's choice straight from the engine's indices, and copies now copy
+the index. Tests compare it with HeuristicBot on every decision of 40 games with random moves mixed in. On 301 positions, Hard chose the same
+move every time, and its p95 fell from 24.7 to about 14 ms (setup excluded).
+
+**A better split of the budget.** `tools/turn_plan_budgets.py` lets every budget decide on the same positions, then rescores the chosen turns
+on 64 fresh worlds. Here on 589 positions from 42 games, by the champion's own evaluator:
+
+| Listed / kept / worlds per round / final / errors | Gain, win points per 100 decisions | Against `large`, paired |
+| --- | ---: | ---: |
+| 80 / 8 / 3 / 10 / 1 | +130.0 | -32.5 +- 14.0 |
+| 100 / 6 / 3 / 12 / 1 | +131.2 | -31.3 +- 14.8 |
+| **150 / 8 / 3 / 12 / 1 (`fast`)** | **+150.7** | **-11.8 +- 5.6** |
+| 150 / 8 / 4 / 16 / 1.5 | +149.8 | -12.8 +- 6.6 |
+| 400 / 10 / 8 / 32 / 1.5 (`large`) | +162.6 | 0 |
+
+Listing more turns matters more than sampling them longer. `fast` keeps 93% of the gain of `large` for 46% of its time. Plans are now
+halved in rounds until two are left, and the search stops early when no plan is likely to catch the usual choice.
+
+**Screen.** `fast` was frozen (`docs/turn_plans.json`) before its first game, then played 300 new boards x 4 seats from seed 2,430,000,000,000:
+339/1200 = 28.25%, 95% Wilson 25.8-30.9%. Later speed changes replayed 72 of these games with identical results.
+
+**Time**, measured the gate's way (one pinned core, against HeuristicBots, setup included), p95 per build decision:
+
+| | 10 games | 20 other games | 20 more |
+| --- | ---: | ---: | ---: |
+| Hard AI | 13 ms | | |
+| `fast` | 47 ms | 47 ms | 48 ms |
+
+- The margin is small. The slowest 3.6% of decisions are the 77-190 ms opening placements, which this work does not touch, so p95 falls among the
+  slowest whole-turn searches (about 45-57 ms). A faster opening search would give no margin unless it got below 50 ms itself.
+- Without pinning, the same laptop reads about 70 ms. Compare only pinned numbers.
+
 ## Next
 
-1. **Make it faster.** The 50 ms limit stays: it was set before this result. No single hotspot dominates the profile. The network passes, HeuristicBot's
-   choices, road bookkeeping, public views and world copies share the time. Options: drop plans early with sequential tests, reuse worlds and leaves
-   across plans, skip the search when one plan dominates, and remember the rest of a chosen plan instead of searching again after each action.
-2. **Or teach it to the network.** Use large turn plans as the teacher for v11, so the policy's shortlist contains these first moves. Most of the
-   gain is in moves the shortlist never sees, and serving would stay as fast as today.
-3. Freeze the result, then run the release gate on fresh seeds. The gate must first accept search settings other than v8's.
+1. Read `runs/turns-v7a/result.json`. On a pass, install `runs/turns-v7a/best.pt` as in the roadmap. On a miss, keep it off and do not rerun the gate
+   on other seeds.
+2. Use large turn plans as the teacher for v11, so the policy's shortlist contains these first moves.
 
 ## Reproduce
 
 ```powershell
 .venv\Scripts\python.exe tools/turn_plan_probe.py --out runs/turn_plans/probe.jsonl
-.venv\Scripts\python.exe tools/turn_plan_match.py --budgets tiny,large --boards 100 --out runs/turn_plans/screen.jsonl
+.venv\Scripts\python.exe tools/turn_plan_budgets.py --games 42 --step 8
+.venv\Scripts\python.exe tools/turn_plan_match.py --budgets fast --boards 300 --seed 2430000000000 --out runs/turn_plans/fast.jsonl
 .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/turn_plans
 ```
