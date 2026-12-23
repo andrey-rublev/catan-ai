@@ -1,7 +1,8 @@
 """Play one bot against three copies of each opponent style, trades on, and log how games end.
 
 Every field uses the same boards with the measured bot in all four seats. Games are appended to
-<out>/games.jsonl, so an interrupted run resumes. --bot heuristic gives a matched control.
+<out>/<bot>.jsonl, so an interrupted run resumes. --bot heuristic gives a matched control.
+--opening lets another bot place the measured seat's setup pieces, to separate opening from play.
 
     .venv\\Scripts\\python.exe tools/weak_spots.py --boards 300 --out runs/weak_spots
 """
@@ -18,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from catan.bots import STYLES, HeuristicBot
 from catan.bots.heuristic import PIPS
-from catan.engine import ActionType as K, Game, decode
+from catan.engine import ActionType as K, Game, Phase, decode
 from catan.rl.evaluate import wilson
 from catan.rl.portable import PortableBot
 from catan.rl.trader_install_config import HARD_ORDER
@@ -53,15 +54,16 @@ def income(state, seat: int) -> tuple[int, int, list[int], dict[int, int]]:
     return total, blocked, by_resource, by_roll
 
 
-def play(bot: str, field: str, seed: int, seat: int) -> dict:
-    me, them = build(bot), build(field)
+def play(bot: str, setup: str, field: str, seed: int, seat: int) -> dict:
+    me, them, opener = build(bot), build(field), build(setup)
     game = Game.new(4, seed=seed, player_trades=True)
     s, opening = game.state, None
     luck = blocked = rolls = trades = robbed = 0
     while not game.is_over:
         moves = room_moves(game)
         p = game.current_player
-        move = moves[0] if len(moves) == 1 else (me if p == seat else them).act(game, moves)
+        actor = them if p != seat else opener if s.phase <= Phase.SETUP_ROAD else me
+        move = moves[0] if len(moves) == 1 else actor.act(game, moves)
         kind, _, victim = decode(move)
         before = income(s, seat) if kind == K.ROLL else None
         if kind == K.ROLL and opening is None:
@@ -89,14 +91,15 @@ def play(bot: str, field: str, seed: int, seat: int) -> dict:
         my_settlements=sum(o == seat and b == 1 for o, b in zip(s.owners, s.buildings)))
 
 
-def batch(bot: str, jobs: list[tuple[str, int, int]]) -> list[dict]:
-    return [play(bot, *job) for job in jobs]
+def batch(bot: str, setup: str, jobs: list[tuple[str, int, int]]) -> list[dict]:
+    return [play(bot, setup, *job) for job in jobs]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bot", choices=("hard", "heuristic"), default="hard")
+    parser.add_argument("--opening", choices=("hard", "heuristic"), help="defaults to --bot")
     parser.add_argument("--fields", default=",".join(FIELDS))
     parser.add_argument("--boards", type=int, default=10)
     parser.add_argument("--seed", type=int, default=2_300_000_000_000)
@@ -107,20 +110,22 @@ def main() -> None:
     if set(fields) - set(FIELDS):
         parser.error(f"fields must be among {FIELDS}")
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{args.bot}.jsonl"
+    setup = args.opening or args.bot
+    label = args.bot if setup == args.bot else f"{args.bot}-{setup}-opening"
+    path = args.out / f"{label}.jsonl"
     done = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
     seen = {(g["field"], g["seed"], g["seat"]) for g in done}
     jobs = [(f, args.seed + b, seat) for b in range(args.boards) for f in fields
             for seat in range(4) if (f, args.seed + b, seat) not in seen]
     start = perf_counter()
     with worker_pool(args.workers) as pool, path.open("a") as out:
-        tasks = [pool.submit(batch, args.bot, jobs[i:i + 12]) for i in range(0, len(jobs), 12)]
+        tasks = [pool.submit(batch, args.bot, setup, jobs[i:i + 12]) for i in range(0, len(jobs), 12)]
         for task in as_completed(tasks):
             rows = task.result()
             out.write("".join(json.dumps(r) + "\n" for r in rows))
             out.flush()
             done += rows
-    print(f"{args.bot}: {len(jobs)} new games in {perf_counter() - start:.0f} s")
+    print(f"{label}: {len(jobs)} new games in {perf_counter() - start:.0f} s")
     for f in fields:
         games = [g for g in done if g["field"] == f]
         wins = sum(g["won"] for g in games)
