@@ -1,4 +1,7 @@
-"""Opt-in end-to-end games against three Hard seats on a private local server."""
+"""Opt-in end-to-end games against three Hard seats on a private local server.
+
+Set TIDEHOLD_URL to play them on a server that is already running, such as the packaged app.
+"""
 from __future__ import annotations
 
 import json
@@ -22,6 +25,9 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    if url := os.getenv("TIDEHOLD_URL"):
+        yield url
+        return
     if not (DIST / "index.html").exists():
         pytest.skip("build web")
     monkeypatch.setattr("secrets.randbits", lambda bits: 42)
@@ -59,6 +65,8 @@ def chromium(monkeypatch: pytest.MonkeyPatch) -> Iterator[Browser]:
 
 
 def test_app_soak_hidden_points(server: str, chromium: Browser, tmp_path: Path) -> None:
+    if os.getenv("TIDEHOLD_URL"):
+        pytest.skip("needs a private games folder")
     # Blue has three hidden points when Gold builds the winning settlement.
     room = Room(Config(seats=["heuristic"] * 3, seed=5), "AA000000", 5)
     while not room.game.is_over:
@@ -80,7 +88,8 @@ def test_app_soak_hidden_points(server: str, chromium: Browser, tmp_path: Path) 
 ])
 def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed: int,
                           chromium: Browser) -> None:
-    if not any(map(available, ("torch", "portable"))):
+    external = bool(os.getenv("TIDEHOLD_URL"))
+    if not external and not any(map(available, ("torch", "portable"))):
         pytest.skip("install v6a-trader")
     page = chromium.new_page(viewport=dict(width=width, height=height), has_touch=mode == "phone")
     page.set_default_timeout(10000)
@@ -130,7 +139,9 @@ def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed:
         activate(page.get_by_role("button", name=name, exact=True))
 
     def shot(stage: str) -> None:
-        path = Path("docs/img/app_soak") / f"{mode}-{stage}.jpg"
+        folder = Path("runs/app_soak" if external else "docs/img/app_soak")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{mode}-{stage}.jpg"
         page.screenshot(path=path, quality=85)
 
     for seat in range(2, 5):
