@@ -3,9 +3,9 @@ from random import Random
 
 import numpy as np
 
-from catan.engine import ACTION_SPACE_SIZE, PublicView
+from catan.engine import PublicView
 from .encode import encode
-from .rollout import predict
+from .rollout import predict_values
 from .search import SearchBot, determinize
 
 
@@ -36,9 +36,7 @@ def race(bot: SearchBot, view: PublicView, moves: list[int], bias: np.ndarray,
                     indices.append(j)
                     leaves.append(encode(sim.state.public_view(p)).flat())
         if leaves:
-            mask = np.ones((len(leaves), ACTION_SPACE_SIZE), bool)
-            _, values = predict(bot.weights, np.stack(leaves), mask)
-            np.add.at(totals, indices, values)
+            np.add.at(totals, indices, predict_values(bot.weights, np.stack(leaves)))
 
     initial = (cfg.samples + 1) // 2
     sample(list(range(len(moves))), initial)

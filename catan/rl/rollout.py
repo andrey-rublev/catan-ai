@@ -12,20 +12,25 @@ from .opponents import HEURISTIC, Opponent, baseline
 Weights = dict[str, np.ndarray]
 
 
-def predict(w: Weights, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """NumPy mirror of PolicyValue for Windows workers. Tested against torch."""
+def _linear(w: Weights, name: str, inputs: np.ndarray) -> np.ndarray:
+    return inputs @ w[name + ".weight"].T + w[name + ".bias"]
+
+
+def _trunk(w: Weights, x: np.ndarray, sites: np.ndarray, *, skip_zeros: bool = False) -> np.ndarray:
+    """Hidden features shared by the policy and the value."""
     def linear(name: str, inputs: np.ndarray) -> np.ndarray:
-        return inputs @ w[name + ".weight"].T + w[name + ".bias"]
+        return _linear(w, name, inputs)
 
     def normalize(name: str, inputs: np.ndarray) -> np.ndarray:
         centered = inputs - inputs.mean(-1, keepdims=True)
         scale = np.sqrt((centered * centered).mean(-1, keepdims=True) + 1e-5)
         return centered / scale * w[name + ".weight"] + w[name + ".bias"]
 
-    start = TILES[0] * TILES[1]
-    sites = x[:, start:start + VERTICES[0] * VERTICES[1]].reshape(-1, *VERTICES)
-    scores = sites @ w["site.weight"].T
-    h = linear("first", x)
+    if skip_zeros:
+        used = np.flatnonzero(x.any(0))
+        h = x[:, used] @ w["first.weight"][:, used].T + w["first.bias"]
+    else:
+        h = linear("first", x)
     if "norm.weight" in w:
         levels = sites[:, :, :4] + 2 * sites[:, :, 4:8]
         income = levels.transpose(0, 2, 1) @ sites[:, :, 16:]
@@ -36,15 +41,40 @@ def predict(w: Weights, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np
             z = np.maximum(linear(prefix + "1", normalize(prefix + "0", h)), 0)
             h += linear(prefix + "3", z)
             i += 1
-        h = normalize("norm", h)
-        context = linear("context", h).reshape(len(x), 2, -1)
+        return normalize("norm", h)
+    return np.maximum(linear("second", np.maximum(h, 0)), 0)
+
+
+def _sites(x: np.ndarray) -> np.ndarray:
+    start = TILES[0] * TILES[1]
+    return x[:, start:start + VERTICES[0] * VERTICES[1]].reshape(-1, *VERTICES)
+
+
+def _value(w: Weights, h: np.ndarray) -> np.ndarray:
+    return 1 / (1 + np.exp(-_linear(w, "value", h)[:, 0]))
+
+
+def predict(w: Weights, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """NumPy mirror of PolicyValue for Windows workers. Tested against torch."""
+    sites = _sites(x)
+    h = _trunk(w, x, sites)
+    scores = sites @ w["site.weight"].T
+    if "norm.weight" in w:
+        context = _linear(w, "context", h).reshape(len(x), 2, -1)
         scores += sites @ context.transpose(0, 2, 1)
-    else:
-        h = np.maximum(linear("second", np.maximum(h, 0)), 0)
-    logits = linear("policy", h)
+    logits = _linear(w, "policy", h)
     logits[:, 77:185] += scores.transpose(0, 2, 1).reshape(len(x), -1)
     logits[~mask] = -np.inf
-    return logits, 1 / (1 + np.exp(-linear("value", h)[:, 0]))
+    return logits, _value(w, h)
+
+
+def predict_values(w: Weights, x: np.ndarray, *, skip_zeros: bool = False) -> np.ndarray:
+    """The win values of ``predict`` without its policy.
+
+    Leaves of one position share most of their zero inputs. Skipping those is faster for larger batches,
+    but it can change the last bits of a value.
+    """
+    return _value(w, _trunk(w, x, _sites(x), skip_zeros=skip_zeros))
 
 
 class Step(NamedTuple):

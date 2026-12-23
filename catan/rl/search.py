@@ -87,16 +87,16 @@ class TurnSearch(JointSearch):
 
     turns: Literal[True] = True
     plan_limit: int = 120  # distinct positions listed
-    plan_keep: int = 6  # plans kept by the network, then by the first rollouts
-    plan_worlds: int = 4  # first paired rollouts, before keeping half
-    plan_final: int = 8  # further rollouts for the remaining plans
+    plan_keep: int = 6  # plans kept by the network, then halved by rollouts
+    plan_worlds: int = 4  # paired rollouts per halving round
+    plan_final: int = 8  # further rollouts for the last two plans
     plan_errors: float = 1.5  # standard errors a plan must lead by
     plan_lead: float = .01
 
     def __post_init__(self) -> None:
         super().__post_init__()
         if (self.turns is not True or self.plan_limit < 2 or self.plan_keep < 2
-                or self.plan_worlds < 1 or self.plan_final < 2
+                or self.plan_worlds < 2 or self.plan_final < 2
                 or not 0 <= self.plan_errors < float("inf") or not 0 <= self.plan_lead <= 1):
             raise ValueError("Invalid turn plan settings")
 
@@ -107,8 +107,11 @@ def load_config(values: dict) -> SearchConfig:
     return kind(**values)
 
 
-def determinize(view: PublicView, rng: Random) -> Game:
-    """Reconstruct a fresh world using only a snapshot and independent entropy."""
+def determinize(view: PublicView, rng: Random, *, like: Game | None = None) -> Game:
+    """Reconstruct a fresh world using only a snapshot and independent entropy.
+
+    ``like`` may be an earlier, unplayed world of the same view. It only saves time.
+    """
     p = view.player
     if p != view.current_player or view.phase == Phase.OVER:
         raise ValueError("Expected an acting player's view")
@@ -183,7 +186,7 @@ def determinize(view: PublicView, rng: Random) -> Game:
     deck.extend([4] * deck_points)
     rng.shuffle(deck)
     s.dev_deck = deck
-    return Game(s)
+    return Game(s, like=like)
 
 
 def _income(view: PublicView, vertex: int) -> tuple[int, ...]:
@@ -257,8 +260,13 @@ class SearchBot:
         return max(moves, key=score)
 
     def _advance(self, sim: Game, p: int, end: int, dice: Random | None = None) -> None:
+        s = sim.state
+        quick = not self.rollout_steps and type(self.fast) is HeuristicBot and not s.player_trades
         while not sim.is_over:
-            s = sim.state
+            if quick and s.phase > Phase.SETUP_ROAD:
+                from .fast_rollout import advance
+                advance(sim, self.fast, p, end, dice)
+                return
             if s.turn >= end and s.turn_player == p and s.phase == Phase.MAIN:
                 return
             moves = sim.legal_actions()

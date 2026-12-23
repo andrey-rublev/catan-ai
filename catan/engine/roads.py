@@ -87,6 +87,17 @@ class BoardIndex:
             if p != -1:
                 self.connect(s, p, e)
 
+    def clone(self) -> "BoardIndex":
+        other = BoardIndex.__new__(BoardIndex)
+        other.graphs = [{v: near.copy() for v, near in graph.items()} for graph in self.graphs]
+        other.frontiers = [edges.copy() for edges in self.frontiers]
+        other.available = self.available.copy()
+        other.settlements = [sites.copy() for sites in self.settlements]
+        other.cities = self.cities.copy()
+        other.tile_players = self.tile_players.copy()
+        other.production = [claims.copy() for claims in self.production]
+        return other
+
     def settle(self, s: State, p: int, v: int) -> None:
         self.available.discard(v)
         self.available.difference_update(VERTEX_NEIGHBORS[v])

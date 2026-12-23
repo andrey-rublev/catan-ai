@@ -117,9 +117,12 @@ class State:
         self.setup_vertex = -1
         self.winner: int | None = None
 
-    def clone(self) -> State:
-        other = copy(self)
-        other.rng = copy(self.rng)
+    def clone(self, *, share_rng: bool = False) -> State:
+        """Independent copy. Share the generator only when no copy will draw from it."""
+        other = State.__new__(State)
+        other.__dict__.update(self.__dict__)
+        if not share_rng:
+            other.rng = copy(self.rng)
         for name in ("dev_deck", "bank", "bought_this_turn", "knights", "owners",
                      "buildings", "roads", "road_lengths", "pending_discards"):
             setattr(other, name, getattr(self, name).copy())

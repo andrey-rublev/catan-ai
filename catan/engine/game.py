@@ -360,9 +360,10 @@ def _apply(s: State, board: BoardIndex, i: int) -> None:
 
 class Game:
     """Owns a State. Mutate only via step. Re-wrap an edited state to refresh legal moves."""
-    def __init__(self, state: State):
+    def __init__(self, state: State, *, like: Game | None = None):
+        """``like`` is any game with the same pieces on the board. Copying its index beats rebuilding it."""
         self.state = state
-        self._board = BoardIndex(state)
+        self._board = like._board.clone() if like else BoardIndex(state)
         self._moves: list[int] | None = None
 
     @classmethod
@@ -387,8 +388,12 @@ class Game:
     def is_over(self) -> bool:
         return self.state.phase == OVER
 
-    def clone(self) -> Game:
-        return Game(self.state.clone())
+    def clone(self, *, share_rng: bool = False) -> Game:
+        other = Game.__new__(Game)
+        other.state = self.state.clone(share_rng=share_rng)
+        other._board = self._board.clone()
+        other._moves = None
+        return other
 
     def legal_actions(self) -> list[int]:
         if self._moves is None:
