@@ -1,0 +1,78 @@
+"""Released policies and champion-relative v8 probes in spawned workers."""
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from unittest.mock import patch
+
+from . import portable, v8_play
+from .search import JointSearch, SearchConfig
+from .trader_install_config import PLAN_BOUNDS, TRADE_BOUNDS
+from .trading import TradeBot
+from .v8_play import board as play_board
+from .v8_policy import PLAN, SCALES, TRADE, parameters
+
+PLANNER = SearchConfig(samples=5, draft=True, adaptive=True, forecast=True,
+                       balanced_opening=True, endgame=True)
+BOUNDS = TRADE_BOUNDS | PLAN_BOUNDS
+
+
+@dataclass(frozen=True)
+class Champion:
+    name: str
+    weights: Path
+    search: SearchConfig
+    center: dict
+
+    @classmethod
+    def export(cls, source: Path, weights: Path) -> "Champion":
+        portable.export(source, weights)
+        model = portable.PortableModel(weights)
+        center = parameters({})
+        if model.trade_search == "tuned":
+            center.update({k: model.trade_settings[k] for k in TRADE})
+            center.update({k: getattr(model.search, k) for k in PLAN})
+            expected = planner(center)
+        elif model.trade_search == "selective":
+            expected = PLANNER
+        else:
+            raise ValueError("Expected a selective or tuned trader")
+        if model.search != expected:
+            raise ValueError("Unsupported champion planner")
+        return cls(source.parent.name or source.stem, weights, model.search, center)
+
+    def decode(self, point: dict) -> dict:
+        values = self.center.copy()
+        for key, offset in point.items():
+            if offset != 0:
+                low, high = BOUNDS[key]
+                value = replace(SCALES[key], center=values[key]).decode(offset)
+                values[key] = min(high, max(low, value))
+        return values
+
+
+def planner(values: dict) -> JointSearch:
+    return JointSearch(**(asdict(PLANNER) | {k: values[k] for k in PLAN}))
+
+
+def settings(values: dict) -> dict:
+    return {"version": 1, **{k: values[k] for k in TRADE}}
+
+
+def build(player: Champion, point: dict | None) -> TradeBot:
+    if point is None:
+        return portable.PortableBot(player.weights).trader
+    values = player.decode(point)
+    model = portable.PortableModel(player.weights)
+    return TradeBot(model.cpu_weights(), planner(values), trade_search="tuned",
+                    trade_settings=settings(values))
+
+
+# As in release_gate, bind the constructor inside each spawned process.
+def board(player: Champion, seed: int, point: dict | None, opponent: dict | None,
+          heuristic: bool) -> list[int | None]:
+    with patch.object(v8_play, "build", build):
+        return play_board(player, seed, point, opponent, heuristic)
+
+
+def timing(player: Champion, point: dict, seed: int, games: int) -> dict:
+    with patch.object(v8_play, "build", build):
+        return v8_play.timing(player, point, seed, games)
