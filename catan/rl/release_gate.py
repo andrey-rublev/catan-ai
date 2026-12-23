@@ -1,6 +1,6 @@
 """Resumable four-seat release check for two hash-pinned trader checkpoints."""
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from . import portable, trader_install, v7_trader_gate as gate, v8_play
 from .league import Player
-from .search import JointSearch
+from .search import JointSearch, TurnSearch
 from .trading import TradeBot
 from .train import run_directory, save
 from .v7 import save_json
@@ -42,7 +42,17 @@ def _selection(folder: Path) -> dict:
     return dict(selected=expected, passed=passed)
 
 
-def _inputs(candidate: Path, champion: Path, settings: Path | None) -> dict:
+def _turns(path: Path) -> dict:
+    """Frozen whole-turn search settings, such as docs/turn_plans.json. They change nothing else."""
+    values = json.loads(path.read_bytes())
+    names = {f.name for f in fields(TurnSearch)} - {f.name for f in fields(JointSearch)} - {"turns"}
+    if (not isinstance(values, dict) or set(values) != names
+            or any(type(values[k]) is not (float if k in ("plan_errors", "plan_lead") else int) for k in names)):
+        raise ValueError("Expected every turn plan setting and nothing else")
+    return values
+
+
+def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path | None = None) -> dict:
     package = Path(__file__).resolve().parents[1]
     code = sha256()
     for folder in ("rl", "engine", "bots"):
@@ -52,10 +62,12 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None) -> dict:
     hashes = dict(candidate=_digest(candidate), champion=_digest(champion), code=code.hexdigest())
     if settings:
         hashes.update({name: _digest(settings / name) for name in ("summary.json", "selected.json")})
+    if turns:
+        hashes["turns"] = _digest(turns)
     return hashes
 
 
-def _prepare(source: Path, dest: Path, selection: dict | None = None) -> Player:
+def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -69,6 +81,10 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None) -> Player:
         data["trade_search"] = "tuned"
         data["trade_settings"] = {"version": 1, **{k: params[k] for k in TRADE}}
         data["metrics"] = {"v8": selection}
+    if turns:
+        data["search"] = asdict(TurnSearch(**(data["search"] | turns)))
+        data["metrics"] = (data.get("metrics") or {}) | {"turns": turns}
+    if selection or turns:
         save(data, dest)
     else:
         dest.write_bytes(source.read_bytes())
@@ -106,17 +122,18 @@ def _timing(player: Player, point: None, seed: int, games: int) -> dict:
 
 def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, champion_sha: str,
              workers: int, seed: int | None = None, settings: Path | None = None,
-             smoke: bool = False, root: Path = Path(".")) -> dict:
+             smoke: bool = False, root: Path = Path("."), turns: Path | None = None) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
         raise ValueError("Invalid workers, seed or run name")
-    hashes = _inputs(candidate, champion, settings)
+    hashes = _inputs(candidate, champion, settings, turns)
     if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
         raise ValueError("Checkpoint SHA-256 mismatch")
-    if not settings and hashes["candidate"] == hashes["champion"]:
-        raise ValueError("Identical traders require --settings")
+    if not settings and not turns and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings or --turns")
     v8 = _selection(settings) if settings else None
+    plan = _turns(turns) if turns else None
     out = root / "runs" / name
     spec, result, best = out / "rule.json", out / "result.json", out / "best.pt"
     out.mkdir(parents=True, exist_ok=True)
@@ -132,6 +149,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
                                 max_deficit=gate.DEFICIT),
                     timing=dict(seed=timer.start, games=len(timer), pinned_cores=1,
                                 trade_p95_ms_lt=gate.LIMIT_MS, build_p95_ms_lt=gate.LIMIT_MS))
+        if plan:
+            rule["turns"] = plan
         if spec.exists():
             if json.loads(spec.read_bytes()) != rule:
                 raise ValueError("Gate inputs changed")
@@ -148,12 +167,12 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
 
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
-            players = (_prepare(candidate, pending, v8["selected"] if v8 else None),
+            players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
             with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
                 report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
-            if (hashes != _inputs(candidate, champion, settings) or json.loads(spec.read_bytes()) != rule
+            if (hashes != _inputs(candidate, champion, settings, turns) or json.loads(spec.read_bytes()) != rule
                     or _digest(pending) != digest):
                 raise ValueError("Gate inputs changed")
             report["passed"] = gate.passed(report)
@@ -173,6 +192,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, required=True)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--settings", type=Path)
+    parser.add_argument("--turns", type=Path, help="JSON file with whole-turn search settings")
     parser.add_argument("--smoke", action="store_true")
     print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))
 

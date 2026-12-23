@@ -109,3 +109,42 @@ def test_release_promotion(trader: Path, tmp_path: Path, monkeypatch: pytest.Mon
     selection(tmp_path, {})
     with pytest.raises(ValueError, match="changed"):
         release.run_gate(**args)
+
+
+def test_release_turn_plans(trader: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import torch
+    from catan.rl.agent import NeuralBot
+    from catan.rl.search import TurnSearch
+
+    frozen = Path("docs/turn_plans.json")
+    values = json.loads(frozen.read_text())
+    turns = tmp_path / "turns.json"
+    for bad in ({}, values | {"prior": .1}, values | {"plan_keep": 8.}, values | {"plan_lead": True}):
+        turns.write_text(json.dumps(bad))
+        with pytest.raises(ValueError):
+            release._turns(turns)
+    turns.write_text(json.dumps(values))
+
+    def matches(out, players, workers, smoke):
+        assert json.loads((out / "rule.json").read_bytes())["turns"] == values
+        search = players[0].search
+        assert type(search) is TurnSearch and search.plan_limit == values["plan_limit"]
+        assert not isinstance(players[1].search, TurnSearch)
+        return dict(head=dict(seed=SEED, games=4800, wins=1300),
+                    candidate=dict(seed=SEED+2000, games=2400, wins=1200),
+                    control=dict(seed=SEED+2000, games=2400, wins=1200),
+                    timing=dict(seed=SEED+3000, games=20, trade=dict(n=1, p95=49.9),
+                                build=dict(n=1, p95=49.9)))
+
+    monkeypatch.setattr(release.gate, "_matches", matches)
+    args = dict(name="turns", candidate=trader, champion=trader, candidate_sha=SHA, champion_sha=SHA,
+                seed=SEED, workers=1, root=tmp_path, turns=turns)
+    assert release.run_gate(**args)["passed"]
+    model = NeuralBot(tmp_path / "runs/turns/best.pt", trades=True).model
+    original = NeuralBot(trader, trades=True).model
+    assert type(model.search) is TurnSearch
+    assert (model.trade_search, model.trade_settings) == (original.trade_search, original.trade_settings)
+    assert all(torch.equal(t, original.state_dict()[k]) for k, t in model.state_dict().items())
+    turns.write_text(json.dumps(values | {"plan_final": 13}))
+    with pytest.raises(ValueError, match="changed"):
+        release.run_gate(**args)
