@@ -68,11 +68,17 @@ def _reach(view: PublicView, limit: int, depth: int = MAX_ACTIONS) -> list[tuple
 
 
 def play(game: Game, plan: Plan) -> None:
-    """Carry out a plan and pass. A bought point can end the game early."""
-    for move in (*plan, A.END_TURN):
+    """Carry out a plan and pass. A bought point can end the game early.
+
+    A plan can also win only in worlds where the bought card is a point. Elsewhere it may still owe a free road,
+    so the turn stays open for whoever plays on.
+    """
+    for move in plan:
         if game.is_over:
             return
         game.step(move)
+    if not game.is_over and game.state.phase == Phase.MAIN:
+        game.step(A.END_TURN)
 
 
 def reached(sim: Game) -> tuple:
