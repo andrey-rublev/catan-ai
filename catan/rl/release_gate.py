@@ -1,0 +1,181 @@
+"""Resumable four-seat release check for two hash-pinned trader checkpoints."""
+import argparse
+from dataclasses import asdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from . import portable, trader_install, v7_trader_gate as gate, v8_play
+from .league import Player
+from .search import JointSearch
+from .trading import TradeBot
+from .train import run_directory, save
+from .v7 import save_json
+from .v7_trader_gate import _digest, _play
+from .v8_policy import DIGEST, PLAN, TRADE
+from .v8_protocol import freeze
+
+START = 1_700_000_000_000
+SMOKE = 1_700_100_000_000
+
+
+def _selection(folder: Path) -> dict:
+    # Same freeze as tuned_install, but confirmation is evidence, not a prerequisite.
+    summary = json.loads((folder / "summary.json").read_bytes())
+    selected = json.loads((folder / "selected.json").read_bytes())
+    index, code = summary["selected"], summary["code_sha256"]
+    passed = summary["confirmation"]["passed"]
+    point = selected["point"]
+    if (summary.get("smoke") or type(passed) is not bool or summary["source_sha256"] != DIGEST
+            or type(index) is not int or not 0 <= index < len(summary["finalists"])
+            or not re.fullmatch("[0-9a-f]{64}", code) or not isinstance(point, dict)
+            or any(type(v) not in (int, float) for v in point.values())):
+        raise ValueError("Invalid v8 selection")
+    expected = freeze(point, code)
+    if (summary["sha256"] != expected["sha256"]
+            or any(json.dumps(r, sort_keys=True) != json.dumps(expected, sort_keys=True)
+                   for r in (selected, summary["finalists"][index]))):
+        raise ValueError("Frozen v8 selection or hash mismatch")
+    return dict(selected=expected, passed=passed)
+
+
+def _inputs(candidate: Path, champion: Path, settings: Path | None) -> dict:
+    package = Path(__file__).resolve().parents[1]
+    code = sha256()
+    for folder in ("rl", "engine", "bots"):
+        for path in sorted((package / folder).rglob("*.py")):
+            code.update(path.relative_to(package).as_posix().encode())
+            code.update(path.read_text(encoding="utf-8").encode())
+    hashes = dict(candidate=_digest(candidate), champion=_digest(champion), code=code.hexdigest())
+    if settings:
+        hashes.update({name: _digest(settings / name) for name in ("summary.json", "selected.json")})
+    return hashes
+
+
+def _prepare(source: Path, dest: Path, selection: dict | None = None) -> Player:
+    """Validate the released input and both app loaders before any games."""
+    import torch
+    from .agent import NeuralBot
+
+    data = torch.load(source, map_location="cpu", weights_only=True)
+    if NeuralBot(source, trades=True).negotiating is None:
+        raise ValueError("Expected a released trader")
+    if selection:
+        params = selection["parameters"]
+        data["search"] = asdict(JointSearch(**(data["search"] | {k: params[k] for k in PLAN})))
+        data["trade_search"] = "tuned"
+        data["trade_settings"] = {"version": 1, **{k: params[k] for k in TRADE}}
+        data["metrics"] = {"v8": selection}
+        save(data, dest)
+    else:
+        dest.write_bytes(source.read_bytes())
+    model = NeuralBot(dest, trades=True).model
+    weights = dest.with_suffix(".npz")
+    portable.export(dest, weights)
+    loaded = portable.PortableBot(weights, trades=True).model
+    if (loaded.search != model.search or loaded.trade_search != model.trade_search
+            or loaded.trade_settings != model.trade_settings
+            or any(t.dtype != data["model"][k].dtype or not torch.equal(t, data["model"][k])
+                   for k, t in model.state_dict().items())):
+        raise ValueError("Trader round trip failed")
+    return Player(weights, loaded.search)
+
+
+class _CachedTrader(trader_install.CachedBot):
+    def __init__(self, player: Player):
+        model = portable.PortableModel(player.weights)
+        TradeBot.__init__(self, model.cpu_weights(), model.search, trade_search=model.trade_search,
+                          trade_settings=model.trade_settings)
+        self.cache = {}
+
+
+# The v7 worker functions bind selective negotiation unconditionally. Override
+# only their constructors inside each spawned worker, preserving board and timing logic.
+def _board(players: tuple[Player, Player], seed: int, hard: bool, path: Path, lock: str) -> dict:
+    with patch.object(trader_install, "CachedBot", _CachedTrader):
+        return _play(players, seed, hard, path, lock)
+
+
+def _timing(player: Player, point: None, seed: int, games: int) -> dict:
+    with patch.object(v8_play, "build", lambda p, _: portable.PortableBot(p.weights).trader):
+        return v8_play.timing(player, point, seed, games)
+
+
+def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, champion_sha: str,
+             workers: int, seed: int | None = None, settings: Path | None = None,
+             smoke: bool = False, root: Path = Path(".")) -> dict:
+    run_directory(root, name)
+    seed = (SMOKE if smoke else START) if seed is None else seed
+    if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
+        raise ValueError("Invalid workers, seed or run name")
+    hashes = _inputs(candidate, champion, settings)
+    if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
+        raise ValueError("Checkpoint SHA-256 mismatch")
+    if not settings and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings")
+    v8 = _selection(settings) if settings else None
+    out = root / "runs" / name
+    spec, result, best = out / "rule.json", out / "result.json", out / "best.pt"
+    out.mkdir(parents=True, exist_ok=True)
+    # Relocate the existing schedule, including the offset v7 adds in smoke mode.
+    offset = gate.seeds(smoke)[0].start - gate.START
+    with patch.object(gate, "START", seed - offset):
+        head, paired, timer = gate.seeds(smoke)
+        rule = dict(name=name, smoke=smoke, hashes=hashes, v8=v8, player_trades=True,
+                    rotations=[0, 1, 2, 3],
+                    head=dict(seed=head.start, boards=len(head), opponent="champion",
+                              wilson95_lower_gt=gate.FLOOR),
+                    paired=dict(seed=paired.start, boards=len(paired), opponent="heuristic",
+                                max_deficit=gate.DEFICIT),
+                    timing=dict(seed=timer.start, games=len(timer), pinned_cores=1,
+                                trade_p95_ms_lt=gate.LIMIT_MS, build_p95_ms_lt=gate.LIMIT_MS))
+        if spec.exists():
+            if json.loads(spec.read_bytes()) != rule:
+                raise ValueError("Gate inputs changed")
+        elif any(p.name != "rule.json.tmp" for p in out.iterdir()):
+            raise ValueError("Missing rule for existing output")
+        else:
+            save_json(rule, spec)
+        if result.exists():
+            report = json.loads(result.read_bytes())
+            if (report["rule"] != rule or report["passed"] != gate.passed(report)
+                    or (report["passed"] and _digest(best) != report["checkpoint_sha256"])):
+                raise ValueError("Completed gate changed")
+            return report
+
+        with TemporaryDirectory(dir=out) as temp:
+            pending = Path(temp) / "candidate.pt"
+            players = (_prepare(candidate, pending, v8["selected"] if v8 else None),
+                       _prepare(champion, Path(temp) / "champion.pt"))
+            digest = _digest(pending)
+            with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
+                report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
+            if (hashes != _inputs(candidate, champion, settings) or json.loads(spec.read_bytes()) != rule
+                    or _digest(pending) != digest):
+                raise ValueError("Gate inputs changed")
+            report["passed"] = gate.passed(report)
+            if report["passed"]:
+                pending.replace(best)
+                report["checkpoint_sha256"] = digest
+            save_json(report, result)
+            return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--name", required=True)
+    for side in ("candidate", "champion"):
+        parser.add_argument("--" + side, required=True, type=Path)
+        parser.add_argument("--" + side + "-sha", required=True)
+    parser.add_argument("--workers", type=int, required=True)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--settings", type=Path)
+    parser.add_argument("--smoke", action="store_true")
+    print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))
+
+
+if __name__ == "__main__":
+    main()
