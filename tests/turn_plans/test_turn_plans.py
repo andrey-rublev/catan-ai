@@ -132,3 +132,35 @@ def test_turn_search_ignores_hidden_cards(weights):
         view = game.state.public_view(game.current_player)
         other = determinize(view, Random(77))
         assert bot.act(game, game.legal_actions()) == bot.act(other, other.legal_actions())
+
+
+def seven_points_from_longest_road(seeds):
+    """Edited positions with 7 points, Road Building, a card's price and a road of four. All pieces still add up."""
+    for played in main_phases(seeds, step=5):
+        s, p = played.clone().state, played.current_player
+        points = 7 - (s.public_view(p).my_vp - s.dev_cards[p][4])
+        hand = [0, 0, 1, 1, 1]
+        bank = [a + b - c for a, b, c in zip(s.bank, s.resources[p], hand)]
+        if s.longest_road is not None or s.road_lengths[p] != 4 or not 0 <= points < 5 or min(bank) < 0:
+            continue
+        s.bank, s.resources[p] = bank, hand
+        s.dev_cards = [[0] * 5 for _ in s.dev_cards]
+        s.dev_cards[p] = [0, 1, 0, 0, points]
+        s.dev_deck = [0] * (14 - sum(s.knights)) + [1] + [2, 3] * 2 + [4] * (5 - points)
+        s.bought_this_turn, s.dev_played = [0] * 5, False
+        game = Game(s)
+        assert s.public_view(p).my_vp == 7 and {A.BUY_DEV, A.ROAD_BUILDING} <= set(game.legal_actions())
+        yield game
+
+
+def test_a_plan_that_wins_only_with_a_bought_point_is_playable_without_it():
+    """Buy a card, play Road Building, take the longest road: a win only if the card was a point."""
+    owed = 0
+    for game in seven_points_from_longest_road(range(40)):
+        view = game.state.public_view(game.current_player)
+        for plan in plans(view):
+            for seed in range(6):
+                sim = determinize(view, Random(seed))
+                play(sim, plan)
+                owed += sim.state.phase == Phase.FREE_ROAD
+    assert owed
