@@ -7,7 +7,7 @@ from torch import Tensor, nn
 
 from catan.engine import ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE
 from .encode import INPUT_SIZE, TRADE_INPUT_SIZE, TILES, VERTICES
-from .search import JointSearch, SearchConfig
+from .search import SearchConfig, load_config
 from .trader_install_config import trade_mode, trade_settings
 
 
@@ -88,8 +88,7 @@ def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:
     model = PolicyValue(data["hidden"], **data.get("arch", {}))
     model.trade_settings = trade_settings(data)
     if data.get("search"):
-        config = JointSearch if data["search"].get("joint") else SearchConfig
-        model.search = config(**data["search"])
+        model.search = load_config(data["search"])
     model.trade_search = trade_mode(data.get("trade_search"), learned=model.trades,
                                    planner=model.search is not None)
     model.load_state_dict(data["model"])

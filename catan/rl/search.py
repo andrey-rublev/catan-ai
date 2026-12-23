@@ -81,6 +81,32 @@ class JointSearch(SearchConfig):
             raise ValueError("Invalid joint search settings")
 
 
+@dataclass(frozen=True)
+class TurnSearch(JointSearch):
+    """Opt-in whole-turn comparison after the usual choice. JointSearch serializes unchanged."""
+
+    turns: Literal[True] = True
+    plan_limit: int = 120  # distinct positions listed
+    plan_keep: int = 6  # plans kept by the network, then by the first rollouts
+    plan_worlds: int = 4  # first paired rollouts, before keeping half
+    plan_final: int = 8  # further rollouts for the remaining plans
+    plan_errors: float = 1.5  # standard errors a plan must lead by
+    plan_lead: float = .01
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.turns is not True or self.plan_limit < 2 or self.plan_keep < 2
+                or self.plan_worlds < 1 or self.plan_final < 2
+                or not 0 <= self.plan_errors < float("inf") or not 0 <= self.plan_lead <= 1):
+            raise ValueError("Invalid turn plan settings")
+
+
+def load_config(values: dict) -> SearchConfig:
+    """Rebuild the settings class recorded in a checkpoint."""
+    kind = TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
+    return kind(**values)
+
+
 def determinize(view: PublicView, rng: Random) -> Game:
     """Reconstruct a fresh world using only a snapshot and independent entropy."""
     p = view.player
@@ -331,6 +357,9 @@ class SearchBot:
             choice = race(self, view, candidates, scores, rng)
             if choice == A.ROLL and cfg.endgame in MODES:
                 return redirect(view, moves, choice, cfg.endgame)
+            if isinstance(cfg, TurnSearch) and view.phase == Phase.MAIN:
+                from .turn_plans import improve
+                return improve(self, view, choice, rng)
             return choice
         leaves, indices = [], []
         for _ in range(cfg.samples):

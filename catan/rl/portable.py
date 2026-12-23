@@ -11,7 +11,7 @@ import numpy as np
 from catan.engine import ACTION_SPACE_SIZE, Game
 from .encode import INPUT_SIZE
 from .rollout import Weights, predict
-from .search import JointSearch, SearchConfig
+from .search import SearchConfig, load_config
 from .trader_install_config import HARD_ORDER, trade_mode, trade_settings
 from .trading import TradeBot
 
@@ -48,8 +48,7 @@ class PortableModel:
         if meta["version"] != 1 or sha256(path.read_bytes()).hexdigest() != meta["weights_sha256"]:
             raise ValueError("Invalid portable model or mismatched manifest")
         self.trade_settings = trade_settings(meta)
-        config = JointSearch if meta["search"].get("joint") else SearchConfig
-        self.search = config(**meta["search"])
+        self.search = load_config(meta["search"])
         self.trade_search = trade_mode(meta.get("trade_search"))
         with np.load(path, allow_pickle=False) as data:
             self.weights = dict(data)
