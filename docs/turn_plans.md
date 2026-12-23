@@ -1,7 +1,7 @@
 # Whole-turn plans
 
 Measured 2026-12-23 with v7a-trader, trades on. **Status: the `fast` budget passed its screen and fits the time limit. The release
-gate is running (`runs/turns-v7a`). Not installed; the Hard AI is unchanged until the gate passes.**
+gate is running (`runs/turns-v7a-r2`). Not installed; the Hard AI is unchanged until the gate passes.**
 
 **The planner often misses better whole turns. Choosing among them won 28.25% against three Hard AIs (339/1200, 95% 25.8-30.9%) at
 47-48 ms p95 per build decision on the laptop. The gate allows 50 ms.** Sections 1 and 2 are the first version, before the speed work in section 3.
@@ -91,9 +91,19 @@ halved in rounds until two are left, and the search stops early when no plan is 
   slowest whole-turn searches (about 45-57 ms). A faster opening search would give no margin unless it got below 50 ms itself.
 - Without pinning, the same laptop reads about 70 ms. Compare only pinned numbers.
 
+## The first gate run crashed
+
+`runs/turns-v7a` stopped with 1,798 of 1,800 boards saved: `Illegal action 1 in phase FREE_ROAD`. Plans are listed in one hidden world. There,
+buying a card, playing Road Building and placing one road can win if the card is a point. In other worlds nobody has won and the second free road
+is still owed, so passing is illegal. `play` now leaves such a turn open and the rollout bot places the road. Only comparisons that used to crash change.
+Both missing boards now finish, and a test covers the case.
+
+The gate refuses changed code, so it was restarted from zero as `runs/turns-v7a-r2` with the same rule and seeds. The first run's wins were
+never added up. Its boards should reappear unchanged; the first 26 did.
+
 ## Next
 
-1. Read `runs/turns-v7a/result.json`. On a pass, install `runs/turns-v7a/best.pt` as in the roadmap. On a miss, keep it off and do not rerun the gate
+1. Read `runs/turns-v7a-r2/result.json`. On a pass, install `runs/turns-v7a-r2/best.pt` as in the roadmap. On a miss, keep it off and do not rerun the gate
    on other seeds.
 2. Use large turn plans as the teacher for v11, so the policy's shortlist contains these first moves.
 
