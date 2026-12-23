@@ -6,6 +6,7 @@ from random import Random
 import numpy as np
 
 from catan.engine import ACTION_SPACE_SIZE, Game, PublicView, bundle, decode
+from catan.engine.actions import ROLL
 from .policies import Policy, candidates
 from .views import RESOURCES, action_data
 
@@ -120,7 +121,7 @@ def sample(v: PublicView, rng: Random) -> Game:
     return sim
 
 
-def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, float]]:
+def shortlist(policy: Policy, v: PublicView, legal: list[int]) -> list[int]:
     """Use Hard's actual pick, then compare policy candidates on paired sampled worlds."""
     rng = Random(7301 + 100 * v.turn + v.setup_index * 4 + v.player)
     world = sample(v, rng)
@@ -133,18 +134,34 @@ def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, 
     logits, _ = network(policy, [v])
     ranked = sorted(legal, key=lambda i: float(logits[i]) if i < len(logits) else -np.inf,
                     reverse=True)
-    candidates = list(dict.fromkeys([pick, *ranked]))[:5]
-    scores = dict.fromkeys(candidates, 0.)
-    leaves, ids = [], []
+    return list(dict.fromkeys([pick, *ranked]))[:5]
+
+
+def paired_step(sim: Game, action: int, dice: Random) -> None:
+    """Keep dice paired even if only one branch spends randomness on a steal."""
+    if action != ROLL:
+        sim.step(action)
+        return
+    state = sim.state
+    state.rng, dice = dice, state.rng
+    sim.step(action)
+    state.rng = dice
+
+
+def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples: int) -> np.ndarray:
+    """One row per independently sampled world, one column per candidate."""
     from catan.bots import HeuristicBot
+
     continuation = HeuristicBot(propose=False)
-    samples = 4
+    scores = np.empty((samples, len(moves)))
+    leaves, indices = [], []
     for trial in range(samples):
-        if trial:
-            world = sample(v, rng)
-        for move in candidates:
+        world = sample(v, rng)
+        dice_seed = rng.getrandbits(128)
+        for j, move in enumerate(moves):
             branch = world.clone()
-            branch.step(move)
+            dice = Random(dice_seed)
+            paired_step(branch, move, dice)
             # Search through the next opportunity to build, including replies
             # and forced actions. All branches start with the same dice stream.
             for _ in range(36):
@@ -154,18 +171,25 @@ def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, 
                 if (branch.current_player == v.player and state.pending_offer is None
                         and state.phase.name == "MAIN" and state.turn > v.turn):
                     break
-                moves = branch.legal_actions()
-                branch.step(continuation.act(branch, moves))
+                legal = branch.legal_actions()
+                paired_step(branch, continuation.act(branch, legal), dice)
             if branch.is_over:
-                scores[move] += int(branch.winner == v.player)
+                scores[trial, j] = branch.winner == v.player
             else:
                 leaves.append(branch.state.public_view(v.player))
-                ids.append(move)
+                indices.append((trial, j))
     if leaves:
-        for move, value in zip(ids, network(policy, leaves)[1]):
-            scores[move] += float(value)
-    others = sorted(candidates[1:], key=scores.get, reverse=True)
-    return [(i, round(scores[i] / samples, 5)) for i in [pick, *others[:2]]]
+        for index, value in zip(indices, network(policy, leaves)[1]):
+            scores[index] = value
+    return scores
+
+
+def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, float]]:
+    candidates = shortlist(policy, v, legal)
+    rng = Random(7301 + 100 * v.turn + v.setup_index * 4 + v.player)
+    means = paired(policy, v, candidates, rng, 4).mean(axis=0)
+    order = [0, *sorted(range(1, len(candidates)), key=lambda j: -means[j])[:2]]
+    return [(candidates[j], round(float(means[j]), 5)) for j in order]
 
 
 def suggest(v: PublicView, legal: list[int], policy: Policy) -> dict:

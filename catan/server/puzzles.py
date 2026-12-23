@@ -14,7 +14,7 @@ import numpy as np
 
 from catan.bots import HeuristicBot
 from catan.engine import ACTION_SPACE_SIZE, Game, Phase, PublicView, decode
-from catan.engine.actions import ROLL
+from .coach import paired_step
 from .views import RESOURCES
 
 if TYPE_CHECKING:
@@ -78,12 +78,7 @@ def chances(view: PublicView, legal: list[int]) -> dict[int, float]:
                     if s.turn >= end and s.turn_player == p and s.phase == Phase.MAIN:
                         break
                     action = planner.fast.act(sim, sim.legal_actions())
-                    if action == ROLL:
-                        s.rng, dice = dice, s.rng
-                        sim.step(action)
-                        s.rng, dice = dice, s.rng
-                    else:
-                        sim.step(action)
+                    paired_step(sim, action, dice)
                 if sim.is_over:
                     totals[j] += sim.winner == p
                 else:
