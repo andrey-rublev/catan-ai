@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, History, Upload } from 'lucide-react'
+import { PrivateReview } from './GameReview'
 import { Scorebook, Awards, type Recap } from './Recap'
 import { Board } from './Board'
 import { Coach, percent, type Advice } from './Coach'
 import { Modal } from './Modal'
 import { Journal } from './Standings'
-import { colors, names, type Frame, type BoardData } from './types'
+import { colors, names, type Frame, type Session, type BoardData } from './types'
 
 type Result = Pick<Frame, 'colors' | 'winner'> & { id: string; date: string; scores: number[] }
 type Summary = Result & { turn: number; moves: number }
@@ -274,7 +275,17 @@ function Chart({
   )
 }
 
-export function Analysis({ game, open, s }: { game: string; open: Open; s: Frame }) {
+export function Analysis({
+  game,
+  open,
+  s,
+  tokens,
+}: {
+  tokens?: Session['tokens']
+  game: string
+  open: Open
+  s: Frame
+}) {
   const { data, failed } = useReplay(game)
   const [index, setIndex] = useState<number>()
   const scores = (
@@ -297,20 +308,23 @@ export function Analysis({ game, open, s }: { game: string; open: Open; s: Frame
     )
   const last = data.steps.length - 1
   return (
-    <div className="recap-grid">
-      {data.recap ? <Scorebook game={data} /> : scores}
-      <div className="analysis">
-        <Chart game={data} index={index ?? last} inspect={setIndex} jump={(i) => open(data, i)} />
-        {data.recap && <Awards game={data} jump={(i) => open(data, i)} />}
-        <div className="flex gap-4 items-center">
-          <button className="secondary grow" onClick={() => open(data, index ?? 0)}>
-            <History size={16} />
-            Replay game
-          </button>
-          <Export id={game} />
+    <>
+      {tokens && <PrivateReview game={data} tokens={tokens} />}
+      <div className="recap-grid">
+        {data.recap ? <Scorebook game={data} /> : scores}
+        <div className="analysis">
+          <Chart game={data} index={index ?? last} inspect={setIndex} jump={(i) => open(data, i)} />
+          {data.recap && <Awards game={data} jump={(i) => open(data, i)} />}
+          <div className="flex gap-4 items-center">
+            <button className="secondary grow" onClick={() => open(data, index ?? 0)}>
+              <History size={16} />
+              Replay game
+            </button>
+            <Export id={game} />
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 

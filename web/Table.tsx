@@ -23,6 +23,7 @@ import { usePlayback } from './playback'
 import { Settings } from './Preferences'
 import { Tutorial, type Guide } from './Tutorial'
 import { Coach, useCoach } from './Coach'
+import { Handoff } from './GameReview'
 import { Analysis, type Open } from './History'
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
@@ -205,6 +206,7 @@ export function Table({
           guide={guide}
           game={session.id}
           token={token}
+          reviewTokens={session.guest || local[0] === null ? undefined : session.tokens}
           coach={coach}
           dismissCoach={dismissCoach}
           open={open}
@@ -216,28 +218,18 @@ export function Table({
         />
       ) : (
         <main className="waiting" key={next}>
-          <div className="paper handoff" role="status">
-            <div className="seal" style={{ background: colors[state.colors[next]] }}>
-              <UsersRound size={32} />
-            </div>
-            <small>Pass the device · Seat {next + 1}</small>
-            <h2>Pass to {names[state.colors[next]]}</h2>
-            <p>Only {names[state.colors[next]]} should see this hand.</p>
-            <button
-              autoFocus
-              className="primary"
-              onClick={() => {
-                if (next !== state.player) {
-                  reset()
-                  setStatus('Switching seats…')
-                  setToken(keys[local.indexOf(next)])
-                }
-                setReady(true)
-              }}
-            >
-              Show my hand <ArrowRight />
-            </button>
-          </div>
+          <Handoff
+            seat={next}
+            color={state.colors[next]}
+            show={() => {
+              if (next !== state.player) {
+                reset()
+                setStatus('Switching seats…')
+                setToken(keys[local.indexOf(next)])
+              }
+              setReady(true)
+            }}
+          />
         </main>
       )}
       {error && (
@@ -540,6 +532,7 @@ export function Game({
   guide,
   shared = false,
   token = '',
+  reviewTokens,
   coach = false,
   dismissCoach,
   open,
@@ -562,6 +555,7 @@ export function Game({
   guide?: Guide
   shared?: boolean
   token?: string
+  reviewTokens?: Session['tokens']
   dismissCoach?: () => void
   coach?: boolean
   open?: Open
@@ -973,7 +967,7 @@ export function Game({
             )
           }}
         >
-          <Analysis game={game} open={open} s={s} />
+          <Analysis tokens={reviewTokens} game={game} open={open} s={s} />
         </Finish>
       )}
     </main>

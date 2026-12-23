@@ -237,3 +237,40 @@ dialog.paper:has(.recap-heading) {
   background: #153448;
   color: white;
 }
+
+.decisions {
+  margin-top: 14px;
+}
+.decisions small,
+.decisions .moment span {
+  display: block;
+}
+.decisions small {
+  font-size: 0.875rem;
+  color: #385665;
+  font-weight: 650;
+}
+.decisions .moment {
+  justify-content: space-between;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  margin-top: 6px;
+}
+dialog.paper:has(> .decision-board) {
+  width: min(94vw, 660px);
+}
+.decision-board {
+  position: relative;
+  background: #103d52 url(/sea.svg);
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.decision-board .island {
+  min-height: 0;
+  max-height: 54dvh;
+}
+dialog .handoff {
+  width: 100%;
+  padding: 10px;
+  box-shadow: none;
+}
