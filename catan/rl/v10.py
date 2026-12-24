@@ -49,7 +49,7 @@ def _checkpoint(logs: Path, source: Path, player: Champion, selected: dict) -> s
         raise ValueError("Champion SHA-256 mismatch")
     data = torch.load(BytesIO(raw), map_location="cpu", weights_only=True)
     values = selected["parameters"]
-    data.update(search=asdict(planner(values)), trade_search="tuned",
+    data.update(search=asdict(planner(values, player.search)), trade_search="tuned",
                 trade_settings=settings(values), metrics={"v10": selected})
     save(data, logs / "best.pt")
     return "best.pt"

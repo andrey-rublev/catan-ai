@@ -9,6 +9,7 @@ import torch
 from catan.engine import Game, actions as A
 from catan.rl import portable, release_gate, v8, v8_play, v9, v10
 from catan.rl.agent import NeuralBot
+from catan.rl.search import TurnSearch
 from catan.rl.trading import room_moves
 from catan.rl.v7 import _digest, _read, check_ranges
 from catan.rl.v8_policy import PLAN, TRADE, parameters
@@ -59,6 +60,27 @@ def check_center(path: Path, folder: Path, expected: dict) -> None:
             return
         game.step(action)
     pytest.fail("No trade decision reached")
+
+
+def test_turn_plan_champion(tmp_path: Path) -> None:
+    """Tuning a champion with turn plans keeps them, in play and in the promoted checkpoint."""
+    torch.set_num_threads(1)
+    turns = _read(Path("docs/turn_plans.json"))
+    source = tmp_path / "turns" / "best.pt"
+    source.parent.mkdir()
+    release_gate._prepare(SOURCE, source, turns=turns)
+    check_center(source, tmp_path, parameters({}))
+
+    champion = Champion.export(source, tmp_path / "champion.npz")
+    point = {"prior": 1., "margin": 1.}
+    values = champion.decode(point)
+    selected = dict(source_sha256=_digest(source), parameters=values)
+    v10._checkpoint(tmp_path, source, champion, selected)
+    released = NeuralBot(tmp_path / "best.pt", trades=True).model.search
+    for search in (build(champion, point).planner.config, released):
+        assert isinstance(search, TurnSearch)
+        assert {k: getattr(search, k) for k in turns} == turns
+        assert search.prior == values["prior"] != champion.search.prior
 
 
 def test_synthetic_promotion_and_centers(tmp_path: Path, monkeypatch) -> None:

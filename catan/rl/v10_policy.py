@@ -1,10 +1,10 @@
 """Released policies and champion-relative v8 probes in spawned workers."""
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from unittest.mock import patch
 
 from . import portable, v8_play
-from .search import JointSearch, SearchConfig
+from .search import JointSearch, SearchConfig, TurnSearch
 from .trader_install_config import PLAN_BOUNDS, TRADE_BOUNDS
 from .trading import TradeBot
 from .v8_play import board as play_board
@@ -13,6 +13,7 @@ from .v8_policy import PLAN, SCALES, TRADE, parameters
 PLANNER = SearchConfig(samples=5, draft=True, adaptive=True, forecast=True,
                        balanced_opening=True, endgame=True)
 BOUNDS = TRADE_BOUNDS | PLAN_BOUNDS
+TURNS = {f.name for f in fields(TurnSearch)} - {f.name for f in fields(JointSearch)}
 
 
 @dataclass(frozen=True)
@@ -30,9 +31,9 @@ class Champion:
         if model.trade_search == "tuned":
             center.update({k: model.trade_settings[k] for k in TRADE})
             center.update({k: getattr(model.search, k) for k in PLAN})
-            expected = planner(center)
+            expected = planner(center, model.search)
         elif model.trade_search == "selective":
-            expected = PLANNER
+            expected = planner(center, model.search) if isinstance(model.search, TurnSearch) else PLANNER
         else:
             raise ValueError("Expected a selective or tuned trader")
         if model.search != expected:
@@ -49,8 +50,12 @@ class Champion:
         return values
 
 
-def planner(values: dict) -> JointSearch:
-    return JointSearch(**(asdict(PLANNER) | {k: values[k] for k in PLAN}))
+def planner(values: dict, champion: SearchConfig) -> JointSearch:
+    """Tuned values on the stock planner. A champion's whole-turn search stays as released."""
+    tuned = asdict(PLANNER) | {k: values[k] for k in PLAN}
+    if isinstance(champion, TurnSearch):
+        return TurnSearch(**tuned, **{k: getattr(champion, k) for k in TURNS})
+    return JointSearch(**tuned)
 
 
 def settings(values: dict) -> dict:
@@ -62,7 +67,7 @@ def build(player: Champion, point: dict | None) -> TradeBot:
         return portable.PortableBot(player.weights).trader
     values = player.decode(point)
     model = portable.PortableModel(player.weights)
-    return TradeBot(model.cpu_weights(), planner(values), trade_search="tuned",
+    return TradeBot(model.cpu_weights(), planner(values, player.search), trade_search="tuned",
                     trade_settings=settings(values))
 
 
