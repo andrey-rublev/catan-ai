@@ -189,6 +189,32 @@ def match(seed: int) -> dict:
     return dict(seed=seed, rows=wins)
 
 
+def spread(seeds: range, workers: int, path: Path | None, job, *args) -> list[dict]:
+    """Run ``job(seed, *args)`` for every seed. Results are kept in ``path``, so an interrupted run resumes."""
+    done = [json.loads(x) for x in path.read_text().splitlines()] if path and path.exists() else []
+    seen = {g["seed"] for g in done}
+    with worker_pool(workers) as pool:
+        jobs = [pool.submit(job, s, *args) for s in seeds if s not in seen]
+        for n, future in enumerate(as_completed(jobs), 1):
+            row = future.result()
+            if path:
+                done.append(row)
+                with path.open("a") as file:
+                    file.write(json.dumps(row) + "\n")
+            if n % 20 == 0:
+                print(n, flush=True)
+    return done
+
+
+def tally(step: str, done: list[dict]) -> dict:
+    values = [x for g in done for x in g["rows"]]
+    mean, width = clustered(values, [g["seed"] for g in done for _ in g["rows"]])
+    if step == "judge":
+        return dict(positions=len(values), points_per_100_turns=round(1e4 * mean, 1), ci95=round(1e4 * width, 1))
+    wins = int(sum(values))
+    return dict(wins=wins, games=len(values), rate=mean, by_board=width, wilson=wilson(wins, len(values)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=("collect", "fit", "judge", "match"))
@@ -207,29 +233,13 @@ def main() -> None:
         result = fit(args.epochs, args.lr, OUT / f"{name}.npz", args.limit)
         args.step = f"fit-{args.limit}" if args.limit else "fit"
     else:
-        path = OUT / f"{args.step}.jsonl"
-        done = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
-        seen, first = {g["seed"] for g in done}, args.seed or SEEDS[args.step]
-        with worker_pool(args.workers) as pool:
-            todo = [s for s in range(first, first + args.games) if s not in seen]
-            jobs = [pool.submit(collect, s) if args.step == "collect" else pool.submit(match, s) if args.step == "match"
-                    else pool.submit(judge, s, args.rate, args.playouts) for s in todo]
-            for n, job in enumerate(as_completed(jobs), 1):
-                if args.step == "collect":
-                    job.result()
-                else:
-                    done.append(job.result())
-                    with path.open("a") as file:
-                        file.write(json.dumps(done[-1]) + "\n")
-                if n % 20 == 0:
-                    print(n, flush=True)
+        first = args.seed or SEEDS[args.step]
+        job = {"collect": (collect,), "judge": (judge, args.rate, args.playouts), "match": (match,)}[args.step]
+        path = None if args.step == "collect" else OUT / f"{args.step}.jsonl"
+        done = spread(range(first, first + args.games), args.workers, path, *job)
         if args.step == "collect":
             return
-        values = [x for g in done for x in g["rows"]]
-        mean, width = clustered(values, [g["seed"] for g in done for _ in g["rows"]])
-        result = (dict(positions=len(values), points_per_100_turns=round(1e4 * mean, 1), ci95=round(1e4 * width, 1))
-                  if args.step == "judge" else dict(wins=int(sum(values)), games=len(values), rate=mean, by_board=width,
-                                                    wilson=wilson(int(sum(values)), len(values))))
+        result = tally(args.step, done)
     (OUT / f"{args.step}.json").write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
 
