@@ -74,10 +74,43 @@ Data is the visible limit. The network overfits after one pass, and every doubli
 
 Lower error alone may not be enough: the probe's gain needs the *difference* between two turns of one position, a smaller and harder target.
 
+## Training on differences: learned much more, still no gain in games
+
+`tools/value_gaps.py` ([task 52](../tasks/52_value_gaps.md)) trains on groups of up to 5 turns of one position, played out on shared hidden cards and
+dice, and adds the squared error of the differences within a group to the loss. It also shows each position under a random one of the board's six
+rotations and reflections that keep the harbours in place. Rules were fixed before the first training game. 1,400 games from seed
+2,480,000,000,000 (1,050 to fit, 150 to choose, 200 to test), plus the refit's 1,000.
+
+Share of the error in the differences between turns that each network explains, choosing games, best of 8 passes:
+
+| Loss | As dealt | With symmetry |
+| --- | ---: | ---: |
+| Plain | 8.8% | 12.0% |
+| Differences x 10 | 11.3% | 14.1% |
+| Differences x 40 | 11.6% | 13.8% |
+| Differences x 10 and the refit's games (chosen) | | **14.9%** |
+
+Without the refit's games, a quarter, half and all of the data explained 10.8%, 11.8% and 14.1%.
+
+| Check of the chosen network | Result | Needed |
+| --- | ---: | ---: |
+| Test games, differences explained; the earlier refit explains 9.8% | 15.8%, lead 6.0 points (4.9-7.4) | lead above 0 |
+| Offline, 814 fresh positions, win points per 100 turns | +47.7 +- 24.2 | |
+| **Real games against three Hard AIs, seeds from 2,482,000,000,000 (primary)** | **588/2,400 = 24.50%** (95% Wilson 22.8-26.3%) | 26.5% |
+
+**Missed.** Nothing is installed.
+
+- The offline check scores turns by HeuristicBot playouts, which is also what the network was taught. It got better at that and won no more games. The
+  likely reason is the target: what wins against HeuristicBots is not what wins against Hard AIs. This is not proven, since the match alone cannot
+  rule out a gain of about one point.
+- Offline gains scored by HeuristicBot playouts should no longer be used to choose value networks.
+- Symmetry helps whatever the target is. Today's network moves by about 4 points when the same position is turned or mirrored, which can only be
+  error. (That figure is from two games.) Averaging its six answers, with no training at all, explains 4.5% of the error in differences.
+
 ## Next
 
-The PC repeats the refit once with 8,000 games after v9a, about two hours including the match. Same recipe with 2 passes, same 26.5% bar, new match
-seeds from 2,474,000,000,000. If that misses too, stop adding data to this recipe and train on the differences: `tasks/52_value_gaps.md`.
+The averaged network, and symmetry in training: `tasks/53_symmetry.md`. The PC still repeats the first refit with 8,000 games after v9a, as fixed
+earlier, with the same 26.5% bar and match seeds from 2,474,000,000,000. After this result it is not expected to pass.
 
 ## Reproduce
 
@@ -88,4 +121,8 @@ seeds from 2,474,000,000,000. If that misses too, stop adding data to this recip
 .venv\Scripts\python.exe tools/value_refit.py judge --games 60
 .venv\Scripts\python.exe tools/value_refit.py match --games 600
 .venv\Scripts\python.exe tools/value_refit.py fit --limit 450 --epochs 1
+.venv\Scripts\python.exe tools/value_gaps.py collect --games 1400
+.venv\Scripts\python.exe tools/value_gaps.py fit
+.venv\Scripts\python.exe tools/value_gaps.py judge --games 60
+.venv\Scripts\python.exe tools/value_gaps.py match --games 600
 ```
