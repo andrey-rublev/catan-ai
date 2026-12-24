@@ -23,10 +23,10 @@ from catan.rl.evaluate import wilson
 from catan.rl.portable import PortableModel
 from catan.rl.search import TurnSearch
 from catan.rl.trade_search_gate import SharedPlanner
-from catan.rl.trader_install_config import HARD_ORDER
 from catan.rl.trading import TradeBot, room_moves
 from catan.rl.train import worker_pool
 
+BASE = "v7a-trader"  # The model without turn plans that docs/turn_plans.md measures against.
 BUDGETS = {
     "tiny": dict(plan_limit=60, plan_keep=4, plan_worlds=3, plan_final=6),
     "small": dict(),
@@ -38,7 +38,7 @@ BUDGETS = {
 
 @lru_cache(None)
 def build(name: str) -> TradeBot:
-    model = PortableModel(ROOT / "checkpoints" / HARD_ORDER[0] / "hard.npz")
+    model = PortableModel(ROOT / "checkpoints" / BASE / "hard.npz")
     search = model.search
     if name != "hard":
         search = TurnSearch(**asdict(search), **BUDGETS[name])

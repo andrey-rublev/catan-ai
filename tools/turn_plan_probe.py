@@ -29,17 +29,17 @@ import numpy as np
 from catan.engine import ACTION_SPACE_SIZE, Game, Phase, actions as A
 from catan.rl.portable import PortableBot
 from catan.rl.search import SearchBot
-from catan.rl.trader_install_config import HARD_ORDER
 from catan.rl.trading import room_moves
 from catan.rl.train import worker_pool
 from catan.rl.turn_plans import MAX_PLANS, evaluate, plans
 
+BASE = "v7a-trader"  # The model without turn plans that docs/turn_plans.md measures against.
 FOREVER = 10 ** 9
 
 
 @lru_cache(None)
 def bots():
-    trader = PortableBot(ROOT / "checkpoints" / HARD_ORDER[0] / "hard.npz").trader
+    trader = PortableBot(ROOT / "checkpoints" / BASE / "hard.npz").trader
     base = trader.planner
     return trader, base, SearchBot(base.weights, replace(base.config, samples=4 * base.config.samples))
 
