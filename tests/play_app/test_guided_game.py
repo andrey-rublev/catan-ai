@@ -137,7 +137,9 @@ def test_play(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             # player's cards, legal moves, or analysis.
             press("Lobby")
             press("Return to lobby")
-            press("Hot-seat")
+            # The lobby comes back with the hot-seat table for two.
+            expect(page.get_by_label("Seat 2 player")).to_have_value("local")
+            press("4 players")
             page.get_by_label("Seat 3 player").select_option("local")
             page.get_by_label("Seat 2 player").select_option("random")
             press("Settings")

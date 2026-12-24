@@ -14,6 +14,8 @@ Select **Guided game**, choose your opponents and press **Start game**. Follow t
 
 **Hot-seat** starts with two local humans. Set two to four seats, choose **Local human** for each extra person and select bots for any remaining seats. Hard requires four seats and a compatible local checkpoint. The roster identifies fallbacks. A pass screen asks the next human to reveal their hand, including after a reload or when responding to a trade. Only public board information stays visible during bot moves. The shared browser holds all local tokens. Use [separate invitations](ui.md) for players who need separate access.
 
+The lobby reopens with the players, colors and rules of the last game started in this browser, on a new island. After a game, **Play again** opens the same table on a new island and **Same island** keeps the board but deals new dice and cards. **Change setup** returns to the lobby. Friends need a new invitation. Guests, and games saved before this existed, only get **Play again**, which opens the lobby.
+
 **Settings** saves the AI pause, animation level, synthesized sounds, palette and end-turn warning in this browser. Reduced motion overrides animations. Sounds and warnings start off. Local players can change speed midgame. The server keeps its short pause for trade replies. Coach, [History and replays](coach_ui.md) use their existing controls and file formats.
 
 ## Local profile
