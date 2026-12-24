@@ -1,0 +1,43 @@
+# Values learned from games between Hard AIs (`rl_v11`)
+
+`tools/hard_values.py` ([task 54](../tasks/54_hard_values.md)). Better values are worth a lot, but values taught by HeuristicBot playouts won no games
+([value_probe.md](value_probe.md)). This run teaches them from games that four trading Hard AIs finish. The rules were fixed in the file before the
+first training game. **No result yet.**
+
+## How it works
+
+- At each turn of a Hard AI game, one of the turns the search would keep is carried out, HeuristicBots play one round, and that is where the search
+  would ask for a value. Four `v7a-trader` seats then finish the game once, on freshly dealt hidden cards.
+- The label is simply who won. Each position is turned by a random board symmetry on every pass.
+- One turn per position, not several. Nearly all the time goes into finishing games, so more boards cost nothing extra.
+- Two starts, today's network and the HeuristicBot-taught one. One training seed in 12 chooses between them.
+
+## When it stops
+
+After 6 hours the new network must have less squared error than today's on held-out games, with the whole 95% interval above zero.
+
+**Today's network is recalibrated first.** The probe found it about 2 points too hopeful. Learning that alone would lower the error, but it raises every
+turn alike and chooses no better turns. The rule in the task did not guard against this.
+
+It must also have less error than the HeuristicBot-taught network. That one is a possible start, and unchanged it could pass although it already lost
+its match (24.5%).
+
+If it goes on, it collects for 19 hours in all, fits again and plays 600 boards x 4 seats against three Hard AIs. Bar: 26.5%.
+
+## Cost
+
+One finish takes about 1.5 s on one laptop core, less late in the game, and a game gives about 47 positions.
+
+## Running it
+
+The laptop collects the held-out games (seeds from 2,500,000,000,000) and then training games from 2,501,500,000,000. The PC takes training games
+from 2,501,000,000,000. Copy only the `.npz` files from one computer to the other: `clock.json` counts the hours of its own computer.
+
+On the PC, `runs\handover-v11.cmd` waits for the value refit's match, unpacks `runs\staged-v11.tar` and calls `runs\run-v11a.cmd`. If that finds no better
+network it calls `runs\run-v10a.cmd` ([rl_v10.md](rl_v10.md)) for `v7a-turns`. After a reboot start `handover-v11.cmd` again. Every step resumes.
+
+```powershell
+.venv\Scripts\python.exe tools/hard_values.py collect --check --hours 2.5
+.venv\Scripts\python.exe tools/hard_values.py report
+.venv\Scripts\python.exe tools/hard_values.py run --workers 28
+```
