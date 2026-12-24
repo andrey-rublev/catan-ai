@@ -1,10 +1,18 @@
 # Whole-turn plans
 
-Measured 2026-12-23 with v7a-trader, trades on. **Status: the `fast` budget passed its screen and fits the time limit. The release
-gate is running (`runs/turns-v7a-r2`). Not installed; the Hard AI is unchanged until the gate passes.**
+**The `fast` budget passed its release gate on 2026-12-23 and is the Hard AI, installed as `v7a-turns`.** It is v7a-trader with unchanged
+weights and trade rules, plus the search described here. "Hard AI" and "champion" below still mean v7a-trader.
 
-**The planner often misses better whole turns. Choosing among them won 28.25% against three Hard AIs (339/1200, 95% 25.8-30.9%) at
-47-48 ms p95 per build decision on the laptop. The gate allows 50 ms.** Sections 1 and 2 are the first version, before the speed work in section 3.
+| Gate (`runs/turns-v7a-r2`, seeds from 2,440,000,000,000, now spent) | Wins | Rate | 95% Wilson |
+| --- | ---: | ---: | ---: |
+| v7a-turns vs three v7a-traders | 1,330/4,800 | **27.71%** | 26.46-28.99% |
+| v7a-turns vs three heuristics | 1,357/2,400 | 56.54% | 54.55-58.51% |
+| v7a-trader vs three heuristics, same boards | 1,305/2,400 | 54.38% | 52.38-56.36% |
+
+p95 on one pinned laptop core: 42.3 ms for trades and 48.1 ms for builds; the limit is 50. The win totals were recounted from the 1,800 board files.
+The checkpoint SHA-256 is `a2d7f88906948c2400b28895d84bf6f4f73ca751e157ad1e292107e820454f35`.
+
+Sections 1 and 2 are the first version, before the speed work in section 3.
 
 ## 1. Headroom probe: passed
 
@@ -103,9 +111,9 @@ never added up. Its boards should reappear unchanged; the first 26 did.
 
 ## Next
 
-1. Read `runs/turns-v7a-r2/result.json`. On a pass, install `runs/turns-v7a-r2/best.pt` as in the roadmap. On a miss, keep it off and do not rerun the gate
-   on other seeds.
-2. Use large turn plans as the teacher for v11, so the policy's shortlist contains these first moves.
+Use large turn plans as the teacher for v11, so the policy's shortlist contains these first moves.
+
+The probe, budget and match tools always load v7a-trader, the model without turn plans, so these measurements stay repeatable.
 
 ## Reproduce
 

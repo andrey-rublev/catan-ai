@@ -37,10 +37,10 @@ $env:TIDEHOLD_BENCHMARK = "1"
 To play whole games against a build, run the command below with port 8000 free. It copies the app to a path with a space, hides Python, starts from an empty profile and plays three games at once by mouse, touch and keyboard. It takes about a minute.
 
 ```powershell
-.venv\Scripts\python.exe packaging/play_check.py --app runs/release/dist/Tidehold
+.venv\Scripts\python.exe packaging/play_check.py --app runs/release-v7a-turns/dist/Tidehold
 ```
 
-On 2026-12-23 the v7a-trader build started in 1.7 seconds and finished all three games in 63 to 71 turns, with no page errors or tracebacks and all three games saved. That run used the build machine, so a second PC remains unverified.
+On 2026-12-23 the v7a-turns build started in 1.7 seconds and finished all three games with no page errors or tracebacks and all three games saved. That run used the build machine, so a second PC remains unverified.
 
 The full suite passed all 315 tests. The parity test uses trading, three heuristic opponents and one rotating Hard seat on seeds 1729 through 1734. All 453 non-forced choices matched. The optional wall-clock check enforces p95 below 50 ms on an idle machine. An initial run measured 30.8 ms p95. With six background Python workers active, four normal-priority runs missed the target at 50.19, 53.02, 50.86 and 52.41 ms. Below-normal priority under load took 69.8-87.1 ms and pinning to one busy core took 119.2 ms. Search settings were identical throughout. Timing includes only move selection. The longest initial decision took 517 ms.
 
