@@ -19,10 +19,20 @@ After 6 hours the new network must have less squared error than today's on held-
 **Today's network is recalibrated first.** The probe found it about 2 points too hopeful. Learning that alone would lower the error, but it raises every
 turn alike and chooses no better turns. The rule in the task did not guard against this.
 
+**It must beat today's network without recalibration too** (added 2026-12-24, before any fit was judged). On the 963 held-out games (48,402 positions)
+today's network turned out to be well calibrated already: offset -0.03, slope 1.01. Recalibrating it on a few games only adds noise and makes it easier
+to beat. With 13 choosing games its error rose by 3.0 thousandths; with 100 it can still rise by 0.3.
+
 It must also have less error than the HeuristicBot-taught network. That one is a possible start, and unchanged it could pass although it already lost
 its match (24.5%).
 
 If it goes on, it collects for 19 hours in all, fits again and plays 600 boards x 4 seats against three Hard AIs. Bar: 26.5%.
+
+## What HeuristicBot playouts taught about Hard AI games
+
+Nothing measurable. On the held-out games `runs/value_gaps/value.npz` has 0.26 +- 0.38 thousandths less squared error than today's network as it is,
+although it moves the values by 4.3 points (RMS). That fits its lost match. The lead of 3.2 that `report` shows against the recalibrated network is the
+noise described above.
 
 ## Cost
 
