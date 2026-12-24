@@ -164,3 +164,23 @@ def test_a_plan_that_wins_only_with_a_bought_point_is_playable_without_it():
                 play(sim, plan)
                 owed += sim.state.phase == Phase.FREE_ROAD
     assert owed
+
+
+def test_a_separate_policy_ranks_main_phases_only(weights):
+    plain, same, other = (SearchBot(weights, JointSearch(**SMALL)) for _ in range(3))
+    same.main_policy = weights
+    # Only the ranking may change, so an unusable value layer must have no effect.
+    other.main_policy = {**weights, "policy.bias": weights["policy.bias"] + range(len(weights["policy.bias"])),
+                         "value.bias": weights["value.bias"] * float("nan")}
+    game, changed = Game.new(4, seed=8), 0
+    while not game.is_over and game.state.turn <= 24:
+        moves = game.legal_actions()
+        usual = plain.act(game, moves)
+        assert same.act(game, moves) == usual
+        move = other.act(game, moves)
+        assert move in moves
+        if game.state.phase != Phase.MAIN:
+            assert move == usual
+        changed += move != usual
+        game.step(usual)
+    assert changed

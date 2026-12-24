@@ -232,6 +232,8 @@ class SearchBot:
         self.joint = self.config if isinstance(self.config, JointSearch) else None
         self.fast = HeuristicBot()
         self.rollout_steps = self.config.rollout_steps
+        # Experiments may rank main-phase moves with other weights. Values always use self.weights.
+        self.main_policy: Weights | None = None
 
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
@@ -324,7 +326,8 @@ class SearchBot:
         order = TO_ENGINE[p]
         mask = np.zeros(len(order), dtype=bool)
         mask[moves] = True
-        logits, _ = predict(self.weights, encode(view).flat()[None], mask[order][None])
+        ranker = self.main_policy if self.main_policy and view.phase == Phase.MAIN else self.weights
+        logits, _ = predict(ranker, encode(view).flat()[None], mask[order][None])
         if self.joint and self.joint.temperature != 1:
             logits /= self.joint.temperature
         prob = np.exp(logits[0] - logits.max())
