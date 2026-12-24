@@ -51,3 +51,41 @@ Playout noise is subtracted from the error. Bias is the network minus Hard AI ga
 | 8 or more cards | 214 | 37.5% | 33.8% | +3.7 +- 2.3 | 12.0 |
 
 Errors are largest near the end of the game. The groups overlap and the small ones are uncertain. Open award races are not a special weakness.
+
+## Refit: too little learned, no gain in games
+
+`tools/value_refit.py` trains a separate value network, leaving the policy alone. 1,000 Hard AI games (seeds from 2,471,000,000,000) gave
+247,130 leaves, each played out 24 times by HeuristicBots. The target moves 0.54 of the way from the network to that average. The rules were
+fixed before the first training game; the match was raised from 300 to 600 boards after a timing test and before any judged game.
+
+| Check | Result | Needed |
+| --- | ---: | ---: |
+| Held-out error explained, best of 6 passes | 15.3% | |
+| Offline, 839 fresh positions, win points per 100 turns | +10.7 +- 16.8 | |
+| **Real games against three Hard AIs, seeds from 2,473,000,000,000 (primary)** | **607/2,400 = 25.29%** (95% Wilson 23.6-27.1%) | 26.5% |
+
+**Missed.** Nothing is installed, and a 20-hour `rl_v11` run is not justified by this.
+
+Data is the visible limit. The network overfits after one pass, and every doubling of the data helps by about the same amount (one pass each):
+
+| Training games | 110 | 225 | 450 | 900 |
+| --- | ---: | ---: | ---: | ---: |
+| Held-out error explained | 8.8% | 10.6% | 12.8% | 14.9% |
+
+Lower error alone may not be enough: the probe's gain needs the *difference* between two turns of one position, a smaller and harder target.
+
+## Next
+
+The PC repeats the refit once with 8,000 games after v9a, about two hours including the match. Same recipe with 2 passes, same 26.5% bar, new match
+seeds from 2,474,000,000,000. If that misses too, stop adding data to this recipe and train on the differences: `tasks/52_value_gaps.md`.
+
+## Reproduce
+
+```powershell
+.venv\Scripts\python.exe tools/value_probe.py --games 110
+.venv\Scripts\python.exe tools/value_refit.py collect --games 1000
+.venv\Scripts\python.exe tools/value_refit.py fit
+.venv\Scripts\python.exe tools/value_refit.py judge --games 60
+.venv\Scripts\python.exe tools/value_refit.py match --games 600
+.venv\Scripts\python.exe tools/value_refit.py fit --limit 450 --epochs 1
+```
