@@ -114,7 +114,7 @@ try {
   await button('Play').click()
   await button('Play again').waitFor({ timeout: 90000 })
   await shot('final', 1440, 900)
-  await button('Play again').click()
+  await button('Change setup').click()
   await page.locator('.setup').waitFor()
   assert.deepEqual(errors, [])
   console.log('Playback and final scores passed. No console errors.')

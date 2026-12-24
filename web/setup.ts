@@ -1,0 +1,56 @@
+import type { Setup } from './types'
+
+/** The lobby choices of the last game started in this browser. */
+export type Lineup = {
+  count: number
+  watch: boolean
+  roles: string[]
+  palette: number[]
+  touch: boolean
+  trades: boolean
+  model: string
+}
+
+const KEY = 'tidehold:lineup'
+export const initial = ['you', 'heuristic', 'heuristic', 'heuristic']
+const fresh: Lineup = {
+  count: 4,
+  watch: false,
+  roles: initial,
+  palette: [0, 1, 2, 3],
+  touch: false,
+  trades: true,
+  model: '',
+}
+
+export const randomSeed = () => Math.floor(Math.random() * 900000) + 100000
+
+/** Saved data can come from an older version, so anything unusable means a fresh lobby. */
+export function loadLineup(known: string[]): Lineup {
+  try {
+    const x = { ...fresh, ...JSON.parse(localStorage.getItem(KEY) || '{}') } as Lineup
+    const people = x.roles.slice(0, x.count).filter((r) => r === 'you').length
+    const usable =
+      [2, 3, 4].includes(x.count) &&
+      x.roles.length === 4 &&
+      x.roles.every((r) => known.includes(r)) &&
+      people === (x.watch ? 0 : 1) &&
+      (!x.watch || !x.roles.some((r) => r === 'local' || r === 'remote')) &&
+      [...x.palette].sort().join() === '0,1,2,3' &&
+      typeof x.model === 'string'
+    return usable ? x : fresh
+  } catch {
+    return fresh
+  }
+}
+
+export function saveLineup(lineup: Lineup) {
+  localStorage.setItem(KEY, JSON.stringify(lineup))
+}
+
+/** The same table again, on its own island or on a new one. */
+export const rematch = (setup: Setup, sameIsland: boolean, delay: number): Setup => ({
+  ...setup,
+  delay_ms: delay,
+  seed: sameIsland ? setup.seed : randomSeed(),
+})

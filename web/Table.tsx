@@ -30,7 +30,16 @@ import { Board } from './Board'
 import { QuickRules } from './Rules'
 import { Modal, Announcer } from './Modal'
 import { Trade, TradeReply, cardName } from './Trade'
-import { colors, label, names, resources, type Frame, type Move, type Session } from './types'
+import {
+  colors,
+  label,
+  names,
+  resources,
+  type Frame,
+  type Move,
+  type Session,
+  type Setup,
+} from './types'
 
 type Send = (data: object) => void
 type Act = (move: Move) => void
@@ -102,6 +111,7 @@ export function Table({
   session,
   guide,
   exit,
+  again,
   coach,
   dismissCoach,
   open,
@@ -112,8 +122,10 @@ export function Table({
   coach: boolean
   open: Open
   exit: () => void
+  again: (setup: Setup, sameIsland: boolean) => Promise<void>
 }) {
   const prefs = useContext(Settings)
+  const setup = session.setup
   const keys = Object.keys(session.tokens),
     local = Object.values(session.tokens)
   const hot = keys.length > 1
@@ -214,6 +226,7 @@ export function Table({
           shared={hot}
           send={send}
           exit={exit}
+          again={setup && ((sameIsland) => again(setup, sameIsland))}
           invite={Object.keys(session.invites).length ? () => setInvite(true) : undefined}
         />
       ) : (
@@ -539,6 +552,7 @@ export function Game({
   s,
   send,
   exit,
+  again,
   invite,
 }: {
   puzzle?: {
@@ -550,6 +564,7 @@ export function Game({
   s: Frame
   send: Send
   exit: () => void
+  again?: (sameIsland: boolean) => Promise<void>
   invite?: () => void
   game?: string
   guide?: Guide
@@ -960,6 +975,7 @@ export function Game({
         <Finish
           s={s}
           exit={exit}
+          again={again}
           close={() => {
             setShowSummary(false)
             requestAnimationFrame(() =>

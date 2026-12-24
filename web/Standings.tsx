@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Boxes, Layers, Route, ScrollText, Shield, UsersRound } from 'lucide-react'
 import { colors, label, levels, names, type Frame } from './types'
 import { Modal } from './Modal'
@@ -99,14 +100,29 @@ export function Journal({ s }: { s: Pick<Frame, 'log' | 'rev' | 'player' | 'seat
 export function Finish({
   s,
   exit,
+  again,
   close,
   children,
 }: {
   children: React.ReactNode
   s: Frame
   exit: () => void
+  /** Absent for guests and games from before the table's setup was saved. */
+  again?: (sameIsland: boolean) => Promise<void>
   close: () => void
 }) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  async function restart(sameIsland: boolean) {
+    setBusy(true)
+    setError('')
+    try {
+      await again!(sameIsland)
+    } catch (e) {
+      setError(String(e))
+      setBusy(false)
+    }
+  }
   const outcome =
     s.winner === null ? 'Draw' : s.winner === s.player ? 'You won!' : label(s, s.winner) + ' wins!'
   return (
@@ -117,11 +133,32 @@ export function Finish({
         <span>Turn {s.turn}</span>
       </div>
       {children}
-      <div className="flex gap-2">
-        <button className="secondary grow" onClick={close}>
+      {error && <p role="alert">{error}</p>}
+      <div className="rematch">
+        <button className="secondary" onClick={close}>
           View board
         </button>
-        <button className="primary grow" onClick={exit}>
+        {again && (
+          <>
+            <button className="secondary" onClick={exit}>
+              Change setup
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              title="Same players and island, new dice and cards"
+              onClick={() => restart(true)}
+            >
+              Same island
+            </button>
+          </>
+        )}
+        <button
+          className="primary"
+          disabled={busy}
+          title={again && 'Same players, new island'}
+          onClick={again ? () => restart(false) : exit}
+        >
           Play again
         </button>
       </div>

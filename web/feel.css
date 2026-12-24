@@ -4,6 +4,11 @@ dialog.paper:has(.recap-heading) {
   padding: 22px 26px;
   scrollbar-width: thin;
 }
+.rematch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
 .recap-heading {
   display: flex;
   align-items: center;

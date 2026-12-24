@@ -31,7 +31,8 @@ import { Library, Replay, type Archive } from './History'
 import { Board } from './Board'
 import { Puzzles } from './Puzzles'
 import { Table } from './Table'
-import { colors, levels, names, post, type Session, type BoardData } from './types'
+import { colors, levels, names, post, type Session, type Setup, type BoardData } from './types'
+import { initial, loadLineup, randomSeed, rematch, saveLineup } from './setup'
 
 import { Reference } from './Rules'
 import { Modal } from './Modal'
@@ -114,8 +115,6 @@ function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby
   )
 }
 
-const randomSeed = () => Math.floor(Math.random() * 900000) + 100000
-const initial = ['you', 'heuristic', 'heuristic', 'heuristic']
 const choices: Record<string, string> = {
   you: 'You',
   local: 'Local human',
@@ -133,30 +132,33 @@ function Lobby({
   guide: Guide
   delay: number
 }) {
-  const [count, setCount] = useState(4),
-    [watch, setWatch] = useState(false)
-  const [roles, setRoles] = useState(initial),
-    [palette, setPalette] = useState([0, 1, 2, 3])
+  const [last] = useState(() => loadLineup(Object.keys(choices)))
+  const [count, setCount] = useState(last.count),
+    [watch, setWatch] = useState(last.watch)
+  const [roles, setRoles] = useState(last.roles),
+    [palette, setPalette] = useState(last.palette)
   const [seed, setSeed] = useState(() => String(randomSeed())),
-    [touch, setTouch] = useState(false)
+    [touch, setTouch] = useState(last.touch)
   const [board, setBoard] = useState<BoardData>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
-  const [trades, setTrades] = useState(true)
+  const [trades, setTrades] = useState(last.trades)
   const [botGuide, setGuide] = useState(false)
   const [retry, setRetry] = useState(0)
   const seats = roles.slice(0, count)
   const hot = seats.includes('local')
   const hard = seats.includes('neural')
   const [models, setModels] = useState<string[]>([])
-  const [model, setModel] = useState('')
+  const [model, setModel] = useState(last.model)
   useEffect(() => {
     if (!hard) return
     const stop = new AbortController()
     fetch('/api/checkpoints', { signal: stop.signal })
       .then((r) => r.json())
-      .then((list) => {
-        if (!stop.signal.aborted) setModels(list)
+      .then((list: string[]) => {
+        if (stop.signal.aborted) return
+        setModels(list)
+        setModel((m) => (list.includes(m) ? m : ''))
       })
       .catch(() => {
         if (!stop.signal.aborted) setModels([])
@@ -189,18 +191,19 @@ function Lobby({
   async function start() {
     setBusy(true)
     try {
-      enter(
-        await post('games', {
-          seats: seats.map((r) => (['you', 'local', 'remote'].includes(r) ? 'human' : r)),
-          remote: seats.flatMap((v, i) => (v === 'remote' ? [i] : [])),
-          colors: palette,
-          delay_ms: delay,
-          seed: Number(seed),
-          separate_red: !touch,
-          player_trades: trades,
-          checkpoint: hard && model ? model : null,
-        }),
-      )
+      const setup: Setup = {
+        seats: seats.map((r) => (['you', 'local', 'remote'].includes(r) ? 'human' : r)),
+        remote: seats.flatMap((v, i) => (v === 'remote' ? [i] : [])),
+        colors: palette,
+        delay_ms: delay,
+        seed: Number(seed),
+        separate_red: !touch,
+        player_trades: trades,
+        checkpoint: hard && model ? model : null,
+      }
+      const game = await post('games', setup)
+      saveLineup({ count, watch, roles, palette, touch, trades, model })
+      enter({ ...game, setup })
     } catch (e) {
       setError(String(e))
       setBusy(false)
@@ -494,6 +497,10 @@ function App() {
     window.scrollTo(0, 0)
     setSession(game)
   }
+  async function again(setup: Setup, sameIsland: boolean) {
+    const next = rematch(setup, sameIsland, prefs.delay)
+    enter({ ...(await post('games', next)), setup: next })
+  }
   function exit() {
     history.replaceState(null, '', location.pathname)
     window.scrollTo(0, 0)
@@ -592,6 +599,8 @@ function App() {
           <Replay {...replay} />
         ) : session ? (
           <Table
+            key={session.id}
+            again={again}
             guide={guide}
             session={session}
             exit={exit}

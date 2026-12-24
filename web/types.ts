@@ -10,7 +10,19 @@ export type BoardData = {
   vertex_tiles: number[][]
 }
 export type Move = { id: number; kind: string; a: number; b: number; label: string }
+/** What the server needs to open a table. */
+export type Setup = {
+  seats: string[]
+  remote: number[]
+  colors: number[]
+  delay_ms: number
+  seed: number
+  separate_red: boolean
+  player_trades: boolean
+  checkpoint: string | null
+}
 export type Session = {
+  setup?: Setup
   guest?: boolean
   id: string
   tokens: Record<string, number | null>
