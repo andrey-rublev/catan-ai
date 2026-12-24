@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from catan.engine import ActionType, Board, Game, State, decode
 
+from .history import _archive_io
 from .policies import Policy, Seat
 from .views import describe, snapshot, turn_events
 
@@ -174,7 +175,7 @@ class Room:
         temp.write_text(json.dumps(dict(config=self.config.model_dump(), entropy=self.entropy,
                                         tokens=self.tokens, invites=self.invites, moves=self.history,
                                         paused=self.paused)), encoding="utf-8")
-        temp.replace(path)
+        _archive_io(lambda: temp.replace(path))
 
     @classmethod
     def load(cls, path: Path) -> Room:
