@@ -38,10 +38,12 @@ def test_noise_added_to_a_network_never_passes():
     assert hard.lead(data, noisy, data["value"])["ci95"][1] < 0
 
 
-@pytest.mark.parametrize("low, gain, old, answer", [(.1, 2., 1., True), (-.1, 2., 1., False), (.1, 2., 2., False)])
-def test_the_network_that_lost_its_match_cannot_pass_again(low, gain, old, answer):
-    result = dict(new=dict(primary=dict(gain=gain, ci95=[low, 4.])), heuristic_taught=dict(primary=dict(gain=old)))
-    assert hard.learned(result) is answer
+@pytest.mark.parametrize("low, plain, old, answer", [
+    (.1, .1, 1., True), (-.1, .1, 1., False), (.1, .1, 2., False),
+    (.1, -.1, 1., False)])  # Ahead only of a badly recalibrated network.
+def test_the_check_needs_every_comparison(low, plain, old, answer):
+    new = dict(primary=dict(gain=2., ci95=[low, 4.]), plain=dict(gain=2., ci95=[plain, 4.]))
+    assert hard.learned(dict(new=new, heuristic_taught=dict(primary=dict(gain=old)))) is answer
 
 
 def test_load_keeps_games_apart_and_skips_empty_ones(tmp_path):

@@ -9,9 +9,10 @@ Values taught by HeuristicBot playouts won no games (docs/value_probe.md). Fixed
   * Two starts: today's network and runs/value_gaps/value.npz. One training seed in 12 only chooses the start and pass.
   * CHECK, after 6 hours: squared error on held-out games that nothing else uses, against today's network, paired, with
     a 95% interval by game. Today's network is first recalibrated (offset and slope of its log-odds) on the choosing
-    games: it is about 2 points too hopeful, and removing that alone would not choose better turns. The run stops
-    unless the whole interval is above zero and the error is also below that of runs/value_gaps/value.npz, which
-    already lost its match and must not pass unchanged.
+    games: removing an offset alone would not choose better turns. With few choosing games that correction is noise
+    and makes today's network worse, so the new one must also beat today's as it is. The run stops unless both whole
+    intervals are above zero and the error is also below that of runs/value_gaps/value.npz, which already lost its
+    match and must not pass unchanged.
   * PRIMARY: collect up to 19 hours in all, fit again, then real games. One seat with the new values and ``fast`` turn
     plans against three Hard AIs (v7a-turns), 600 fresh boards x 4 seats. Worth a release gate if it wins at least 26.5%.
 
@@ -189,8 +190,9 @@ def train(name: str, data: dict, held: dict, epochs: int, lr: float) -> tuple[fl
 
 def learned(result: dict) -> bool:
     """The rule for going on after the first fit."""
-    new = result["new"]["primary"]
-    return new["ci95"][0] > 0 and new["gain"] > result["heuristic_taught"]["primary"]["gain"]
+    new = result["new"]
+    beats_today = all(new[k]["ci95"][0] > 0 for k in ("primary", "plain"))
+    return beats_today and new["primary"]["gain"] > result["heuristic_taught"]["primary"]["gain"]
 
 
 def report(networks: dict[str, dict]) -> dict:
