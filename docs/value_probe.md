@@ -109,8 +109,9 @@ Without the refit's games, a quarter, half and all of the data explained 10.8%, 
 
 ## Next
 
-The averaged network [missed too](symmetry.md), so the next target is games finished by Hard AIs: `tasks/54_hard_values.md`. The PC still repeats the first refit with 8,000 games after v9a, as fixed
-earlier, with the same 26.5% bar and match seeds from 2,474,000,000,000. After this result it is not expected to pass.
+The averaged network [missed too](symmetry.md), so the next target is games finished by Hard AIs: `tasks/54_hard_values.md`. The first refit repeated
+on the PC with 8,000 games (2026-12-24) explained 21.2% of the squared error on its held-out games, and the match **missed**: 581/2,400 = 24.21% (95% Wilson
+22.5-26.0%, bar 26.5%). No more data goes into this recipe. The three HeuristicBot-taught networks together won 1,776/7,200 = 24.67%.
 
 ## Reproduce
 

@@ -114,3 +114,8 @@ The four v9 tests passed in 12.33 s. The full suite finished with 432 passed, fi
 
 CUDA determinism and throughput, a physical reboot, real drift recovery, production screening, confirmation, PC latency and playing strength remain unverified. No production boards were used. The PC was not contacted.
 
+## Result of the PC run
+
+v9a finished on 2026-12-24 after 295 generations, 36 accepted, and **missed** its confirmation against three v7a-trader: 1251/4800 = 26.06% (95% Wilson
+24.84-27.32%, the lower bound had to exceed 25%). It won 55.04% against heuristics, v7a-trader 54.13% on the same boards. p95 was 12.6 ms for trades and
+19.9 ms for builds. Nothing was saved to `best.pt`, so the gate against v7a-turns was skipped and nothing is installed.
