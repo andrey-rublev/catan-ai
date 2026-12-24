@@ -109,7 +109,7 @@ Without the refit's games, a quarter, half and all of the data explained 10.8%, 
 
 ## Next
 
-The averaged network, and symmetry in training: `tasks/53_symmetry.md`. The PC still repeats the first refit with 8,000 games after v9a, as fixed
+The averaged network [missed too](symmetry.md), so the next target is games finished by Hard AIs: `tasks/54_hard_values.md`. The PC still repeats the first refit with 8,000 games after v9a, as fixed
 earlier, with the same 26.5% bar and match seeds from 2,474,000,000,000. After this result it is not expected to pass.
 
 ## Reproduce
