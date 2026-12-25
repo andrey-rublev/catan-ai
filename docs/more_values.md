@@ -21,9 +21,9 @@ would rank moves with the value network.
 `runs\handover-v12.cmd` waits for the collecting to end, unpacks `runs\staged-v12.tar` once and calls `runs\run-v12a.cmd`. After a reboot start
 `handover-v12.cmd` again. Every step resumes, including unfinished collecting. Then:
 
-- **Passed:** the release gate runs by itself as `runs\values-v11a` (seeds from 2,550,000,000,000, log `runs\values-v11a-gate.log`), and the PC
-  collects more games until someone stops it.
-- **Missed:** `runs\run-v10a.cmd` tunes the settings of `v11a-turns` for 20 hours ([rl_v10.md](rl_v10.md)).
+- **Passed:** the release gate runs by itself as `runs\values-v11a` (seeds from 2,550,000,000,000, log `runs\values-v11a-gate.log`). If that passes
+  too, the PC collects more games, up to 90 hours in all, until someone stops it.
+- **Missed, here or in the gate:** `runs\run-v10a.cmd` tunes the settings of `v11a-turns` for 20 hours ([rl_v10.md](rl_v10.md)).
 
 After a passed gate, time its `best.pt` on one pinned laptop core before installing. The limit is 50 ms p95, and v11a-turns takes 48.1 ms for builds.
 
