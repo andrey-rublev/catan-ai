@@ -61,6 +61,26 @@ A separate value network costs no time. All 2,818 builds of 12 fresh games, one 
 
 If the final network passes, [task 55](../tasks/55_serve_values.md) describes how to serve it.
 
+## What would teach more: more games, nothing else tried
+
+`tools/value_size.py`, on the PC's graphics card with the 39,837 games collected by 2026-12-25 09:08 (1,816,852 training positions). Every arm had
+the same recipe and the same number of steps unless noted. Squared error on the 963 held-out games, in thousandths below today's network (95% by game):
+
+| Arm | Against today's | Against "all" |
+| --- | ---: | ---: |
+| quarter of the games | +0.61 (0.01 to 1.22) | -1.82 (-2.31 to -1.32) |
+| half of the games | +1.56 (1.01 to 2.12) | -0.87 (-1.21 to -0.53) |
+| **all** | **+2.43** (1.94 to 2.93) | |
+| three times the steps | +2.18 (1.57 to 2.79) | -0.26 (-0.60 to 0.09) |
+| the same, with 4 more blocks | +2.09 (1.47 to 2.72) | -0.34 (-0.70 to 0.03) |
+| the same, 1,024 units from scratch | +0.17 (-0.44 to 0.79) | -2.26 (-2.79 to -1.72) |
+
+- **Each doubling of the games is still worth about 0.9.** The curve has not flattened, so a second collecting run is worth more than a bigger network.
+- A bigger or longer trained network learns the luck in the results instead.
+- Looked at afterwards, so only a hint: the average of "all" and "three times the steps" gains +0.27 (0.10 to 0.44) on "all", and of all four networks
+  trained on every game +0.47 (0.24 to 0.69). That is at most half a doubling, and it costs more time per value unless one network is taught to copy the average.
+- These games have now judged many networks. A network picked here must still win its own match on fresh boards.
+
 ## What HeuristicBot playouts taught about Hard AI games
 
 Nothing measurable. On the held-out games `runs/value_gaps/value.npz` has 0.26 +- 0.38 thousandths less squared error than today's network as it is,
