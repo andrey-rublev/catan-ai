@@ -24,7 +24,8 @@ def test_trader_room_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tra
     export(SOURCE, tmp_path / PORTABLE)
     model = load_model(SOURCE)
     assert model.trade_search == "selective"
-    direct = TradeBot(model.cpu_weights(), model.search, trade_search="selective")
+    weights, values = model.networks()
+    direct = TradeBot(weights, model.search, trade_search="selective", values=values)
     counts = Counter()
     samples = defaultdict(list)
 
