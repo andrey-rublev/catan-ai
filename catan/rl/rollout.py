@@ -12,6 +12,16 @@ from .opponents import HEURISTIC, Opponent, baseline
 Weights = dict[str, np.ndarray]
 
 
+def check_values(values: Weights, policy: Weights) -> Weights:
+    """A separate value network must have exactly the arrays of the network that ranks moves."""
+    if values.keys() != policy.keys():
+        raise ValueError("Missing or unexpected arrays in the value network")
+    for key, array in values.items():
+        if array.shape != policy[key].shape or array.dtype != policy[key].dtype or not np.isfinite(array).all():
+            raise ValueError(f"Invalid array in the value network: {key}")
+    return values
+
+
 def _linear(w: Weights, name: str, inputs: np.ndarray) -> np.ndarray:
     return inputs @ w[name + ".weight"].T + w[name + ".bias"]
 

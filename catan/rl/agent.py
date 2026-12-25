@@ -28,15 +28,18 @@ class NeuralBot:
             self.rng = None if greedy else np.random.default_rng()
             return
         if greedy and trades and self.model.trade_search:
-            self.negotiating = TradeBot(self.model.cpu_weights(), self.model.search,
+            weights, values = self.model.networks()
+            self.negotiating = TradeBot(weights, self.model.search,
                                         trade_search=self.model.trade_search,
-                                        trade_settings=self.model.trade_settings)
+                                        trade_settings=self.model.trade_settings, values=values)
             self.planner = self.negotiating.planner
             self.trader = None
         else:
             self.trader = HeuristicBot() if trades else None
-            self.planner = (SearchBot(self.model.cpu_weights(), self.model.search)
-                            if greedy and self.model.search else None)
+            weights, values = self.model.networks()
+            self.planner = SearchBot(weights, self.model.search) if greedy and self.model.search else None
+            if self.planner and values is not None:
+                self.planner.use_values(values)
 
     @torch.inference_mode()
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:

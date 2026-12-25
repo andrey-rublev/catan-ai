@@ -81,8 +81,9 @@ def build(player: Champion, point: dict | None) -> TradeBot:
         return portable.PortableBot(player.weights).trader
     values = player.decode(point)
     model = portable.PortableModel(player.weights)
-    return TradeBot(model.cpu_weights(), planner(values, player.search), trade_search="tuned",
-                    trade_settings=settings(values))
+    weights, judge = model.networks()
+    return TradeBot(weights, planner(values, player.search), trade_search="tuned", trade_settings=settings(values),
+                    values=judge)
 
 
 # As in release_gate, bind the constructor inside each spawned process.

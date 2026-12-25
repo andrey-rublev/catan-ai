@@ -40,6 +40,8 @@ class Player:
         if self.weights is None:
             return HeuristicBot()
         with np.load(self.weights) as data:
+            if any("/" in key for key in data.files):
+                raise ValueError("A league player cannot have a separate value network")
             if player_trades or len(data["policy.bias"]) == TRADE_ACTION_SPACE_SIZE:
                 return TradeBot(dict(data), self.search)
             return SearchBot(dict(data), self.search) if self.search else Greedy(dict(data))

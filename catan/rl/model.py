@@ -7,6 +7,7 @@ from torch import Tensor, nn
 
 from catan.engine import ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE
 from .encode import INPUT_SIZE, TRADE_INPUT_SIZE, TILES, VERTICES
+from .rollout import check_values
 from .search import SearchConfig, load_config
 from .trader_install_config import trade_mode, trade_settings
 
@@ -23,6 +24,8 @@ class PolicyValue(nn.Module):
         self.search: SearchConfig | None = None
         self.trade_search: str | None = None
         self.trade_settings: dict | None = None
+        # An optional second network of the same shape. It judges positions, and this one ranks moves.
+        self.values: dict[str, np.ndarray] | None = None
         if blocks:
             # Bottleneck blocks keep the CPU rollout working set small.
             inner = max(1, hidden // 2)
@@ -64,7 +67,15 @@ class PolicyValue(nn.Module):
         logits[..., 77:185] += sites.transpose(-2, -1).flatten(-2)
         return logits.masked_fill(~mask, -torch.inf), self.value(h).squeeze(-1).sigmoid()
 
+    def networks(self) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray] | None]:
+        return self._arrays(), self.values
+
     def cpu_weights(self) -> dict[str, np.ndarray]:
+        if self.values is not None:
+            raise ValueError("This model has a separate value network. Use networks()")
+        return self._arrays()
+
+    def _arrays(self) -> dict[str, np.ndarray]:
         return {k: v.cpu().numpy().copy() for k, v in self.state_dict().items()}
 
 
@@ -92,4 +103,8 @@ def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:
     model.trade_search = trade_mode(data.get("trade_search"), learned=model.trades,
                                    planner=model.search is not None)
     model.load_state_dict(data["model"])
+    if "values" in data:
+        if model.trade_search is None:
+            raise ValueError("A value network requires a legacy policy with trade search")
+        model.values = check_values({k: v.numpy() for k, v in data["values"].items()}, model._arrays())
     return model.to(device).eval()

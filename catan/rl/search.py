@@ -235,12 +235,13 @@ class SearchBot:
 
     def __init__(self, checkpoint: str | Path | Weights, config: SearchConfig | None = None,
                  *, seed: int | None = None):
+        values = None
         if isinstance(checkpoint, dict):
             self.weights = checkpoint
         else:
             from .model import load_model
             model = load_model(checkpoint)
-            self.weights = model.cpu_weights()
+            self.weights, values = model.networks()
             config = config or model.search
         config = config or SearchConfig()
         self.config = replace(config, seed=seed) if seed is not None else config
@@ -249,6 +250,15 @@ class SearchBot:
         self.rollout_steps = self.config.rollout_steps
         # Experiments may rank main-phase moves with other weights. Values always use self.weights.
         self.main_policy: Weights | None = None
+        self.opener: SearchBot | None = None
+        if values is not None:
+            self.use_values(values)
+
+    def use_values(self, values: Weights) -> None:
+        """Judge positions with a second network. It learned only from play after the opening, so the opening,
+        like the ranking of main-phase moves, stays with the first."""
+        self.opener = SearchBot(self.weights, self.config)
+        self.weights, self.main_policy = values, self.weights
 
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
                  prior: dict[int, float]) -> int:
@@ -310,6 +320,8 @@ class SearchBot:
             return int(legal_actions[0])
         p = game.current_player
         view = game.state.public_view(p)
+        if self.opener and view.phase in (Phase.SETUP_SETTLEMENT, Phase.SETUP_ROAD):
+            return self.opener.act(game, legal_actions)
         moves = list(map(int, legal_actions))
         if self.config.endgame:
             from .endgame import tactic

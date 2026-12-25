@@ -65,10 +65,15 @@ class TradeBot:
     """Use the checkpoint's planner for builds, then negotiate before passing."""
 
     def __init__(self, weights: Weights, search: SearchConfig | None, *,
-                 trade_search: str | None = None, trade_settings: dict | None = None):
+                 trade_search: str | None = None, trade_settings: dict | None = None,
+                 values: Weights | None = None):
         self.weights = weights
         self.learned = len(weights["policy.bias"]) == A.TRADE_ACTION_SPACE_SIZE
         self.planner = SearchBot(_legacy_weights(weights), search) if search else None
+        if values is not None:
+            if self.learned or self.planner is None:
+                raise ValueError("A value network requires a legacy policy with a planner")
+            self.planner.use_values(values)
         self.advisor = HeuristicBot()
         self.negotiator = None
         if trade_search is not None:
