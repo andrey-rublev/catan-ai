@@ -18,6 +18,28 @@ v10 reuses v8's ten-coordinate SPSA, schedule, drift checks, three finalist choi
 Offsets start at the released selective or tuned values and clip to the serving bounds.
 Opponents and the heuristic control use the original portable policy.
 
+## A champion with turn plans (`v7a-turns`)
+
+The planned v10a run tunes `v7a-turns`. Added on 2026-12-24, before its first game:
+
+- **`plan_lead` is tuned**: how far a whole turn must lead before it replaces the usual choice. Released .01, step .005, limits 0 to .02.
+  It was chosen from an evaluator, never from games.
+- **`prior` is not tuned.** Lower values make the search try more moves, and v7a-turns has 1.9 ms to spare on the laptop (48.1 of 50 ms). v8a had
+  pushed `prior` to the bottom of its range, and with turn plans those settings took 55.9 ms and failed.
+
+One step either side of the champion, on 204 decisions in self-play from seed 2,210,000,000,000. "Work" is rollouts per decision, which other
+programs on the computer cannot disturb. The sample is small: one decision is 0.5%.
+
+| Setting | Changed decisions, down / up | Mean work, down / up | p95 work, down / up (champion 87) |
+|---|---:|---:|---:|
+| `prior` | 1.5% / 0.5% | x1.05 / x0.99 | 101 / 87 |
+| `plan_lead` | 2.0% / 1.0% | x1.02 / x0.96 | 87 / 87 |
+| `plan_errors` (left out) | 0.5% / 0.0% | x1.00 / x1.00 | 87 / 87 |
+| all of v8a's settings | 5.4% | x1.03 | 101 |
+
+**A pass on the PC is not enough to install.** The PC's cores are faster than the laptop's, so its 50 ms limit is easier. Time `best.pt` on one
+pinned laptop core first. Both p95 values must be below 50 ms there too.
+
 | Field | First production seed | First smoke seed | Production boards |
 |---|---:|---:|---:|
 | Optimization | 2,000,000,000,000 | 2,100,000,000,000 | 84 per iteration |
