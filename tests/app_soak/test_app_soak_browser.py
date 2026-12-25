@@ -1,4 +1,4 @@
-"""Opt-in end-to-end games against three Hard seats on a private local server.
+"""Opt-in end-to-end games against three Hard seats, or TIDEHOLD_LEVEL, on a private local server.
 
 Set TIDEHOLD_URL to play them on a server that is already running, such as the packaged app.
 """
@@ -89,6 +89,7 @@ def test_app_soak_hidden_points(server: str, chromium: Browser, tmp_path: Path) 
 def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed: int,
                           chromium: Browser) -> None:
     external = bool(os.getenv("TIDEHOLD_URL"))
+    level = os.getenv("TIDEHOLD_LEVEL", "neural")
     if not external and not any(map(available, ("torch", "portable"))):
         pytest.skip("install v6a-trader")
     page = chromium.new_page(viewport=dict(width=width, height=height), has_touch=mode == "phone")
@@ -99,8 +100,8 @@ def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed:
 
     def received(raw: str) -> None:
         frame = json.loads(raw)
-        if frame.get("seats") != ["human", "neural", "neural", "neural"] or not all(frame["search"][1:]):
-            errors.append(frame.get("error", "Hard seat unavailable"))
+        if frame.get("seats") != ["human", level, level, level] or not all(frame["search"][1:]):
+            errors.append(frame.get("error", "trained seat unavailable"))
         frames[:] = [frame]
 
     page.on("websocket", lambda ws: ws.on("framereceived", received))
@@ -148,10 +149,12 @@ def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed:
         select = page.get_by_label(f"Seat {seat} player")
         if mode == "keyboard":
             focus(select)
-            key("h")
-            assert select.input_value() == "neural"
+            key("e" if level == "expert" else "h")
+            if level == "expert":
+                key("e")  # Easy also starts with E.
+            assert select.input_value() == level
         else:
-            select.select_option("neural")
+            select.select_option(level)
     field = page.get_by_label("Board seed")
     if mode == "keyboard":
         focus(field)

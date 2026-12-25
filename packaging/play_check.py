@@ -34,6 +34,8 @@ def wait_ready(process: subprocess.Popen) -> float:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, default=ROOT / "dist/Tidehold", help="Built app folder")
+    parser.add_argument("--level", choices=("neural", "expert"), default="neural",
+                        help="Opponents: neural is Hard")
     args = parser.parse_args()
     try:
         urlopen(URL, timeout=1).close()
@@ -60,7 +62,8 @@ def main() -> int:
                     [sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider",
                      f"--basetemp={Path(temp) / mode}",
                      "tests/app_soak/test_app_soak_browser.py", "-k", f"soak_browser and {mode}"],
-                    cwd=ROOT, env=dict(os.environ, TIDEHOLD_URL=URL, APP_SOAK_BROWSER="1"),
+                    cwd=ROOT, env=dict(os.environ, TIDEHOLD_URL=URL, APP_SOAK_BROWSER="1",
+                                       TIDEHOLD_LEVEL=args.level),
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                     errors="replace") for mode in MODES]
                 failed = 0
@@ -75,10 +78,12 @@ def main() -> int:
         for path in saved:
             json.loads(path.read_text(encoding="utf-8"))
         text = log.read_text(encoding="utf-8", errors="replace")
-        traces = text.count("Traceback")
-        print(f"app alive={alive} saved games={len(saved)} tracebacks={traces}")
-        if traces:
-            print(text[-4000:])
+        # Windows reports a browser that closes its connection abruptly. The game is unaffected.
+        traces = [part[:2000] for part in text.split("Traceback")[1:]
+                  if not ("_call_connection_lost" in part[:600] and "WinError 10054" in part[:600])]
+        print(f"app alive={alive} saved games={len(saved)} tracebacks={len(traces)}")
+        for part in traces[:3]:
+            print("Traceback" + part)
         return int(bool(failed or traces or not alive or len(saved) != len(MODES)))
 
 
