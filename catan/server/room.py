@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 from catan.engine import ActionType, Board, Game, State, decode
 
 from .history import _archive_io
-from .policies import Policy, Seat
+from .policies import Policy, Seat, TRAINED
 from .views import describe, snapshot, turn_events
 
 
@@ -44,7 +44,7 @@ class Room:
         board = Board.generate(config.seed, separate_red=config.separate_red)
         self.game = Game(State(board, len(config.seats), Random(entropy), 500,
                                player_trades=config.player_trades))
-        self.policies = {i: Policy("heuristic" if k == "neural" and len(config.seats) != 4 else k,
+        self.policies = {i: Policy("heuristic" if k in TRAINED and len(config.seats) != 4 else k,
                                   config.checkpoint, trades=config.player_trades)
                          for i, k in enumerate(config.seats)
                          if k != "human"}

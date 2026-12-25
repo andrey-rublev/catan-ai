@@ -147,7 +147,7 @@ function Lobby({
   const [retry, setRetry] = useState(0)
   const seats = roles.slice(0, count)
   const hot = seats.includes('local')
-  const hard = seats.includes('neural')
+  const hard = seats.includes('neural') || seats.includes('expert')
   const [models, setModels] = useState<string[]>([])
   const [model, setModel] = useState(last.model)
   useEffect(() => {
@@ -373,7 +373,7 @@ function Lobby({
             )}
             <small>
               {count !== 4
-                ? 'Hard AI needs four seats. Medium AI will play instead.'
+                ? 'Hard and Expert need four seats. Medium AI will play instead.'
                 : !model && !models.some((p) => p.endsWith('/best.pt'))
                   ? 'Automatic uses portable Hard when available. Check Players for the active AI.'
                   : 'Search depends on the model. Medium takes over if the model cannot play.'}
@@ -420,6 +420,7 @@ function Lobby({
                 random: 'Picks legal moves at random.',
                 heuristic: 'Balances expansion, upgrades and trades.',
                 neural: 'The default Hard AI plans builds and negotiates trades with four seats.',
+                expert: 'Hard with more time to compare whole turns. Needs four seats.',
                 city: 'Saves wheat and ore for city upgrades.',
                 road: 'Extends routes to claim Longest Road.',
                 army: 'Buys cards to race for Largest Army.',

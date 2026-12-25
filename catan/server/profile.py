@@ -4,7 +4,8 @@ from pathlib import Path
 
 from .history import archives
 
-LEVELS = ("Easy", "Medium", "Hard")
+LEVELS = ("Easy", "Medium", "Hard", "Expert")
+WIN, LOSS = (8, 16, 24, 28), (24, 16, 8, 8)
 
 
 def profile(directory: Path) -> dict:
@@ -21,7 +22,7 @@ def profile(directory: Path) -> dict:
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
         seat = game.seats.index("human")
-        level = max({"random": 0, "neural": 2}.get(bot, 1)
+        level = max({"random": 0, "neural": 2, "expert": 3}.get(bot, 1)
                     for bot in game.seats if bot != "human")
         key = date, game.seed, tuple(game.seats), tuple(game.scores)
         results[key] = level, game.scores[seat], game.winner, seat
@@ -36,13 +37,13 @@ def profile(directory: Path) -> dict:
         points += score
         if winner == seat:
             row["wins"] += 1
-            rating += (8, 16, 24)[level]
+            rating += WIN[level]
             streak += 1
             longest = max(longest, streak)
         else:
             streak = 0
             if winner is not None:
-                rating -= (24, 16, 8)[level]
+                rating -= LOSS[level]
     for row in rows.values():
         row["win_rate"] = round(100 * row["wins"] / row["games"], 1) if row["games"] else 0
     count = len(results)

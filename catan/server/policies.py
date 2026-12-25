@@ -1,5 +1,6 @@
 ﻿"""Optional trained and baseline opponents. Missing modules never prevent play."""
 from collections.abc import Iterator
+from dataclasses import replace
 from importlib import import_module
 from operator import index
 from pathlib import Path
@@ -13,7 +14,11 @@ from catan.rl.trader_install_config import HARD_ORDER
 
 CHECKPOINTS = (Path(__file__).resolve().parents[2] / "checkpoints"
                if getattr(sys, "frozen", False) else Path("checkpoints"))
-Seat = Literal["human", "random", "heuristic", "neural", "city", "road", "army", "port", "raider"]
+Seat = Literal["human", "random", "heuristic", "neural", "expert", "city", "road", "army", "port", "raider"]
+
+TRAINED = ("neural", "expert")
+# Expert is Hard with a larger budget for comparing whole turns, too slow for Hard's 50 ms (docs/deep_turns.md).
+EXPERT = dict(plan_limit=400, plan_keep=16, plan_worlds=16, plan_final=64)
 
 
 def _readable(path: Path, root: Path, suffix: str = ".pt") -> bool:
@@ -86,7 +91,7 @@ class Policy:
             from catan.bots.styles import STYLES
             self.bot = STYLES[kind](trades=trades)
             return
-        if kind == "neural":
+        if kind in TRAINED:
             self._load(candidates(path))
             return
         self.baseline()
@@ -102,6 +107,8 @@ class Policy:
                     from catan.rl.portable import PortableBot
                     self.bot = PortableBot(file, trades=self.trades)
                     self.backend = "portable"
+                if self.kind == "expert":
+                    self._deepen()
                 return
             except Exception:
                 # A readable file can still be corrupt or require unavailable torch.
@@ -109,6 +116,14 @@ class Policy:
         self.kind = "heuristic"
         self.backend = None
         self.baseline()
+
+    def _deepen(self) -> None:
+        from catan.rl.search import TurnSearch
+        planner = getattr(self.bot, "planner", None)
+        if planner is not None and isinstance(planner.config, TurnSearch):
+            planner.config = replace(planner.config, **EXPERT)
+        else:
+            self.kind = "neural"  # This model compares no whole turns, so it plays as Hard.
 
     def load_portable(self) -> None:
         self._load(p for p in candidates() if p.suffix == ".npz")
@@ -147,7 +162,7 @@ class Policy:
             if self.backend == "torch":
                 self.load_portable()
                 return self.choose(game)
-            if self.kind == "neural":
+            if self.kind in TRAINED:
                 self.backend = None
                 self.kind = "heuristic"
                 self.baseline()

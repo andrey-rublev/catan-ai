@@ -36,6 +36,7 @@ from catan.rl.release_gate import _CachedTrader
 from catan.rl.search import JointSearch, SearchBot, TurnSearch
 from catan.rl.trading import room_moves
 from catan.rl.turn_plans import better_plan, evaluate
+from catan.server.policies import EXPERT
 from value_probe import clustered
 
 OUT = ROOT / "runs" / "deep_turns"
@@ -45,7 +46,7 @@ WORLDS, STEP = 64, 6
 BUDGETS = {
     "fast": {},  # as installed
     "large": dict(plan_limit=400, plan_keep=10, plan_worlds=8, plan_final=32),
-    "huge": dict(plan_limit=400, plan_keep=16, plan_worlds=16, plan_final=64),
+    "huge": EXPERT,  # what the app's Expert level plays
 }
 
 

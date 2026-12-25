@@ -90,6 +90,7 @@ export const levels: Record<string, string> = {
   heuristic: 'Medium · Strategy bot',
   random: 'Easy · Random',
   neural: 'Hard · Trained AI with search',
+  expert: 'Expert · Deeper search',
   human: 'Human',
   road: 'Scout · Longest road',
   army: 'Marshal · Knights',

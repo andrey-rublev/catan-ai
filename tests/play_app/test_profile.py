@@ -29,16 +29,18 @@ def test_profile(tmp_path: Path) -> None:
             result(7, ["random", "road"], [10, 5], 0),
             result(8, ["human", "heuristic"], [4, 10], 1),
             result(9, ["human", "heuristic"], [8, 8], None),
+            result(10, ["human", "neural", "expert", "random"], [10, 7, 9, 2], 0),
         ]
         for game in games + [games[0]]:
             assert client.post("/api/history/import", json=game.model_dump()).status_code == 200
         assert client.get("/api/profile").json() == {
-            "games": 7, "wins": 3, "average_vp": 8, "longest_win_streak": 3,
-            "rating": 1000 - 24 + 16 + 24 + 8 - 8 - 16,
+            "games": 8, "wins": 4, "average_vp": 8.25, "longest_win_streak": 3,
+            "rating": 1000 - 24 + 16 + 24 + 8 - 8 - 16 + 28,
             "difficulties": {
                 "Easy": {"games": 2, "wins": 1, "win_rate": 50},
                 "Medium": {"games": 3, "wins": 1, "win_rate": 33.3},
                 "Hard": {"games": 2, "wins": 1, "win_rate": 50},
+                "Expert": {"games": 1, "wins": 1, "win_rate": 100},
             },
         }
 
