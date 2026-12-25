@@ -148,3 +148,21 @@ def test_release_turn_plans(trader: Path, tmp_path: Path, monkeypatch: pytest.Mo
     turns.write_text(json.dumps(values | {"plan_final": 13}))
     with pytest.raises(ValueError, match="changed"):
         release.run_gate(**args)
+
+
+def test_release_opening(trader: Path, tmp_path: Path) -> None:
+    from catan.rl.search import OpeningSearch
+
+    values = json.loads(Path("docs/openings.json").read_text())
+    path = tmp_path / "opening.json"
+    for bad in ({}, values | {"prior": .1}, values | {"finalists": 4.}, values | {"balanced_opening": True}):
+        path.write_text(json.dumps(bad))
+        with pytest.raises(ValueError):
+            release._opening(path)
+    path.write_text(json.dumps(values))
+    opening, turns = release._opening(path), json.loads(Path("docs/turn_plans.json").read_text())
+    with pytest.raises(ValueError, match="turn plans"):
+        release._prepare(trader, tmp_path / "bad.pt", opening=opening)
+    search = release._prepare(trader, tmp_path / "good.pt", turns=turns, opening=opening).search
+    assert type(search) is OpeningSearch
+    assert (search.finalists, search.first_forecasts, search.later_forecasts) == (4, 2, 4)
