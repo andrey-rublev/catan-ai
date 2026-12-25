@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from . import portable, trader_install, v7_trader_gate as gate, v8_play
 from .league import Player
+from .rollout import Weights, check_values
 from .search import JointSearch, OpeningSearch, TurnSearch
 from .trading import TradeBot
 from .train import run_directory, save
@@ -62,8 +63,15 @@ def _opening(path: Path) -> dict:
     return values
 
 
+def _values(path: Path) -> Weights:
+    """A separate value network, such as the one of tools/hard_values.py."""
+    import numpy as np
+    with np.load(path, allow_pickle=False) as data:
+        return dict(data)
+
+
 def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path | None = None,
-            opening: Path | None = None) -> dict:
+            opening: Path | None = None, values: Path | None = None) -> dict:
     package = Path(__file__).resolve().parents[1]
     code = sha256()
     for folder in ("rl", "engine", "bots"):
@@ -77,11 +85,19 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path 
         hashes["turns"] = _digest(turns)
     if opening:
         hashes["opening"] = _digest(opening)
+    if values:
+        hashes["values"] = _digest(values)
     return hashes
 
 
+def _same(saved: dict | None, loaded: Weights | None) -> bool:
+    if saved is None or loaded is None:
+        return saved is loaded
+    return saved.keys() == loaded.keys() and all((saved[k].numpy() == loaded[k]).all() for k in saved)
+
+
 def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None,
-             opening: dict | None = None) -> Player:
+             opening: dict | None = None, values: Weights | None = None) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -103,7 +119,11 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
             raise ValueError("--opening needs a candidate with turn plans")
         data["search"] = asdict(OpeningSearch(**(data["search"] | opening)))
         data["metrics"] = (data.get("metrics") or {}) | {"opening": opening}
-    if selection or turns or opening:
+    if values:
+        check_values(values, {k: v.numpy() for k, v in data["model"].items()})
+        data["values"] = {k: torch.from_numpy(v) for k, v in values.items()}
+        data["metrics"] = (data.get("metrics") or {}) | {"values": True}
+    if selection or turns or opening or values:
         save(data, dest)
     else:
         dest.write_bytes(source.read_bytes())
@@ -114,7 +134,8 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
     if (loaded.search != model.search or loaded.trade_search != model.trade_search
             or loaded.trade_settings != model.trade_settings
             or any(t.dtype != data["model"][k].dtype or not torch.equal(t, data["model"][k])
-                   for k, t in model.state_dict().items())):
+                   for k, t in model.state_dict().items())
+            or not _same(data.get("values"), model.values) or not _same(data.get("values"), loaded.values)):
         raise ValueError("Trader round trip failed")
     return Player(weights, loaded.search)
 
@@ -122,8 +143,9 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
 class _CachedTrader(trader_install.CachedBot):
     def __init__(self, player: Player):
         model = portable.PortableModel(player.weights)
-        TradeBot.__init__(self, model.cpu_weights(), model.search, trade_search=model.trade_search,
-                          trade_settings=model.trade_settings)
+        weights, values = model.networks()
+        TradeBot.__init__(self, weights, model.search, trade_search=model.trade_search,
+                          trade_settings=model.trade_settings, values=values)
         self.cache = {}
 
 
@@ -142,19 +164,20 @@ def _timing(player: Player, point: None, seed: int, games: int) -> dict:
 def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, champion_sha: str,
              workers: int, seed: int | None = None, settings: Path | None = None,
              smoke: bool = False, root: Path = Path("."), turns: Path | None = None,
-             opening: Path | None = None) -> dict:
+             opening: Path | None = None, values: Path | None = None) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
         raise ValueError("Invalid workers, seed or run name")
-    hashes = _inputs(candidate, champion, settings, turns, opening)
+    hashes = _inputs(candidate, champion, settings, turns, opening, values)
     if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
         raise ValueError("Checkpoint SHA-256 mismatch")
-    if not settings and not turns and not opening and hashes["candidate"] == hashes["champion"]:
-        raise ValueError("Identical traders require --settings, --turns or --opening")
+    if not (settings or turns or opening or values) and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings, --turns, --opening or --values")
     v8 = _selection(settings) if settings else None
     plan = _turns(turns) if turns else None
     placing = _opening(opening) if opening else None
+    judge = _values(values) if values else None
     out = root / "runs" / name
     spec, result, best = out / "rule.json", out / "result.json", out / "best.pt"
     out.mkdir(parents=True, exist_ok=True)
@@ -190,12 +213,12 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
 
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
-            players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing),
+            players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
             with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
                 report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
-            if (hashes != _inputs(candidate, champion, settings, turns, opening) or json.loads(spec.read_bytes()) != rule
+            if (hashes != _inputs(candidate, champion, settings, turns, opening, values) or json.loads(spec.read_bytes()) != rule
                     or _digest(pending) != digest):
                 raise ValueError("Gate inputs changed")
             report["passed"] = gate.passed(report)
@@ -217,6 +240,7 @@ def main() -> None:
     parser.add_argument("--settings", type=Path)
     parser.add_argument("--turns", type=Path, help="JSON file with whole-turn search settings")
     parser.add_argument("--opening", type=Path, help="JSON file with opening settings")
+    parser.add_argument("--values", type=Path, help="NPZ file with a separate value network")
     parser.add_argument("--smoke", action="store_true")
     print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))
 

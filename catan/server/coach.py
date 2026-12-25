@@ -77,19 +77,24 @@ def reason(v: PublicView, move: int) -> str:
 
 
 @lru_cache(maxsize=4)
-def _weights(policy: Policy) -> dict:
-    return policy.bot.model.cpu_weights()
+def _networks(policy: Policy) -> tuple[dict, dict | None]:
+    return policy.bot.model.networks()
 
 
 def network(policy: Policy, views: list[PublicView]) -> tuple[np.ndarray, np.ndarray]:
     from catan.rl.encode import TO_ENGINE, TRADE_TO_ENGINE, encode
-    from catan.rl.rollout import predict
+    from catan.rl.rollout import predict, predict_values
 
     trades = policy.bot.model.trades
-    weights = _weights(policy)
+    weights, judge = _networks(policy)
     order = TRADE_TO_ENGINE if trades else TO_ENGINE
     x = np.stack([encode(v, trades=trades).flat() for v in views])
     logits, values = predict(weights, x, np.ones((len(x), order.shape[1]), dtype=bool))
+    if judge is not None:
+        # Hard judges the opening with its first network, because the second learned only from later play.
+        later = np.array([v.turn > 0 for v in views])
+        if later.any():
+            values[later] = predict_values(judge, x[later])
     # Relative seats in the policy head map to absolute engine action IDs.
     return logits[0, np.argsort(order[views[0].player])], values
 
