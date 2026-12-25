@@ -42,6 +42,25 @@ The new network started from the HeuristicBot-taught one, but the start from tod
 predict Hard AI games measurably better. It does not show that it wins more: earlier networks also passed offline checks and then lost their match.
 A copy is on the laptop as `runs/hard_values/value-first.npz`, because the final fit replaces `value.npz`.
 
+## Early match with the 6-hour network: just missed
+
+`tools/early_values.py`, on the laptop while the PC went on collecting. The rule was committed before the first game: the match of this run with
+`value-first.npz`, twice as many boards (1,200 x 4 seats, seeds from 2,503,000,000,000), the same bar of 26.5%.
+
+**1,267/4,800 = 26.40%** against three Hard AIs (95% Wilson 25.17-27.66%, by board 25.29-27.50%). The bar needed 1,272 wins, so it missed by five.
+The interval lies above an even 25%, which no earlier value network managed, so the better values probably do win a little more. It installs nothing,
+and it changes neither the PC's match nor its bar.
+
+A separate value network costs no time. All 2,818 builds of 12 fresh games, one laptop core, limit 50 ms:
+
+| Values from | Mean | p95 | Builds changed |
+| --- | ---: | ---: | ---: |
+| Today's network | 13.9 ms | 41.0 ms | |
+| A second copy of today's | 13.9 ms | 40.7 ms | 0% |
+| The new network | 13.6 ms | 40.3 ms | 13.6% |
+
+If the final network passes, [task 55](../tasks/55_serve_values.md) describes how to serve it.
+
 ## What HeuristicBot playouts taught about Hard AI games
 
 Nothing measurable. On the held-out games `runs/value_gaps/value.npz` has 0.26 +- 0.38 thousandths less squared error than today's network as it is,
