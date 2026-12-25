@@ -17,6 +17,7 @@ from catan.rl.v10_policy import Champion, active, build
 
 SOURCE = Path("checkpoints/v7a-trader/best.pt").resolve()
 DIGEST = "fced05d89fad4fc2b9dc09f720d78c9c475239ca86ca20e55da7acb0938b0081"
+needs_source = pytest.mark.skipif(not SOURCE.is_file(), reason="Install v7a-trader")
 
 
 @pytest.fixture
@@ -35,6 +36,7 @@ def test_ranges() -> None:
     check_ranges(reserved)
 
 
+@needs_source
 def test_reject_inputs(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="SHA-256"):
         v10.pipeline(v10.Settings(), "wrong", SOURCE, "0" * 64, tmp_path)
@@ -62,6 +64,7 @@ def check_center(path: Path, folder: Path, expected: dict) -> None:
     pytest.fail("No trade decision reached")
 
 
+@needs_source
 def test_turn_plan_champion(tmp_path: Path) -> None:
     """Tuning a champion with turn plans keeps them, in play and in the promoted checkpoint."""
     torch.set_num_threads(1)
@@ -84,6 +87,7 @@ def test_turn_plan_champion(tmp_path: Path) -> None:
         assert search.prior == champion.search.prior
 
 
+@needs_source
 def test_turn_plan_run(tmp_path: Path, monkeypatch) -> None:
     """A whole run tunes plan_lead, resumes to the same result and leaves v8 as it was."""
     torch.set_num_threads(1)
@@ -112,6 +116,7 @@ def test_turn_plan_run(tmp_path: Path, monkeypatch) -> None:
     assert v8.ACTIVE == before
 
 
+@needs_source
 def test_synthetic_promotion_and_centers(tmp_path: Path, monkeypatch) -> None:
     torch.set_num_threads(1)
     check_center(SOURCE, tmp_path, parameters({}))
