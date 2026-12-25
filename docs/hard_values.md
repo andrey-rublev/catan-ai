@@ -48,7 +48,8 @@ After 19 hours: 1,917,485 training positions. On the held-out games the final ne
 (95% 1.81 to 2.83), and 2.29 less than today's as it is (1.78 to 2.79).
 
 **653/2,400 = 27.21%** against three Hard AIs (95% Wilson 25.47-29.02%, by board 25.68-28.73%). The bar of 26.5% needed 636 wins. This is the first value network to
-pass. The opening was not under test: v7a-turns played it in every seat. Next: [serve_values.md](serve_values.md) and its release gate.
+pass. The opening was not under test: v7a-turns played it in every seat. It then passed the release gate and is
+the Hard AI since 2026-12-25: [serve_values.md](serve_values.md).
 
 The network is `runs/hard_values/value-final.npz` on both computers. The PC goes on collecting games in the meantime, because more games still help.
 

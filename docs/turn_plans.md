@@ -1,6 +1,7 @@
 # Whole-turn plans
 
-**The `fast` budget passed its release gate on 2026-12-23 and is the Hard AI, installed as `v7a-turns`.** It is v7a-trader with unchanged
+**The `fast` budget passed its release gate on 2026-12-23 and was installed as `v7a-turns`,
+the Hard AI until 2026-12-25. Its successor, [v11a-turns](serve_values.md), uses the same search.** It is v7a-trader with unchanged
 weights and trade rules, plus the search described here. "Hard AI" and "champion" below still mean v7a-trader.
 
 | Gate (`runs/turns-v7a-r2`, seeds from 2,440,000,000,000, now spent) | Wins | Rate | 95% Wilson |

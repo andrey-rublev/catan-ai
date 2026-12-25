@@ -1,6 +1,6 @@
 # Serving the selective trader
 
-> Since 2026-12-23 **v7a-turns** is first in `HARD_ORDER`, ahead of v7a-trader and v6a-trader. See [turn plans](turn_plans.md) and [the v7 gate](v7_trader_gate.md).
+> Since 2026-12-25 **v11a-turns** is first in `HARD_ORDER`, ahead of v7a-turns, v7a-trader and v6a-trader. See [the value network](serve_values.md), [turn plans](turn_plans.md) and [the v7 gate](v7_trader_gate.md).
 
 **v6a-trader passed the single confirmation and is the four-seat Hard AI.**
 It uses v6a's unchanged 36 tensors and planner with the frozen selective

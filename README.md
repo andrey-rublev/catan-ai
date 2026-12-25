@@ -19,7 +19,7 @@ The first start builds the web app, then opens <http://127.0.0.1:8000>. Keep the
 New to it? Choose **Guided game** in the lobby.
 
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
-Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v7a-turns/` and install PyTorch with
+Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-turns/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats.
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
@@ -40,16 +40,16 @@ A build for Windows that needs neither Python nor Node, with Hard included, can 
 
 ## How strong is Hard?
 
-At a table of four equal players each wins 25%. The current Hard AI, `v7a-turns`, passed these matches on 2026-12-23:
+At a table of four equal players each wins 25%. The current Hard AI, `v11a-turns`, passed these matches on 2026-12-25:
 
 | One Hard AI against | Games won | Rate | 95% interval |
 | --- | ---: | ---: | ---: |
-| three copies of the previous Hard AI | 1,330 of 4,800 | 27.7% | 26.5-29.0% |
-| three Medium bots | 1,357 of 2,400 | 56.5% | 54.6-58.5% |
+| three copies of the previous Hard AI | 1,343 of 4,800 | 28.0% | 26.7-29.3% |
+| three Medium bots | 1,429 of 2,400 | 59.5% | 57.6-61.5% |
 
-It has not been measured against people. A neural network trained by self-play judges positions; a search on top of it compares whole turns and
+It has not been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.
-[Whole-turn plans](docs/turn_plans.md) describes the current version, and [the release gate](docs/release_gate.md) the rule.
+[The value network](docs/serve_values.md) and [whole-turn plans](docs/turn_plans.md) describe the current version, and [the release gate](docs/release_gate.md) the rule.
 
 ## Develop
 
