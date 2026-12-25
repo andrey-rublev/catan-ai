@@ -134,12 +134,13 @@ def shortlist(policy: Policy, v: PublicView, legal: list[int]) -> list[int]:
     if v.pending_offer is None and v.turn <= 3 * v.num_players:
         allowed = [i for i in legal if i < ACTION_SPACE_SIZE] or legal
     pick = int(policy.bot.act(world, allowed))
-    if pick not in allowed:
+    if pick not in allowed and pick not in world.legal_actions():
         raise ValueError("Policy returned an unavailable move")
     logits, _ = network(policy, [v])
     ranked = sorted(legal, key=lambda i: float(logits[i]) if i < len(logits) else -np.inf,
                     reverse=True)
-    return list(dict.fromkeys([pick, *ranked]))[:5]
+    # A replay asks about public moves only, but a whole-turn plan may start with a move that was left out.
+    return list(dict.fromkeys([pick, *ranked] if pick in allowed else ranked))[:5]
 
 
 def paired_step(sim: Game, action: int, dice: Random) -> None:
