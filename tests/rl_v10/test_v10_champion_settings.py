@@ -13,7 +13,7 @@ from catan.rl.search import TurnSearch
 from catan.rl.trading import room_moves
 from catan.rl.v7 import _digest, _read, check_ranges
 from catan.rl.v8_policy import PLAN, TRADE, parameters
-from catan.rl.v10_policy import Champion, build
+from catan.rl.v10_policy import Champion, active, build
 
 SOURCE = Path("checkpoints/v7a-trader/best.pt").resolve()
 DIGEST = "fced05d89fad4fc2b9dc09f720d78c9c475239ca86ca20e55da7acb0938b0081"
@@ -48,7 +48,7 @@ def test_reject_inputs(tmp_path: Path) -> None:
 
 def check_center(path: Path, folder: Path, expected: dict) -> None:
     champion = Champion.export(path, folder / "center.npz")
-    assert champion.decode(dict.fromkeys(v8.ACTIVE, 0.)) == expected
+    assert champion.decode(dict.fromkeys(active(champion.search), 0.)) == expected
     released = NeuralBot(path, trades=True)
     center, control = build(champion, {}), build(champion, None)
     game = Game.new(seed=2_200_000_000_000, player_trades=True)
@@ -69,18 +69,47 @@ def test_turn_plan_champion(tmp_path: Path) -> None:
     source = tmp_path / "turns" / "best.pt"
     source.parent.mkdir()
     release_gate._prepare(SOURCE, source, turns=turns)
-    check_center(source, tmp_path, parameters({}))
+    check_center(source, tmp_path, parameters({}) | {"plan_lead": turns["plan_lead"]})
 
     champion = Champion.export(source, tmp_path / "champion.npz")
-    point = {"prior": 1., "margin": 1.}
+    assert "prior" not in active(champion.search) and len(active(champion.search)) == len(v8.ACTIVE)
+    point = {"plan_lead": -1., "margin": 1.}
     values = champion.decode(point)
     selected = dict(source_sha256=_digest(source), parameters=values)
     v10._checkpoint(tmp_path, source, champion, selected)
     released = NeuralBot(tmp_path / "best.pt", trades=True).model.search
     for search in (build(champion, point).planner.config, released):
         assert isinstance(search, TurnSearch)
-        assert {k: getattr(search, k) for k in turns} == turns
-        assert search.prior == values["prior"] != champion.search.prior
+        assert {k: getattr(search, k) for k in turns} == turns | {"plan_lead": .005}
+        assert search.prior == champion.search.prior
+
+
+def test_turn_plan_run(tmp_path: Path, monkeypatch) -> None:
+    """A whole run tunes plan_lead, resumes to the same result and leaves v8 as it was."""
+    torch.set_num_threads(1)
+    source = tmp_path / "turns" / "best.pt"
+    source.parent.mkdir()
+    release_gate._prepare(SOURCE, source, turns=_read(Path("docs/turn_plans.json")))
+    before = v8.ACTIVE
+
+    def field(pool, player, seed, boards, point, opponent, heuristic, **kwargs):
+        games = boards * (6 if opponent else 4)
+        return dict(seed=seed, games=games, wins=min(games, 1259), draws=0, seconds=1., winners=[],
+                    opponent="heuristic" if heuristic else "minus")
+
+    monkeypatch.setattr(v8_play, "match", field)
+    monkeypatch.setattr(v10, "timing", lambda player, point, seed, games: dict(
+        seed=seed, games=games, seconds=1., trade=dict(n=1, p95=1.), build=dict(n=1, p95=1.)))
+    monkeypatch.setattr(v8, "worker_pool", ThreadPoolExecutor)
+    monkeypatch.setattr(v8, "_budget", lambda cfg, rows: not rows)
+    args = v10.Settings(), "test", source, _digest(source), tmp_path
+    result = v10.pipeline(*args)
+    selected = _read(tmp_path / "runs/test/selected.json")
+    assert "plan_lead" in selected["point"] and "prior" not in selected["point"]
+    assert NeuralBot(tmp_path / "runs/test/best.pt", trades=True).model.search.plan_lead == \
+        selected["parameters"]["plan_lead"] != .01
+    assert v10.pipeline(*args) == result
+    assert v8.ACTIVE == before
 
 
 def test_synthetic_promotion_and_centers(tmp_path: Path, monkeypatch) -> None:
