@@ -9,7 +9,7 @@ from catan.engine.actions import SETTLEMENT
 from .draft import opening_scores
 from .encode import encode
 from .rollout import predict
-from .search import JointSearch, SearchBot, SearchConfig, _income, determinize
+from .search import JointSearch, OpeningSearch, SearchBot, SearchConfig, _income, determinize
 
 
 T = TypeVar("T")
@@ -84,15 +84,19 @@ def opening_options(bot: SearchBot, view: PublicView, moves: Sequence[int], rng:
         distilled or balanced in ("rival_blend", "rival_full"))
     if rerank:
         initial = rng.getstate()
-    combined = _evaluate(bot, view, moves, rng, scores, shortlist, reply=reply)
+    repeats = 1
+    if isinstance(bot.config, OpeningSearch) and not reply:
+        repeats = bot.config.first_forecasts if rerank else bot.config.later_forecasts
+    combined = np.mean([_evaluate(bot, view, moves, rng, scores, shortlist, reply=reply)
+                        for _ in range(repeats)], axis=0)
     options = {"original": moves[int(shortlist[combined.argmax()])]}
     if rerank:
         count = bot.joint.finalists if bot.joint else 3
         finalists = np.argsort(-combined, kind="stable")[:count]
         shortlist = shortlist[finalists]
         rng.setstate(initial)
-        revised = _evaluate(bot, view, moves, rng, scores, shortlist, realistic=True,
-                            distilled=distilled)
+        revised = np.mean([_evaluate(bot, view, moves, rng, scores, shortlist, realistic=True,
+                                     distilled=distilled) for _ in range(repeats)], axis=0)
         blended = (combined[finalists] + revised) / 2
         prefix = "distilled" if distilled else "rival"
         options[prefix + "_blend"] = moves[int(shortlist[blended.argmax()])]

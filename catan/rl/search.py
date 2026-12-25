@@ -101,9 +101,24 @@ class TurnSearch(JointSearch):
             raise ValueError("Invalid turn plan settings")
 
 
+@dataclass(frozen=True)
+class OpeningSearch(TurnSearch):
+    """Opt-in repeated opening forecasts, averaged. TurnSearch serializes unchanged."""
+
+    openings: Literal[True] = True
+    first_forecasts: int = 2  # of a first settlement, or of any pick that rivals can still answer
+    later_forecasts: int = 4
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.openings is not True or self.balanced_opening != "rival_blend" or min(
+                self.first_forecasts, self.later_forecasts) < 1:
+            raise ValueError("Invalid opening settings")
+
+
 def load_config(values: dict) -> SearchConfig:
     """Rebuild the settings class recorded in a checkpoint."""
-    kind = TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
+    kind = OpeningSearch if values.get("openings") else TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
     return kind(**values)
 
 
