@@ -9,10 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from . import v8, v8_play
+from .search import load_config
 from .train import run_directory, save
 from .v7 import _digest, _read, save_json
 from .v8 import _generation, _manifest
-from .v10_policy import Champion, board, planner, settings, timing
+from .v10_policy import Champion, active, board, planner, settings, timing
 
 
 class Settings(v8.Settings):
@@ -76,12 +77,13 @@ def pipeline(cfg: Settings, run: str, source: Path, digest: str, root: Path = Pa
     digest = digest.lower()
     if _digest(source) != digest:
         raise ValueError("Champion SHA-256 mismatch")
+    tuned = active(load_config(torch.load(source, map_location="cpu", weights_only=True)["search"]))
     logs = root / "runs" / run
     logs.mkdir(parents=True, exist_ok=True)
     path = logs / "v10.json"
 
     def manifest(config: Settings, checkpoint: Path) -> dict:
-        with patch.object(v8, "DIGEST", digest):
+        with patch.multiple(v8, DIGEST=digest, ACTIVE=tuned):
             spec = _manifest(config, checkpoint)
         return dict(**spec, champion=source.parent.name or source.stem)
 
@@ -100,7 +102,7 @@ def pipeline(cfg: Settings, run: str, source: Path, digest: str, root: Path = Pa
     # Scope the v8 bindings to this single-run CLI. Keep its progress commits,
     # screening, confirmation journals and timing lifecycle intact.
     with patch.object(v8_play, "board", board), patch.multiple(
-        v8, SOURCE=source, _manifest=manifest, _initialize=lambda *_: (player, spec),
+        v8, SOURCE=source, ACTIVE=tuned, _manifest=manifest, _initialize=lambda *_: (player, spec),
         _generation=_step, match=_match, timing=timing, parameters=player.decode,
         freeze=partial(freeze, player=player, digest=digest),
         passed=partial(passed, name=player.name), _checkpoint=_checkpoint,

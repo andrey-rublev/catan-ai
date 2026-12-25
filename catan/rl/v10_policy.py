@@ -8,12 +8,23 @@ from .search import JointSearch, SearchConfig, TurnSearch
 from .trader_install_config import PLAN_BOUNDS, TRADE_BOUNDS
 from .trading import TradeBot
 from .v8_play import board as play_board
-from .v8_policy import PLAN, SCALES, TRADE, parameters
+from .v8_policy import PLAN, SCALES, TRADE, Scale, parameters
+from .v8_spsa import NAMES
 
 PLANNER = SearchConfig(samples=5, draft=True, adaptive=True, forecast=True,
                        balanced_opening=True, endgame=True)
 BOUNDS = TRADE_BOUNDS | PLAN_BOUNDS
 TURNS = {f.name for f in fields(TurnSearch)} - {f.name for f in fields(JointSearch)}
+# How far a whole turn must lead before it replaces the usual choice. Only champions with turn plans have it.
+LEADS = {"plan_lead": Scale(.01, .005)}
+BOUNDS |= {k: (s.decode(-2), s.decode(2)) for k, s in LEADS.items()}
+
+
+def active(search: SearchConfig) -> tuple[str, ...]:
+    """The settings to tune. With turn plans, plan_lead replaces prior, whose low values cost time they do not have."""
+    if isinstance(search, TurnSearch):
+        return tuple("plan_lead" if k == "prior" else k for k in NAMES[:10])
+    return NAMES[:10]
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,8 @@ class Champion:
             raise ValueError("Expected a selective or tuned trader")
         if model.search != expected:
             raise ValueError("Unsupported champion planner")
+        if isinstance(model.search, TurnSearch):
+            center.update({k: getattr(model.search, k) for k in LEADS})
         return cls(source.parent.name or source.stem, weights, model.search, center)
 
     def decode(self, point: dict) -> dict:
@@ -45,16 +58,17 @@ class Champion:
         for key, offset in point.items():
             if offset != 0:
                 low, high = BOUNDS[key]
-                value = replace(SCALES[key], center=values[key]).decode(offset)
+                value = replace((SCALES | LEADS)[key], center=values[key]).decode(offset)
                 values[key] = min(high, max(low, value))
         return values
 
 
 def planner(values: dict, champion: SearchConfig) -> JointSearch:
-    """Tuned values on the stock planner. A champion's whole-turn search stays as released."""
+    """Tuned values on the stock planner. A champion's whole-turn search keeps its released budget."""
     tuned = asdict(PLANNER) | {k: values[k] for k in PLAN}
     if isinstance(champion, TurnSearch):
-        return TurnSearch(**tuned, **{k: getattr(champion, k) for k in TURNS})
+        turns = {k: getattr(champion, k) for k in TURNS}
+        return TurnSearch(**tuned, **turns | {k: values[k] for k in LEADS if k in values})
     return JointSearch(**tuned)
 
 
