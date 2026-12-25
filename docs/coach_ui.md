@@ -15,7 +15,7 @@ Open [Tidehold](http://localhost:8000). Choose **Meet the bots** for the difficu
 
 Turn on **Coach** during a human game. Select a numbered suggestion to read its reason and locate it on the board. Make the move with the usual game controls. The seat token and revision go to `POST /api/games/{code}/coach`. Only the current human seat can request analysis. A worker receives that seat’s immutable public view and legal IDs. Moves can proceed while analysis runs. Both ends discard stale replies.
 
-Hard uses the newest readable `checkpoints/**/best.pt` by default, including its search settings. An explicit lobby model overrides that selection. The first suggestion follows the room’s Hard policy. The coach compares that move and leading policy alternatives on four paired simulations sampled independently of the real game from the acting seat’s view. It uses terminal outcomes or the value net at the next building opportunity, with a 36-action limit. The percentages are estimates. Hard’s own deeper search and tactical rules can favor a different move from the highest short simulation estimate.
+Hard uses the first usable model in `HARD_ORDER` by default, including its search settings. An explicit lobby model overrides that selection. The first suggestion follows the room’s Hard policy. The coach compares that move and leading policy alternatives on four paired simulations sampled independently of the real game from the acting seat’s view. It uses terminal outcomes or the value net at the next building opportunity, with a 36-action limit. The percentages are estimates. Hard’s own deeper search and tactical rules can favor a different move from the highest short simulation estimate.
 
 ## Review a game
 

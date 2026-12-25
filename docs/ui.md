@@ -25,8 +25,8 @@ Start the Python server as above. In another terminal run `cd web` and `npm.cmd 
 
 - Select a color by clicking its pawn, and choose **You** on the row that should take your turn. Other seats can be Easy (random), Medium (heuristic), Hard (neural), local humans or invited friends. Choose **Watch AI** for a paused all-bot game.
 - **Local human** uses a pass screen on a shared device. Its browser holds all local seat tokens. For separate devices choose **Invite friend** and share that seat's one-use link or code. Reopen **Invitations** to copy a pending code. Bookmark the game page to return in the same browser profile. Refresh reconnects automatically. Clearing site storage loses the seat.
-- Select highlighted corners and roads directly, or tab to one and press Enter or Space. Once setup ends, roll and use the enabled build costs as buttons. The game log and card gains are public. Development cards and resources are private. The engine supports maritime trades only.
-- For trained AI install `.[rl,test]`, choose four seats and set a player to Hard. Automatic mode loads the most recently modified `checkpoints/**/best.pt`. The model menu also lets you choose a specific trusted file such as `checkpoints/rl-smoke/latest.pt`. The current model requires four seats. Missing or incompatible models fall back to Medium, indicated in the roster. Missing baseline modules use built-in policies.
+- Select highlighted corners and roads directly, or tab to one and press Enter or Space. Once setup ends, roll and use the enabled build costs as buttons. The game log and card gains are public. Development cards and resources are private.
+- For trained AI install `.[rl,test]`, choose four seats and set a player to Hard. Automatic mode loads the first usable model in `HARD_ORDER` (`catan/rl/trader_install_config.py`). The model menu also lets you choose a specific trusted file such as `checkpoints/rl-smoke/latest.pt`. The current model requires four seats. Missing or incompatible models fall back to Medium, indicated in the roster. Missing baseline modules use built-in policies.
 
 ## API and storage
 
