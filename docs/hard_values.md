@@ -2,7 +2,7 @@
 
 `tools/hard_values.py` ([task 54](../tasks/54_hard_values.md)). Better values are worth a lot, but values taught by HeuristicBot playouts won no games
 ([value_probe.md](value_probe.md)). This run teaches them from games that four trading Hard AIs finish. The rules were fixed in the file before the
-first training game. **No result yet.**
+first training game. **The first check passed; the match is still to come.**
 
 ## How it works
 
@@ -27,6 +27,20 @@ It must also have less error than the HeuristicBot-taught network. That one is a
 its match (24.5%).
 
 If it goes on, it collects for 19 hours in all, fits again and plays 600 boards x 4 seats against three Hard AIs. Bar: 26.5%.
+
+## First check: passed
+
+After 6 hours: 713,742 training positions, including the laptop's games. Squared error on the 963 held-out games, in thousandths below today's network
+(95% by game):
+
+| Network | Against today's, recalibrated (primary) | Against today's as it is |
+| --- | ---: | ---: |
+| **New** | **+1.79** (1.31 to 2.28) | **+1.69** (1.22 to 2.17) |
+| HeuristicBot-taught | +0.36 (-0.04 to 0.75) | +0.26 (-0.13 to 0.64) |
+
+The new network started from the HeuristicBot-taught one, but the start from today's network came out almost equal. This is the first network to
+predict Hard AI games measurably better. It does not show that it wins more: earlier networks also passed offline checks and then lost their match.
+A copy is on the laptop as `runs/hard_values/value-first.npz`, because the final fit replaces `value.npz`.
 
 ## What HeuristicBot playouts taught about Hard AI games
 
