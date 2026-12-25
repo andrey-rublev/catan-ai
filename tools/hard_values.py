@@ -236,9 +236,9 @@ def matches(games: int, workers: int) -> dict:
     return refit.tally("match", refit.spread(seeds, workers, OUT / "match.jsonl", match))
 
 
-def step(name: str, job, *args) -> dict:
+def step(name: str, job, *args, out: Path | None = None) -> dict:
     """``job(*args)``, or its saved result."""
-    path = OUT / f"{name}.json"
+    path = (out or OUT) / f"{name}.json"
     if not path.exists():
         save_json(job(*args), path)
         print(name, path.read_text(), flush=True)

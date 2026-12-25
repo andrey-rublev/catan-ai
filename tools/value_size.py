@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 import sys
 from time import monotonic
+from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
@@ -80,8 +81,12 @@ def values(model: PolicyValue, obs: torch.Tensor, device: str) -> np.ndarray:
 
 
 def fit(model: PolicyValue, obs: torch.Tensor, won: torch.Tensor, rows: torch.Tensor, held: dict, steps: int, lr: float,
-        device: str) -> tuple[dict, list]:
-    """rl_v11's recipe (hard_values.train) with a set number of steps. Checks the choosing games every "all" pass."""
+        device: str, teachers: Sequence[PolicyValue] = ()) -> tuple[dict, list]:
+    """rl_v11's recipe (hard_values.train) with a set number of steps. Checks the choosing games PASSES times.
+
+    ``obs`` may stay in memory when it does not fit on the graphics card. ``teachers`` replace the results of the games
+    with the average of their own values for the same turned positions.
+    """
     rng = torch.Generator(device).manual_seed(11)
     model.to(device)
     params = [p for key, p in model.named_parameters() if key.split(".")[0] not in ("policy", "site", "context")]
@@ -98,11 +103,15 @@ def fit(model: PolicyValue, obs: torch.Tensor, won: torch.Tensor, rows: torch.Te
         if at + BATCH > len(order):
             order, at = rows[torch.randperm(len(rows), generator=rng, device=device)], 0
         picked, at = order[at:at + BATCH], at + BATCH
-        x = obs[picked].float()
+        x = obs[picked.to(obs.device)].to(device).float()
         x = x.gather(1, columns[torch.randint(len(columns), (len(x),), generator=rng, device=device)])
+        target = won[picked]
+        if teachers:
+            with torch.no_grad():
+                target = torch.stack([teacher(x, mask)[1] for teacher in teachers]).mean(0)
         _, value = model(x, mask)
         optimizer.zero_grad(set_to_none=True)
-        torch.nn.functional.binary_cross_entropy(value, won[picked]).backward()
+        torch.nn.functional.binary_cross_entropy(value, target).backward()
         torch.nn.utils.clip_grad_norm_(params, 1., error_if_nonfinite=True)
         optimizer.step()
         schedule.step()
