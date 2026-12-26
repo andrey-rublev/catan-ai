@@ -116,9 +116,21 @@ class OpeningSearch(TurnSearch):
             raise ValueError("Invalid opening settings")
 
 
+@dataclass(frozen=True)
+class SideSearch(TurnSearch):
+    """Opt-in rollouts for robber targets and discards, on the whole-turn budget. TurnSearch serializes unchanged."""
+
+    sides: Literal[True] = True
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.sides is not True:
+            raise ValueError("Invalid side move settings")
+
+
 def load_config(values: dict) -> SearchConfig:
     """Rebuild the settings class recorded in a checkpoint."""
-    kind = OpeningSearch if values.get("openings") else TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
+    kind = SideSearch if values.get("sides") else OpeningSearch if values.get("openings") else TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
     return kind(**values)
 
 
@@ -323,6 +335,15 @@ class SearchBot:
         if self.opener and view.phase in (Phase.SETUP_SETTLEMENT, Phase.SETUP_ROAD):
             return self.opener.act(game, legal_actions)
         moves = list(map(int, legal_actions))
+        choice = self._usual(view, moves)
+        if isinstance(self.config, SideSearch) and view.phase in (Phase.ROBBER, Phase.DISCARD):
+            from .side_moves import improve
+            return improve(self, view, moves, choice)
+        return choice
+
+    def _usual(self, view: PublicView, moves: list[int]) -> int:
+        """The choice before robber targets and discards are compared by rollouts."""
+        p = view.player
         if self.config.endgame:
             from .endgame import tactic
             choice = tactic(view, moves, defend=self.config.endgame != "finish_only",

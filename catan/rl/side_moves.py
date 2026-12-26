@@ -17,6 +17,11 @@ def _step(move: int, sim: Game) -> None:
     sim.step(move)
 
 
+def improve(bot: SearchBot, view: PublicView, moves: list[int], choice: int) -> int:
+    """``better_move`` with a random stream that depends on the public view only."""
+    return better_move(bot, view, moves, choice, Random(f"side:{view.turn}:{view.player}:{sum(view.resources)}"))
+
+
 def better_move(bot: SearchBot, view: PublicView, moves: list[int], choice: int, rng: Random) -> int:
     """The move that clearly beats ``choice``, or ``choice``. Uses the whole-turn budget of ``bot``."""
     others = [i for i in moves if i != choice]
