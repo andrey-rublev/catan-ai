@@ -11,7 +11,7 @@ from unittest.mock import patch
 from . import portable, trader_install, v7_trader_gate as gate, v8_play
 from .league import Player
 from .rollout import Weights, check_values
-from .search import JointSearch, JudgedOpeningSearch, OpeningSearch, SideSearch, TurnSearch
+from .search import JointSearch, JudgedOpeningSearch, OpeningSearch, SideSearch, TurnSearch, load_config
 from .trading import TradeBot
 from .train import run_directory, save
 from .v7 import save_json
@@ -70,8 +70,14 @@ def _values(path: Path) -> Weights:
         return dict(data)
 
 
+def _draft(path: Path) -> list[float]:
+    from .next63 import check_coefficients
+    model = json.loads(path.read_bytes())
+    return list(check_coefficients(model.get("coefficients") if isinstance(model, dict) else None))
+
+
 def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path | None = None,
-            opening: Path | None = None, values: Path | None = None) -> dict:
+            opening: Path | None = None, values: Path | None = None, draft: Path | None = None) -> dict:
     package = Path(__file__).resolve().parents[1]
     code = sha256()
     for folder in ("rl", "engine", "bots"):
@@ -87,6 +93,8 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path 
         hashes["opening"] = _digest(opening)
     if values:
         hashes["values"] = _digest(values)
+    if draft:
+        hashes["draft"] = _digest(draft)
     return hashes
 
 
@@ -98,7 +106,7 @@ def _same(saved: dict | None, loaded: Weights | None) -> bool:
 
 def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None,
              opening: dict | None = None, values: Weights | None = None, sides: bool = False,
-             judged: bool = False) -> Player:
+             judged: bool = False, draft: list[float] | None = None) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -106,6 +114,13 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
     data = torch.load(source, map_location="cpu", weights_only=True)
     if NeuralBot(source, trades=True).negotiating is None:
         raise ValueError("Expected a released trader")
+    if draft is not None or "draft_coefficients" in data["search"]:
+        if selection or opening or judged or sides:
+            raise ValueError("A draft model cannot be combined with --settings, --opening, --judged or --sides")
+        if not data["search"].get("judged") or not data.get("values"):
+            raise ValueError("--draft needs a candidate with judged openings and a value network")
+    if draft is not None:
+        data["search"] = asdict(load_config(data["search"] | {"draft_coefficients": draft}))
     if selection:
         params = selection["parameters"]
         data["search"] = asdict(JointSearch(**(data["search"] | {k: params[k] for k in PLAN})))
@@ -113,7 +128,7 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
         data["trade_settings"] = {"version": 1, **{k: params[k] for k in TRADE}}
         data["metrics"] = {"v8": selection}
     if turns:
-        data["search"] = asdict(TurnSearch(**(data["search"] | turns)))
+        data["search"] = asdict(load_config(data["search"] | turns | {"turns": True}))
         data["metrics"] = (data.get("metrics") or {}) | {"turns": turns}
     if judged and not (opening and (values or data.get("values"))):
         raise ValueError("--judged needs --opening and a candidate with a value network")
@@ -132,7 +147,7 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
         check_values(values, {k: v.numpy() for k, v in data["model"].items()})
         data["values"] = {k: torch.from_numpy(v) for k, v in values.items()}
         data["metrics"] = (data.get("metrics") or {}) | {"values": True}
-    if selection or turns or opening or values or sides:
+    if selection or turns or opening or values or sides or draft is not None:
         save(data, dest)
     else:
         dest.write_bytes(source.read_bytes())
@@ -174,20 +189,21 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
              workers: int, seed: int | None = None, settings: Path | None = None,
              smoke: bool = False, root: Path = Path("."), turns: Path | None = None,
              opening: Path | None = None, values: Path | None = None, sides: bool = False,
-             judged: bool = False) -> dict:
+             judged: bool = False, draft: Path | None = None) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
         raise ValueError("Invalid workers, seed or run name")
-    hashes = _inputs(candidate, champion, settings, turns, opening, values)
+    hashes = _inputs(candidate, champion, settings, turns, opening, values, draft)
     if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
         raise ValueError("Checkpoint SHA-256 mismatch")
-    if not (settings or turns or opening or values or sides) and hashes["candidate"] == hashes["champion"]:
-        raise ValueError("Identical traders require --settings, --turns, --opening, --values or --sides")
+    if not (settings or turns or opening or values or sides or draft) and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings, --turns, --opening, --values, --sides or --draft")
     v8 = _selection(settings) if settings else None
     plan = _turns(turns) if turns else None
     placing = _opening(opening) if opening else None
     judge = _values(values) if values else None
+    coefficients = _draft(draft) if draft else None
     out = root / "runs" / name
     spec, result, best = out / "rule.json", out / "result.json", out / "best.pt"
     out.mkdir(parents=True, exist_ok=True)
@@ -211,6 +227,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
             rule["judged"] = True
         if sides:
             rule["sides"] = True
+        if coefficients is not None:
+            rule["draft"] = coefficients
         if spec.exists():
             if json.loads(spec.read_bytes()) != rule:
                 raise ValueError("Gate inputs changed")
@@ -228,12 +246,13 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
             players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge, sides,
-                                judged),
+                                judged, coefficients),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
             with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
                 report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
-            if (hashes != _inputs(candidate, champion, settings, turns, opening, values) or json.loads(spec.read_bytes()) != rule
+            if (hashes != _inputs(candidate, champion, settings, turns, opening, values, draft)
+                    or json.loads(spec.read_bytes()) != rule
                     or _digest(pending) != digest):
                 raise ValueError("Gate inputs changed")
             report["passed"] = gate.passed(report)
@@ -256,6 +275,7 @@ def main() -> None:
     parser.add_argument("--turns", type=Path, help="JSON file with whole-turn search settings")
     parser.add_argument("--opening", type=Path, help="JSON file with opening settings")
     parser.add_argument("--values", type=Path, help="NPZ file with a separate value network")
+    parser.add_argument("--draft", type=Path, help="next63 match-model.json for a judged opener")
     parser.add_argument("--judged", action="store_true", help="let the value network judge the ends of opening forecasts")
     parser.add_argument("--sides", action="store_true", help="compare robber targets and discards by rollouts")
     parser.add_argument("--smoke", action="store_true")
