@@ -401,11 +401,20 @@ def _hand(rng: np.random.Generator, image: np.ndarray, mask: np.ndarray, target:
 
 
 def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None, size: tuple[int, int] | None = None,
-           hands: int | None = None, camera: Camera | None = None, clean: bool = False) -> Photo:
+           hands: int | None = None, camera: Camera | None = None, clean: bool = False,
+           film: int | None = None) -> Photo:
+    """One photo. Calls that share ``film`` show the same table, so only the scene, hands and sensor noise differ."""
+    seed = int(rng.integers(1 << 62)) if film is None else film
+
+    def part(*key: int) -> np.random.Generator:
+        return np.random.default_rng([seed, *key])
+
+    moment = rng
     style = style or Style(rng)
     size = size or ((1200, 900) if rng.random() < .7 else (900, 1200))
     camera = camera or Camera(rng, size)
     w, h = size
+    rng = part(0)
     image = _tabletop(rng, size, style.heldout)
     # Loose cards and other clutter on the table, below the board.
     for _ in range(int(rng.integers(0, 9))):
@@ -416,13 +425,14 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
         corners = camera(np.c_[at + half, np.zeros(4)])
         if np.abs(corners).max() < 5000:
             cv2.fillConvexPoly(image, corners.round().astype(np.int32), _paint(rng, ((0, 180), (20, 200), (90, 240))), cv2.LINE_AA)
-    flat, outline = _board(rng, scene, style)
+    flat, outline = _board(part(1), scene, style)
     plane = camera.plane()
     lift = plane @ np.array([[1 / TEX, 0, -HALF], [0, 1 / TEX, -HALF], [0, 0, 1.]])
     warped = cv2.warpPerspective(flat, lift, size, flags=cv2.INTER_AREA)
     alpha = cv2.warpPerspective(outline, lift, size, flags=cv2.INTER_LINEAR)[..., None] / 255.
     image = (image * (1 - alpha) + warped * alpha).astype(np.uint8)
 
+    rng = part(2)
     a, up = rng.uniform(0, 2 * np.pi), rng.uniform(.55, .95)
     light = np.array([np.cos(a) * (1 - up ** 2) ** .5, np.sin(a) * (1 - up ** 2) ** .5, up])
     things: list[tuple[float, object]] = []
@@ -437,12 +447,14 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
     k = style.size
     for e, owner in enumerate(scene.roads):
         if owner >= 0:
+            rng = part(3, e)
             half, tall = .29 * k * rng.uniform(.92, 1.08), .11 * k
             box = np.array([(-half, 0), (half, 0), (half, tall), (-half, tall)])
             put(_prism(box, .12 * k, EDGE_ANGLES[e] + rng.normal(0, .06), EDGES[e] + rng.normal(0, .03, 2)), style.paint[COLORS[owner]])
     for v, owner in enumerate(scene.owners):
         if owner < 0:
             continue
+        rng = part(4, v)
         at, turn, color = VERTICES[v] + rng.normal(0, .035, 2), rng.uniform(0, np.pi), style.paint[COLORS[owner]]
         if scene.buildings[v] == 1:
             x, wall, top = .15 * k, .17 * k, .3 * k
@@ -455,6 +467,8 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
             half = .12 * k
             put(_prism(np.array([(-half, 0), (half, 0), (half, low), (-half, low)]), .24 * k, turn, hall), color)
             put(_prism(np.array([(-half, 0), (half, 0), (half, wall), (0, top), (-half, wall)]), .24 * k, turn, tower), color)
+
+    rng = part(5, scene.robber)
 
     def pawn(at):
         tall = rng.uniform(.5, .75)
@@ -471,6 +485,7 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
                                   rng.uniform(.3, .5) * np.array([np.cos(b := rng.uniform(0, 6.3)), np.sin(b)]))
     pawn(spot)
     dice = []
+    rng = moment  # Every throw lands elsewhere.
     tint = rng.permutation(len(style.die))
     cluster = None
     for i, value in enumerate(scene.dice):
@@ -493,12 +508,12 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
         _shadow(shadows, camera, _prism(profile, size_, turn, at), light)
         things.append((-np.linalg.norm(np.array([*at, .2]) - camera.eye),
                        lambda at=at, size_=size_, turn=turn, value=value, color=color:
-                       _die(image, camera, at, size_, turn, value, color, light, rng)))
+                       _die(image, camera, at, size_, turn, value, color, light, moment)))
         middle = camera(np.array([[*at, size_ / 2]]))[0]
         width = np.linalg.norm(camera(np.array([[*at, 0], [*at, size_]])) - camera(np.array([[at[0] + size_, at[1], 0], [at[0], at[1] + size_, size_]])), axis=1).max()
         dice.append(((float(middle[0]), float(middle[1]), float(width), value), at))
-    soft = cv2.GaussianBlur(shadows, (0, 0), rng.uniform(1, 5)).astype(np.float32) / 255
-    image = (image * (1 - rng.uniform(.25, .6) * soft)[..., None]).astype(np.uint8)
+    soft = cv2.GaussianBlur(shadows, (0, 0), part(6).uniform(1, 5)).astype(np.float32) / 255
+    image = (image * (1 - part(7).uniform(.25, .6) * soft)[..., None]).astype(np.uint8)
     for _, draw in sorted(things, key=lambda x: x[0]):
         draw()
 
@@ -507,10 +522,10 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
     count = hands if hands is not None else int(rng.choice(3, p=[.6, .3, .1]))
     for _ in range(count):
         _hand(rng, image, covered, camera(np.array([[*rng.uniform(-4.5, 4.5, 2), 0]]))[0], unit * rng.uniform(.8, 1.2))
-    return Photo(image if clean else _expose(rng, image, style.heldout), plane, scene, [d[0] for d in dice], covered)
+    return Photo(image if clean else _expose(part(8), image, style.heldout, moment), plane, scene, [d[0] for d in dice], covered)
 
 
-def _expose(rng: np.random.Generator, image: np.ndarray, heldout: bool) -> np.ndarray:
+def _expose(rng: np.random.Generator, image: np.ndarray, heldout: bool, sensor: np.random.Generator) -> np.ndarray:
     """Room light, lens and sensor."""
     h, w = image.shape[:2]
     x = image.astype(np.float32) / 255
@@ -534,7 +549,7 @@ def _expose(rng: np.random.Generator, image: np.ndarray, heldout: bool) -> np.nd
         kernel[n // 2] = 1 / n
         kernel = cv2.warpAffine(kernel, cv2.getRotationMatrix2D((n / 2 - .5, n / 2 - .5), rng.uniform(0, 180), 1), (n, n))
         x = cv2.filter2D(x, -1, kernel / kernel.sum())
-    x += rng.normal(0, rng.uniform(.003, .03), x.shape).astype(np.float32)
+    x += sensor.normal(0, rng.uniform(.003, .03), x.shape).astype(np.float32)
     out = (x.clip(0, 1) * 255).astype(np.uint8)
     return cv2.imdecode(cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(55, 96))])[1], 1)
 

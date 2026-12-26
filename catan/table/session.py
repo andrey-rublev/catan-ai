@@ -13,6 +13,7 @@ from .tracker import Rejected, Start, Tracker
 
 SURE = .85  # Reports below this confidence ask first.
 MATCH = 20.  # Seconds in which a second source confirms or contradicts the first.
+QUICK = 8.  # The same for dice. After that, other dice are the next player's roll.
 EXPIRE = 60.  # An unanswered question disappears.
 MOST = 3  # Questions on screen.
 SLOTS = {
@@ -159,7 +160,8 @@ class Session:
         log = self.tracker.log
         for i in range(len(log) - 1, max(-1, len(log) - 7), -1):
             entry = log[i]
-            if entry.time and event.time - entry.time > MATCH:
+            age = event.time - entry.time if entry.time else 0
+            if age > MATCH or (event.kind == "roll" and age > QUICK):
                 break
             if entry.kind == event.kind and (merge(entry, event) is not None or event.kind == "roll"):
                 return i, entry
