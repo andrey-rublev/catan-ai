@@ -709,6 +709,8 @@ function App() {
 const root = createRoot(document.getElementById('root')!)
 if (location.pathname === '/bridge') {
   void import('./Bridge').then(({ Bridge }) => root.render(<Bridge />))
+} else if (location.pathname === '/table') {
+  void import('./TableMode').then(({ TableMode }) => root.render(<TableMode />))
 } else {
   root.render(<App />)
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
