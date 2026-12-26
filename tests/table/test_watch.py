@@ -47,6 +47,7 @@ def watch(session, watcher, scene, looks=6, change=None):
 
 def test_a_covered_corner_says_nothing_and_a_denied_piece_stays_away():
     session, watcher, scene = table()
+    watch(session, watcher, scene)
     scene.owners[20], scene.buildings[20] = 0, 1  # Red, Alex's colour.
 
     def hide(reading):

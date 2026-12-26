@@ -365,7 +365,8 @@ def context_of(tracker: Tracker, speaker: int | None) -> Context:
                    can_roll=s.phase in (Phase.PRE_ROLL, Phase.MAIN))
 
 
-def events(raw: str, tracker: Tracker, speaker: int | None = None, confidence: float = 1.) -> list[Event]:
+def events(raw: str, tracker: Tracker, speaker: int | None = None, confidence: float = 1.,
+           typed: bool = False) -> list[Event]:
     """Facts as events of the tracked game. ``speaker`` None means whoever's turn it is."""
     s = tracker.state
     context = context_of(tracker, speaker)
@@ -374,7 +375,8 @@ def events(raw: str, tracker: Tracker, speaker: int | None = None, confidence: f
         context.speaker = None if context.offer else s.turn_player
     found = []
     for fact in understand(raw, context):
-        base = dict(source="voice", heard=raw[:300], confidence=round(fact.confidence * confidence, 3), seat=speaker)
+        base = dict(source="voice", heard=raw[:300], confidence=round(fact.confidence * confidence, 3), seat=speaker,
+                    typed=typed)
         kind = fact.kind.removeprefix("build:")
         if kind in ("roll", "end"):
             base["seat"] = None  # The rules know whose dice these are.

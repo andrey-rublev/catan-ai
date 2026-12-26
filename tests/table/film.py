@@ -104,6 +104,8 @@ def play(seed: int, eyes: See, turns: int = 10_000, speech: float | None = None,
     def report(event: Event) -> None:
         session.report(event.model_copy(update=dict(time=clock)))
 
+    for k in range(LOOKS):  # The camera is on before the first piece is placed.
+        watcher.judge(*_judged(eyes(scene(game, dice), throw, k), session))
     while not game.is_over and game.state.turn < turns:
         truth = reporter.step(bots.act(game, game.legal_actions()))
         if truth is None:

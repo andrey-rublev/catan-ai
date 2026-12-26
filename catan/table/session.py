@@ -8,13 +8,14 @@ from typing import Any
 
 from catan.engine import Phase
 
-from .events import SURE, Event, Verdict
+from .events import SURE, Event, Source, Verdict
 from .tracker import Rejected, Start, Tracker
 
 MATCH = 20.  # Seconds in which a second source confirms or contradicts the first.
 QUICK = 8.  # The same for dice. After that, other dice are the next player's roll.
 EXPIRE = 60.  # An unanswered question disappears.
 MOST = 3  # Questions on screen.
+PIECES = ("road", "settlement", "city", "robber")
 SLOTS = {
     "roll": ("total",), "road": ("site",), "settlement": ("site",), "city": ("site",), "monopoly": ("resource",),
     "plenty": ("cards",), "robber": ("tile", "victim", "card"), "discard": ("cards",), "trade": ("give", "take", "partner"),
@@ -53,6 +54,7 @@ def merge(a: Event, b: Event) -> Event | None:
         data["confidence"] = 1 - (1 - a.confidence) * (1 - b.confidence)
         data["also"] = sorted({*a.also, b.source})
     data["heard"] = a.heard or b.heard
+    data["typed"] = a.typed or b.typed
     return a.model_copy(update=data)
 
 
@@ -61,7 +63,7 @@ class Session:
         self.tracker = tracker or Tracker(start)
         self.questions: list[Question] = []
         self.notes: list[dict] = []  # What was just seen or heard, and what became of it.
-        self._denied: list[Event] = []  # What people took back after a camera saw it. The camera would insist.
+        self._denied: list[Event] = []  # Pieces that people took back. A camera would insist.
         self.rev = 0
         self._ids = count(1)
 
@@ -126,8 +128,14 @@ class Session:
         return review
 
     def _deny(self, event: Event) -> None:
-        if "camera" in (event.source, *event.also) and event.kind in ("road", "settlement", "city", "robber"):
+        if event.kind in PIECES:
             self._denied = [*self._denied[-20:], event.model_copy(update=dict(time=clock()))]
+
+    def quiet(self, sources: set[Source]) -> None:
+        """These sensors were switched off, so what they suggested goes too. The game and its history stay."""
+        self.questions = [q for q in self.questions if q.event.by_hand or not {q.event.source, *q.event.also} <= sources]
+        self.notes = [n for n in self.notes if n["typed"] or n["source"] not in sources]
+        self.rev += 1
 
     # ---- Camera and microphone --------------------------------------------------------------------------------
 
@@ -136,15 +144,15 @@ class Session:
         event = event.model_copy(update=dict(time=event.time or clock()))
         result = self._weigh(event)
         self.notes.append(dict(source=event.source, text=event.heard or self.tracker.describe(event),
-                               result=result, time=event.time))
+                               result=result, time=event.time, typed=event.typed))
         del self.notes[:-12]
         self.rev += 1
         return result
 
     def _weigh(self, event: Event) -> str:
         self._expire(event.time)
-        if event.source == "camera" and any(merge(no, event) for no in self._denied
-                                            if no.kind != "robber" or event.time - no.time < EXPIRE):
+        if event.source == "camera" and any(merge(no, event) for no in self._denied if event.time - no.time < EXPIRE or (
+                no.kind != "robber" and "camera" in (no.source, *no.also))):
             return "ignored"
         for question in list(self.questions):
             both = merge(question.event, event)
@@ -159,14 +167,31 @@ class Session:
                 if event.source not in (entry.source, *entry.also):
                     self.tracker.log[index] = entry.model_copy(update=dict(confidence=both.confidence, also=both.also))
                 return "confirmed"
-            if event.kind == "roll" and entry.source != "manual":
+            if event.kind == "roll" and not entry.by_hand:
                 # Two sources disagree about the same dice.
                 self._ask(Verdict("doubt", event.model_copy(update=dict(seat=entry.seat)),
                                   f"I noted {entry.total}, but now I get {event.total}"), index)
                 return "asked"
             if event.kind == "roll":
                 return "ignored"  # A person's own entry wins.
+        elif event.kind == "roll" and (mine := self._unseen_roll(event)) is not None:
+            entry = self.tracker.log[mine]
+            if entry.total == event.total:
+                self.tracker.log[mine] = entry.model_copy(update=dict(also=sorted({*entry.also, event.source})))
+                return "confirmed"
+            # Either the entry is wrong or the next player has rolled already.
+            event = event.model_copy(update=dict(confidence=min(event.confidence, SURE - .01)))
         return self._decide(event)
+
+    def _unseen_roll(self, event: Event) -> int | None:
+        """This turn's roll, if a person entered it and this sensor has not reported any dice since."""
+        for i in range(len(self.tracker.log) - 1, -1, -1):
+            entry = self.tracker.log[i]
+            if entry.kind == "end":
+                return None
+            if entry.kind == "roll":
+                return i if entry.by_hand and event.source not in (entry.source, *entry.also) else None
+        return None
 
     def _recent(self, event: Event) -> tuple[int, Event] | None:
         """An entry that this report may be about."""
@@ -214,7 +239,7 @@ class Session:
 
     def _changed(self, entry: Event) -> None:
         """An entry can answer open questions, or make them pointless."""
-        if entry.source == "manual":
+        if entry.by_hand:
             self._denied = [no for no in self._denied if merge(no, entry) is None]
         self.questions = [q for q in self.questions if merge(q.event, entry) is None
                           and not (q.event.kind == entry.kind == "roll")]  # One throw has one result.

@@ -38,9 +38,14 @@ class Event(BaseModel):
     confidence: float = Field(default=1., ge=0, le=1)
     heard: str | None = Field(default=None, max_length=300)
     also: list[Source] = []  # Other sources that reported the same thing.
+    typed: bool = False  # A person typed the sentence, so it counts like an entry by hand.
     forced: bool = False  # A person confirmed it although the rules disagreed.
     implied: bool = False  # Nobody reported it, but the next event needs it.
     time: float = 0.
+
+    @property
+    def by_hand(self) -> bool:
+        return self.source == "manual" or self.typed
 
     @field_validator("give", "take", "cards")
     @classmethod
