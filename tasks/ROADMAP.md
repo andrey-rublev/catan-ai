@@ -3,10 +3,9 @@
 The orchestrator (Claude) wakes every 3 hours, runs `python tools/autopilot_status.py`, and advances this queue. It verifies
 (pytest), commits (~3 commits per large change, no Claude attribution), pushes, deploys to the PC and records progress here.
 
-**Who codes (user decision, 2026-12-23):** the user has allowed Claude usage for coding. While the Codex week is at 95% or more,
-Claude does the coding itself, one contained task per wake-up, instead of launching Astra agents that would only wait for the
-reset. **Codex was reset early, 2026-12-26 06:25 (week now ends 2027-01-02 06:26), so Astra (`gpt-6.3-astra`) does the coding again.** This replaces "Astra does all coding"
-in the scheduled prompt. Before starting, check `git status` and the last Log lines, so two sessions never edit the same files.
+**Who codes (user decision, 2026-12-26):** both Astra (`gpt-6.3-astra`) and Claude, freely; the user said to "go crazy" on both. Codex was reset early, 2026-12-26 06:25
+(week ends 2027-01-02 06:26). Keep up to 3 Astra agents busy, and have Claude do its own contained task beside them on each wake-up, on files that no agent owns.
+This replaces "Astra does all coding" in the scheduled prompt and the older advice to spare Claude. The laptop's processor is the limit: one match or gate at a time there. Before starting, check `git status` and the last Log lines, so two sessions never edit the same files.
 
 ## Rules for each wake-up
 1. Run `python tools/autopilot_status.py`. Codex usage is to be used heavily. Keep up to 3 Astra agents running at once, as long as
