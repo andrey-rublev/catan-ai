@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Board } from './Board'
 import { ResourceIcon } from './ResourceIcon'
+import { ModeSwitch, SetupCamera } from './TableSensors'
 import type { BoardData, Move } from './types'
 import {
   call,
@@ -131,7 +132,8 @@ export function TableSetup({
   back,
 }: {
   ready: Ready | null
-  done: (key: Key, shot: Shot) => void
+  /** ``camera`` keeps the camera on for the game. */
+  done: (key: Key, shot: Shot, camera: boolean) => void
   back?: () => void
 }) {
   const [frame, setFrame] = useState<BoardData>()
@@ -168,6 +170,11 @@ export function TableSetup({
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [auto, setAuto] = useState(true)
+  const [agreed, setAgreed] = useState(false)
+  const [live, setLive] = useState(false)
+  const [filmed, setFilmed] = useState(false)
+  const reading = useRef(0) // The photo being read. Manual drops it, so that it cannot overwrite what people tap in.
   const top = useRef<HTMLHeadingElement>(null)
   const file = useRef<HTMLInputElement>(null)
 
@@ -222,11 +229,22 @@ export function TableSetup({
     top.current?.focus()
     window.scrollTo(0, 0)
   }
-  async function readPhoto(photo: File) {
+  function manual() {
+    setAuto(false)
+    setLive(false)
+    setFilmed(false)
+    reading.current++
+    setBusy('')
+  }
+  async function readPhoto(photo: Blob, camera = false) {
+    const mine = ++reading.current
     setBusy('Reading the photo…')
     setError('')
     try {
       const seen = await call<PhotoIsland>('/photo', undefined, photo)
+      if (reading.current !== mine) return
+      setLive(false)
+      setFilmed(camera)
       setIsland({
         resources: seen.resources,
         numbers: seen.numbers,
@@ -250,6 +268,7 @@ export function TableSetup({
         setRunning(true)
       }
     } catch (e) {
+      if (reading.current !== mine) return
       setError((e as Error).message)
     }
     setBusy('')
@@ -413,7 +432,15 @@ export function TableSetup({
       const shot = await call<Shot & { token: string }>('', undefined, {
         start: body,
       })
-      done({ id: shot.id, token: shot.token }, shot)
+      const key = { id: shot.id, token: shot.token }
+      const camera = auto && filmed && agreed
+      done(
+        key,
+        agreed
+          ? await call<Shot>(`/${key.id}/mode`, key, { auto: camera, agreed })
+          : shot,
+        camera,
+      )
     } catch (e) {
       setError((e as Error).message)
       setBusy('')
@@ -464,14 +491,38 @@ export function TableSetup({
             <h1 ref={top} tabIndex={-1}>
               Copy your island
             </h1>
+            <ModeSwitch
+              auto={auto && !!ready?.camera}
+              manual={manual}
+              automatic={() =>
+                ready?.camera
+                  ? setAuto(true)
+                  : setError(
+                      'Reading photos needs OpenCV on this computer. Tap the island to enter it by hand.',
+                    )
+              }
+            />
+            {auto && ready?.camera && (
+              <SetupCamera
+                agreed={agreed}
+                setAgreed={setAgreed}
+                busy={!!busy}
+                on={live}
+                setOn={setLive}
+                read={(picture) => void readPhoto(picture, true)}
+                setError={setError}
+              />
+            )}
             <div className="photo-row">
-              <button
-                className="secondary"
-                disabled={!!busy || !ready?.camera}
-                onClick={() => file.current?.click()}
-              >
-                <Camera size={18} /> Read a photo
-              </button>
+              {auto && ready?.camera && (
+                <button
+                  className="secondary"
+                  disabled={!!busy}
+                  onClick={() => file.current?.click()}
+                >
+                  <Camera size={18} /> Read a photo
+                </button>
+              )}
               <button className="secondary" onClick={() => void example()}>
                 <Shuffle size={18} /> Another layout
               </button>
@@ -493,7 +544,9 @@ export function TableSetup({
             <small>
               {ready && !ready.camera
                 ? 'Reading photos needs OpenCV on this computer. Tap the island to enter it by hand.'
-                : 'Photos are read on this computer and not kept. Take one from above with the whole island in it, or tap the tiles below.'}
+                : auto
+                  ? 'Photos are read on this computer and not kept. Take one from above with the whole island in it, then tap anything that is wrong.'
+                  : 'Choose a land, number or harbor and tap the island.'}
             </small>
             <div className="tabs" role="group" aria-label="What to change">
               {(['land', 'number', 'harbor'] as Layer[]).map((l) => (

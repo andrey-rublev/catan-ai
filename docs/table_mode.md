@@ -41,10 +41,33 @@ The app itself never downloads anything, and speech is recognised on this comput
 The AI only gets what the marked player may know: the public table and their own cards. Rivals' hands are shown as a range
 that follows from counted cards.
 
+### Manual and Automatic
+
+The switch above the island can be used at any moment, also in the middle of a turn. A typical game: let a photo or the camera
+fill in the start, check it and fix what is wrong, then choose **Manual** and tap the moves.
+
+| | Manual | Automatic |
+| --- | --- | --- |
+| Setup | tap the island | read a photo or a picture from the live camera, then fix it by tapping |
+| Game | you enter every move | camera and microphone report moves, and you can still tap them in |
+
+- **To Manual:** camera and microphone go off on every device at this table. Their open questions disappear, and pictures or
+  words that were still being worked on are dropped. The game, its log, undo and redo stay as they are.
+- **To Automatic:** the camera first compares the table with the log. Moves entered by hand count as known. Every difference
+  is asked about or listed with *Correct the log* or *Add to the log*. Nothing that already lay there is recorded alone. The
+  microphone cannot compare anything, so with the microphone alone, check the log yourself.
+- **Tapping while Automatic is on:** enter a move before or after making it on the table. It is recorded once. For 15 seconds
+  the camera waits for the piece, then it lists it as missing.
+- **Taking a move back by hand** while its piece still stands on the table: the camera leaves it alone for a minute, then asks.
+- The camera and microphone buttons beside the switch work one by one. Turning the last one off means Manual.
+- Consent is asked once per game and is remembered when Tidehold restarts. A restarted table always opens in Manual.
+- A new table opens in Automatic only if the live camera filled in the start and the switch still stands there. After a photo
+  file it opens in Manual.
+
 ### Camera and microphone
 
-Turn them on with the camera button in the log. A red label stays on screen while either is on. **Everyone at the table should
-agree first**, and the switches stay locked until somebody confirms that.
+A red label stays on screen while either is on, with a button that turns everything off. **Everyone at the table should agree
+first**, and Automatic stays locked until somebody confirms that. The gear beside the switch has the settings.
 
 - Pictures and sound go to the computer that runs Tidehold, are used on the spot and are not saved. A switch saves them in
   `runs/table/media`, and the label then says so. Without that switch, heard words are left out of the saved game too.
@@ -88,14 +111,15 @@ So a single photo is worth a glance before you start, and the app asks for one. 
 
 | Camera, whole drawn games in the "new" style | happened | recorded alone | after one tap | missed |
 | --- | ---: | ---: | ---: | ---: |
-| dice rolls | 208 | 88% | 9% | 2% |
-| settlements | 138 | 100% | | |
-| cities | 7 | 100% | | |
-| roads | 190 | 100% | | |
-| robber | 54 | 22% | 78% | |
+| dice rolls | 252 | 90% | 8% | 2% |
+| settlements | 170 | 99% | | 1% |
+| cities | 10 | 100% | | |
+| roads | 233 | 100% | | |
+| robber | 64 | 19% | 81% | |
 
-Those are 16 games of 14 turns. Nothing wrong was recorded, and one question was needless. The rule for dice was tightened
-after watching eight of these games; the other eight were new to it and gave 86% alone, 14% after a tap and none missed.
+Those are 20 games of 12 to 14 turns. One wrong roll was recorded, and two questions were needless. An earlier run of 16 of
+these games with other picture noise recorded nothing wrong, so expect a wrong roll now and then: the pencil in the log
+corrects it. The rule for dice was tightened after watching eight of the games.
 
 A robber move needs a tap to say who lost a card, so most of them cannot be recorded alone. One look takes about 0.1 to 0.3
 seconds on a laptop without a graphics card.
@@ -165,12 +189,15 @@ Do not use other people's photos from the web for training without checking the 
 - `catan/table/tracker.py` applies typed events to a rules state in which rivals' cards are unknown, and `belief.py` keeps the
   possible hands with their probabilities. Every event has a source and a confidence.
 - `catan/table/session.py` weighs reports from camera and microphone against the log and the rules, and asks when needed.
+- `catan/server/table_api.py` holds the switch. It refuses sensors in Manual and drops reports that began before a switch.
+  `web/TableSensors.tsx` is its screen side. `tests/table/test_switch.py` covers the cases above.
 - `catan/table/advice.py` samples rivals' hands from the counted cards and lets Expert compare moves. Expert knows four-player
   tables only. Two and three players get Medium's advice, without win chances.
 - `catan/table/talk.py` turns sentences into events. `speech.py` holds the recognisers: Whisper when its model is there, else
   Windows' own offline one with a list of table sentences. Another recogniser needs one class with a `hear` method.
 - `catan/table/vision/` finds the island with one small network, straightens it, reads every tile, corner and edge with a
-  second and the dice, seen close up, with a third. `watch.py` reports a change only after several still looks agree, and a covered place says
+  second and the dice, seen close up, with a third. `watch.py` reports a change only after several still looks agree, trusts it alone only where it saw
+  the place before the change, and lists what differs from the log. A covered place says
   nothing. The networks run on OpenCV, without a GPU.
 - `render.py` draws the training photos. `dataset.py`, `train.py` and `evaluate.py` make, train and measure. Install
   `.[table-train]` for those.

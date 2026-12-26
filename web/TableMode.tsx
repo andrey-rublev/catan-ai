@@ -20,6 +20,7 @@ import {
 import { Board } from './Board'
 import { Modal } from './Modal'
 import { ResourceIcon } from './ResourceIcon'
+import { ModeBar, SenseDialog, SensorViews, useSensors } from './TableSensors'
 import { Cards, palette, Stepper, TableSetup } from './TableSetup'
 import type { Move } from './types'
 import {
@@ -33,16 +34,12 @@ import {
   remember,
   savedTables,
   speak,
-  startCamera,
-  startMicrophone,
   type Advice,
   type Entry,
   type Happening,
   type Key,
-  type Look,
   type Question,
   type Ready,
-  type Sensor,
   type Shot,
   type Suggestion,
 } from './tableApi'
@@ -70,6 +67,7 @@ export function TableMode() {
     return { id, token }
   })
   const [first, setFirst] = useState<Shot>()
+  const [watching, setWatching] = useState(false)
   const [ready, setReady] = useState<Ready | null>(null)
   const [fresh, setFresh] = useState(false)
   const [saved, setSaved] = useState(savedTables)
@@ -83,6 +81,7 @@ export function TableMode() {
     setKey(null)
     setFresh(false)
     setFirst(undefined)
+    setWatching(false)
     setSaved(savedTables())
   }, [])
   return (
@@ -107,6 +106,7 @@ export function TableMode() {
             key={key.id}
             table={key}
             first={first}
+            watching={watching}
             ready={ready}
             lost={leave}
           />
@@ -114,7 +114,8 @@ export function TableMode() {
           <TableSetup
             ready={ready}
             back={saved.length ? () => setFresh(false) : undefined}
-            done={(k, shot) => {
+            done={(k, shot, camera) => {
+              setWatching(camera)
               remember({ ...k, names: shot.players, time: Date.now() })
               setFirst(shot)
               setKey(k)
@@ -165,11 +166,14 @@ export function TableMode() {
 function Play({
   table,
   first,
+  watching,
   ready,
   lost,
 }: {
   table: Key
   first?: Shot
+  /** The camera filled in the start, and the switch still stands on Automatic. */
+  watching: boolean
   ready: Ready | null
   lost: () => void
 }) {
@@ -189,6 +193,11 @@ function Play({
   const [gone, setGone] = useState(false)
   const [offline, setOffline] = useState(false)
   const said = useRef('')
+  const show = useCallback(
+    (next: Shot) => setShot((old) => (old && old.rev > next.rev ? old : next)),
+    [],
+  )
+  const sensors = useSensors({ table, shot, show, ready, watching, setError })
 
   // The server pushes every change, also those from another phone, the camera or the microphone.
   useEffect(() => {
@@ -199,10 +208,7 @@ function Play({
       socket = openLive(table, 'screen')
       socket.onmessage = (e) => {
         setOffline(false)
-        setShot((old) => {
-          const next: Shot = JSON.parse(e.data)
-          return old && old.rev > next.rev ? old : next
-        })
+        show(JSON.parse(e.data))
       }
       socket.onclose = (e) => {
         if (closed) return
@@ -217,7 +223,7 @@ function Play({
       clearTimeout(timer)
       socket.close()
     }
-  }, [table])
+  }, [table, show])
 
   const entries = shot?.entries
   const rev = shot?.rev
@@ -278,7 +284,7 @@ function Play({
         table,
         body,
       )
-      setShot((old) => (old && old.rev > next.rev ? old : next))
+      show(next)
       setAsk(undefined)
       setError(
         next.review?.length
@@ -392,6 +398,12 @@ function Play({
     <div className="table-play" style={palette(s.colors)}>
       <h1 className="sr-only">Game of {s.players.join(', ')}</h1>
       <div className="column middle">
+        <ModeBar
+          shot={s}
+          ready={ready}
+          sensors={sensors}
+          settings={() => setDialog('sense')}
+        />
         <section className="table-board" aria-label="The table">
           <div className="turn" role="status">
             <strong>
@@ -424,13 +436,11 @@ function Play({
             selected={0}
           />
         </section>
-        <Sensors
-          table={table}
+        <SensorViews
           shot={s}
-          ready={ready}
-          setError={setError}
-          dialog={dialog === 'sense'}
-          close={() => setDialog('')}
+          sensors={sensors}
+          fix={setFix}
+          record={(event) => void enter(event)}
         />
       </div>
       <div className="column right">
@@ -560,14 +570,6 @@ function Play({
               >
                 <Link2 size={18} />
               </button>
-              <button
-                className="icon"
-                aria-label="Camera and microphone"
-                title="Camera and microphone"
-                onClick={() => setDialog('sense')}
-              >
-                <Camera size={18} />
-              </button>
             </span>
           </h2>
           {s.notes.length > 0 && <Heard notes={s.notes} />}
@@ -646,6 +648,16 @@ function Play({
           shot={s}
           close={() => setDialog('')}
           send={(event) => (setDialog(''), void enter(event, true))}
+        />
+      )}
+      {dialog === 'sense' && (
+        <SenseDialog
+          table={table}
+          shot={s}
+          ready={ready}
+          sensors={sensors}
+          setError={setError}
+          close={() => setDialog('')}
         />
       )}
       {dialog === 'link' && (
@@ -1423,215 +1435,5 @@ function LinkDialog({ table, close }: { table: Key; close: () => void }) {
         )}
       </div>
     </Modal>
-  )
-}
-
-function Sensors({
-  table,
-  shot: s,
-  ready,
-  setError,
-  dialog,
-  close,
-}: {
-  table: Key
-  shot: Shot
-  ready: Ready | null
-  setError: (e: string) => void
-  dialog: boolean
-  close: () => void
-}) {
-  const [camera, setCamera] = useState<Sensor>()
-  const [mic, setMic] = useState<Sensor>()
-  const [look, setLook] = useState<Look & { error?: string }>()
-  const [words, setWords] = useState('')
-  const [speaker, setSpeaker] = useState<number | null>(null)
-  const [agreed, setAgreed] = useState(false)
-  const video = useRef<HTMLVideoElement>(null)
-  const running = useRef<Sensor[]>([])
-  running.current = [camera, mic].filter((x) => x !== undefined)
-  useEffect(() => () => running.current.forEach((x) => x.stop()), [])
-  const secure = window.isSecureContext && !!navigator.mediaDevices
-
-  async function start(kind: 'camera' | 'mic') {
-    try {
-      if (kind === 'camera')
-        setCamera(
-          await startCamera(
-            table,
-            video.current!,
-            (l) => (setLook(l), l.error && setError(l.error)),
-            () => (setCamera(undefined), setLook(undefined)),
-          ),
-        )
-      else
-        setMic(
-          await startMicrophone(
-            table,
-            (n) => {
-              if (n.error) setError(n.error)
-              if (n.text) setWords(n.text)
-            },
-            () => setMic(undefined),
-          ),
-        )
-      close()
-    } catch (e) {
-      setError((e as Error).message)
-      close()
-    }
-  }
-  const on = s.live.camera || s.live.voice
-  return (
-    <>
-      {on && (
-        <div className="on-air" role="status">
-          <i aria-hidden="true" />
-          {[s.live.camera && 'Camera', s.live.voice && 'Microphone']
-            .filter(Boolean)
-            .join(' and ')}{' '}
-          on
-          {s.keep_media && ', saving'}
-          {camera && (
-            <button onClick={camera.stop}>
-              <Camera size={16} /> Turn off
-            </button>
-          )}
-          {mic && (
-            <button onClick={mic.stop}>
-              <Mic size={16} /> Turn off
-            </button>
-          )}
-        </div>
-      )}
-      <div className="camera-view panel" hidden={!camera}>
-        <div>
-          <video ref={video} muted playsInline aria-label="Camera picture" />
-          {look?.outline && (
-            <svg
-              viewBox="0 0 1 1"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <polygon
-                points={look.outline.map((p) => p.join(',')).join(' ')}
-              />
-            </svg>
-          )}
-        </div>
-        <p role="status">
-          {!look
-            ? 'Looking for the island…'
-            : !look.found
-              ? 'I cannot see the whole island. Move the camera back or higher.'
-              : look.covered > 0.3
-                ? 'Part of the island is covered.'
-                : 'I see the island' +
-                  (look.dice.length === 2
-                    ? ` and dice showing ${look.dice[0][0] + look.dice[1][0]}`
-                    : '') +
-                  '.'}
-        </p>
-        {look?.missing && look.missing.length > 0 && (
-          <p className="check">
-            In the log but not on the table: {look.missing.join(', ')}. Correct
-            the log if that is wrong.
-          </p>
-        )}
-      </div>
-      {mic && (
-        <div className="panel who" role="group" aria-label="Who is speaking">
-          <span>
-            <Mic size={16} /> {words ? `“${words}”` : 'Listening'}
-          </span>
-          <button
-            aria-pressed={speaker === null}
-            onClick={() => (setSpeaker(null), mic.send({ speaker: null }))}
-          >
-            Whose turn it is
-          </button>
-          {s.players.map((p, i) => (
-            <button
-              key={i}
-              aria-pressed={speaker === i}
-              onClick={() => (setSpeaker(i), mic.send({ speaker: i }))}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      )}
-      {dialog && (
-        <Modal title="Camera and microphone" close={close}>
-          <div className="grid gap-4">
-            <p>
-              Pictures and sound go only to the computer that runs Tidehold and
-              are used on the spot. Nothing is saved unless you turn that on
-              below.
-            </p>
-            {!secure && (
-              <p className="check">
-                This browser allows a live camera and microphone only on a
-                secure page. Use them on the computer itself, or set up a secure
-                address as described in docs/table_mode.md. Photos of the island
-                work without it.
-              </p>
-            )}
-            <label className="mine">
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-              />
-              Everyone at the table agrees to this
-            </label>
-            <button
-              className="primary"
-              disabled={!agreed || !secure || !!camera || !ready?.camera}
-              onClick={() => void start('camera')}
-            >
-              <Camera />{' '}
-              {camera
-                ? 'The camera is on'
-                : ready?.camera
-                  ? 'Turn the camera on'
-                  : 'The camera reader is not installed'}
-            </button>
-            <button
-              className="primary"
-              disabled={!agreed || !secure || !!mic || !ready?.speech}
-              onClick={() => void start('mic')}
-            >
-              <Mic />{' '}
-              {mic
-                ? 'The microphone is on'
-                : ready?.speech
-                  ? 'Turn the microphone on'
-                  : 'No speech recogniser here'}
-            </button>
-            {ready?.speech && (
-              <small>
-                Speech goes through {ready.speech}. It can mishear, so it asks
-                before it records.
-              </small>
-            )}
-            <label className="mine">
-              <input
-                type="checkbox"
-                disabled={!agreed && !s.keep_media}
-                checked={s.keep_media}
-                onChange={(e) =>
-                  void call(`/${table.id}/media`, table, {
-                    keep: e.target.checked,
-                  }).catch((x) => setError(x.message))
-                }
-              />
-              Save photos and recordings on that computer, to measure how well
-              this works
-            </label>
-          </div>
-        </Modal>
-      )}
-    </>
   )
 }

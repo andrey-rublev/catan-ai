@@ -99,7 +99,10 @@ export type Look = {
   outline: [number, number][] | null
   dice: [number, number][]
   covered: number
-  missing: string[]
+  other: boolean
+  compared: boolean
+  waiting: boolean
+  differences: { text: string; index: number | null; event: Happening | null }[]
 }
 export type Shot = {
   id: string
@@ -152,6 +155,8 @@ export type Shot = {
   can_redo: boolean
   notes: { source: string; text: string; result: string; time: number }[]
   questions: Question[]
+  auto: boolean
+  agreed: boolean
   live: { camera: boolean; voice: boolean }
   keep_media: boolean
   look: Look | null
@@ -275,13 +280,8 @@ export type Sensor = {
   send: (note: object) => void
 }
 
-/** Show the camera in ``video`` and send a frame whenever the computer is ready for one. */
-export async function startCamera(
-  key: Key,
-  video: HTMLVideoElement,
-  heard: (look: Look & { error?: string }) => void,
-  ended: () => void,
-): Promise<Sensor> {
+/** Show the camera in ``video``. */
+export async function openCamera(video: HTMLVideoElement) {
   const stream = await navigator.mediaDevices
     .getUserMedia({
       video: {
@@ -294,7 +294,39 @@ export async function startCamera(
       throw new Error(denied(e, 'camera'))
     })
   video.srcObject = stream
-  await video.play()
+  try {
+    await video.play()
+  } catch {
+    closeCamera(stream, video)
+    throw new Error('The camera did not start.')
+  }
+  return stream
+}
+export function closeCamera(stream: MediaStream, video: HTMLVideoElement) {
+  stream.getTracks().forEach((t) => t.stop())
+  if (video.srcObject === stream) video.srcObject = null
+}
+export function grab(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
+  const scale = Math.min(
+    1,
+    1600 / Math.max(video.videoWidth, video.videoHeight),
+  )
+  canvas.width = video.videoWidth * scale
+  canvas.height = video.videoHeight * scale
+  canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+  return new Promise<Blob | null>((done) =>
+    canvas.toBlob(done, 'image/jpeg', 0.88),
+  )
+}
+
+/** Send a camera frame whenever the computer is ready for one. */
+export async function startCamera(
+  key: Key,
+  video: HTMLVideoElement,
+  heard: (look: Look & { error?: string }) => void,
+  ended: () => void,
+): Promise<Sensor> {
+  const stream = await openCamera(video)
   const canvas = document.createElement('canvas')
   const socket = openLive(key, 'camera')
   let timer = 0
@@ -303,29 +335,20 @@ export async function startCamera(
     if (done) return
     done = true
     clearTimeout(timer)
-    stream.getTracks().forEach((t) => t.stop())
-    video.srcObject = null
+    closeCamera(stream, video)
     socket.close()
     ended()
   }
   const send = () => {
     if (done || !video.videoWidth)
       return void (timer = window.setTimeout(send, 300))
-    const scale = Math.min(
-      1,
-      1600 / Math.max(video.videoWidth, video.videoHeight),
-    )
-    canvas.width = video.videoWidth * scale
-    canvas.height = video.videoHeight * scale
-    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
-    canvas.toBlob(
-      (blob) => blob && socket.readyState === 1 && socket.send(blob),
-      'image/jpeg',
-      0.88,
+    void grab(video, canvas).then(
+      (blob) => blob && !done && socket.readyState === 1 && socket.send(blob),
     )
   }
   socket.addEventListener('open', send)
   socket.addEventListener('message', (e) => {
+    if (done) return
     heard(JSON.parse(e.data))
     timer = window.setTimeout(send, 450)
   })
@@ -354,7 +377,13 @@ export async function startMicrophone(
       throw new Error(denied(e, 'microphone'))
     })
   const audio = new AudioContext()
-  await audio.audioWorklet.addModule('/mic.js')
+  try {
+    await audio.audioWorklet.addModule('/mic.js')
+  } catch {
+    stream.getTracks().forEach((t) => t.stop())
+    void audio.close()
+    throw new Error('The microphone did not start.')
+  }
   const node = new AudioWorkletNode(audio, 'mic', { numberOfOutputs: 0 })
   audio.createMediaStreamSource(stream).connect(node)
   const socket = openLive(key, 'voice')
@@ -371,7 +400,8 @@ export async function startMicrophone(
   const step = audio.sampleRate / 16000
   node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
     // The app's own voice is not table talk.
-    if (!ready || socket.readyState !== 1 || speechSynthesis.speaking) return
+    if (done || !ready || socket.readyState !== 1 || speechSynthesis.speaking)
+      return
     const out = new Int16Array(Math.floor(data.length / step))
     for (let i = 0; i < out.length; i++) {
       // Average the samples that fall together, which also keeps high tones from folding back.
@@ -384,6 +414,7 @@ export async function startMicrophone(
     socket.send(out.buffer)
   }
   socket.addEventListener('message', (e) => {
+    if (done) return
     const note = JSON.parse(e.data)
     ready ||= Boolean(note.ready)
     heard(note)
