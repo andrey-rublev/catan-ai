@@ -21,7 +21,7 @@ New to it? Choose **Guided game** in the lobby.
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
 Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-both/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
-With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast, with the same moves.
+With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast, with the same moves. Expert needs it to trade; without it, Expert plays as Hard.
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
 [Tidehold for Windows](docs/portable_app.md).
@@ -48,8 +48,8 @@ At a table of four equal players each wins 25%. The current Hard AI, `v11a-both`
 | three copies of the previous Hard AI | 1,323 of 4,800 | 27.6% | 26.3-28.8% |
 | three Medium bots | 1,506 of 2,400 | 62.8% | 60.8-64.7% |
 
-**Expert** is the same AI with more time to compare whole turns. Hard has since been given most of that time, and Expert no longer beats it:
-one Expert against three Hard AIs won 598 of 2,400 games, 24.9% ([the matches](docs/deep_turns.md)).
+**Expert** is the same AI with a search for its own trade offers. One Expert against three Hard AIs won 736 of 2,400 games, 30.7%
+(28.9-32.5%), with player trades on ([the match](docs/offers.md)). Without player trades it only compares whole turns for longer, which won no more than Hard.
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.

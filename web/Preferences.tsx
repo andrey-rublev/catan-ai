@@ -276,7 +276,8 @@ export function Profile({
               <small>
                 Solo games on this server count at the strongest AI level played. Specialist bots
                 count as Medium. Rating starts at 1,000. Wins add 8, 16 or 24 points against Easy,
-                Medium or Hard. Losses subtract 24, 16 or 8. Expert counts the same as Hard.
+                Medium or Hard. Losses subtract 24, 16 or 8. A win against
+                Expert adds 28 and a loss subtracts 8.
               </small>
             </details>
           </div>
