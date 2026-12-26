@@ -9,15 +9,24 @@ is cheating, so it is an experiment and never a player. Its own valuation of eac
 Fixed before the first match game:
   * one ``sees`` against three ordinary v11a-both, 600 fresh boards x 4 seats, trades on. One look, at the end.
   * An honest reply model is worth building only if ``sees`` wins at least 27%.
+  * Result, 2026-12-26: 888 of 2,400 = 37.0%. It passed.
 
-    .venv\\Scripts\\python.exe tools/offers.py --count      # offers and trades per game, and time; separate boards
-    .venv\\Scripts\\python.exe tools/offers.py              # resumes
+Then ``guesses``: the same search with ``ReplyModel``, which estimates the replies from public information. Fixed before its first match game:
+  * The model is fitted on real replies from separate games. Whole games are held out to check it.
+  * one ``guesses`` against three ordinary v11a-both, 600 other fresh boards x 4 seats, trades on. One look, at the end.
+  * It goes on to be made fast enough and to a release gate only if it wins at least 26.5%.
+
+    .venv\\Scripts\\python.exe tools/offers.py collect    # real replies to offers; resumes
+    .venv\\Scripts\\python.exe tools/offers.py fit        # writes catan/rl/offer_replies.json
+    .venv\\Scripts\\python.exe tools/offers.py count      # offers and trades per game, and time; separate boards
+    .venv\\Scripts\\python.exe tools/offers.py match      # resumes; --arm sees repeats the upper bound
 """
 import argparse
 from collections import Counter
 from functools import lru_cache
 import json
 from pathlib import Path
+from random import Random
 import sys
 from time import perf_counter
 
@@ -30,13 +39,15 @@ import value_refit as refit
 from catan.engine import Game, PublicView, actions as A
 from catan.rl import native
 from catan.rl.league import Player
-from catan.rl.offers import OfferSearch
+from catan.rl.offers import REPLIES, OfferSearch, ReplyModel
 from catan.rl.release_gate import _CachedTrader
 from catan.rl.trading import room_moves
 
 OUT = ROOT / "runs" / "offers"
 CHAMPION = ROOT / "checkpoints" / "v11a-both" / "hard.npz"
-SEED, COUNT_SEED = 2_720_000_000_000, 2_721_000_000_000
+SEEDS = dict(sees=2_720_000_000_000, count=2_721_000_000_000, collect=2_723_000_000_000, guesses=2_724_000_000_000)
+NAMES = "one", "log odds of holding", "never held", "benefit / .02", "benefit / .1", "share of deals it helps", "cards given - taken", \
+    "offers this turn", "points ahead"
 live: Game | None = None  # the real game while the seeing bot thinks
 
 
@@ -45,22 +56,30 @@ def hard() -> _CachedTrader:
     return _CachedTrader(Player(CHAMPION, None))
 
 
-def ask(view: PublicView, offer: int) -> tuple[int, ...]:
-    """Who accepts, from the real rivals."""
-    game, p = live.clone(), view.player
-    game.step(offer)
-    while game.current_player != p:
-        moves = room_moves(game)
-        game.step(moves[0] if len(moves) == 1 else hard().act(game, moves))
-    return tuple(game.state.accepted) if game.state.pending_offer is not None else ()
+def ask(view: PublicView, offers: list[int]) -> dict[int, dict[int, float]]:
+    """Who accepts each offer, from the real rivals."""
+    p, out = view.player, {}
+    for offer in offers:
+        game = live.clone()
+        game.step(offer)
+        while game.current_player != p:
+            moves = room_moves(game)
+            game.step(moves[0] if len(moves) == 1 else hard().act(game, moves))
+        accepted = game.state.accepted if game.state.pending_offer is not None else ()
+        out[offer] = dict.fromkeys(accepted, 1.)
+    return out
+
+
+class Sees(OfferSearch):
+    asked = tried = 8
 
 
 @lru_cache(None)
-def seeing() -> _CachedTrader:
+def trader(arm: str) -> _CachedTrader:
     bot = _CachedTrader(Player(CHAMPION, None))
-    old = bot.negotiator
-    bot.negotiator = OfferSearch(bot.planner, "selective", None, ask)
-    bot.negotiator.policy = old.policy
+    policy = bot.negotiator.policy
+    bot.negotiator = (Sees if arm == "sees" else OfferSearch)(bot.planner, "selective", None, ask if arm == "sees" else ReplyModel(bot.planner, policy))
+    bot.negotiator.policy = policy
     return bot
 
 
@@ -82,15 +101,68 @@ def play(seed: int, seat: int, focal: _CachedTrader, count: Counter | None = Non
     return game.winner == seat
 
 
-def match(seed: int) -> dict:
-    hard().cache.clear(), seeing().cache.clear()
-    return dict(seed=seed, rows=[play(seed, seat, seeing()) for seat in range(4)])
+class Collecting(OfferSearch):
+    """Asks about random useful offers, records what the real rivals say, and makes one of the offers now and then."""
+
+    def __init__(self, bot, policy, rng: Random):
+        super().__init__(bot, "selective", None, ReplyModel(bot, policy, ()))
+        self.policy, self.rng, self.rows = policy, rng, []
+
+    def propose(self, view: PublicView, moves: list[int], fallback: int) -> int:
+        offers = list(self.gains(view, moves))[:self.asked]
+        offers = self.rng.sample(offers, min(4, len(offers)))
+        if not offers or self._wins(view, fallback):
+            return fallback
+        real = ask(view, offers)
+        self.rows += [[*map(float, row), q in real[i]] for (i, q), row in self.ask.features(view, offers).items()]
+        return offers[0] if self.rng.random() < .5 else fallback
+
+
+def collect(seed: int) -> dict:
+    bot = _CachedTrader(Player(CHAMPION, None))
+    bot.negotiator = Collecting(bot.planner, bot.negotiator.policy, Random(f"offers:{seed}"))
+    hard().cache.clear()
+    play(seed, seed % 4, bot)
+    return dict(seed=seed, rows=bot.negotiator.rows)
+
+
+def logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.) -> np.ndarray:
+    w = np.zeros(x.shape[1])
+    for _ in range(30):
+        q = 1 / (1 + np.exp(-x @ w))
+        w += np.linalg.solve(x.T @ (x * (q * (1 - q))[:, None]) + ridge * np.eye(len(w)), x.T @ (y - q) - ridge * w)
+    return w
+
+
+def fit() -> dict:
+    games = sorted((json.loads(line) for line in (OUT / "replies.jsonl").read_text().splitlines()), key=lambda g: g["seed"])
+    split = len(games) * 4 // 5
+    train, test = (np.array([row for g in part for row in g["rows"]], float) for part in (games[:split], games[split:]))
+    w = logistic(train[:, :-1], train[:, -1])
+    loss = lambda q, y: float(-np.mean(np.where(y > 0, np.log(q), np.log(1 - q))))
+    q, y = 1 / (1 + np.exp(-test[:, :-1] @ w)), test[:, -1]
+    plain = [0, 1, 2]  # Holding the cards alone.
+    base = 1 / (1 + np.exp(-test[:, plain] @ logistic(train[:, plain], train[:, -1])))
+    bins = np.digitize(q, (.05, .1, .2, .4, .6))
+    final = logistic(np.concatenate((train, test))[:, :-1], np.concatenate((train, test))[:, -1])
+    REPLIES.write_text(json.dumps(dict(weights=[round(float(v), 5) for v in final]), indent=1) + "\n")
+    return dict(games=len(games), replies=[len(train), len(test)], accepted=float(y.mean()),
+                held_out_loss=dict(rate=loss(np.full(len(y), train[:, -1].mean()), y), cards=loss(base, y), model=loss(q, y)),
+                predicted_real_count=[[round(float(q[bins == b].mean()), 3), round(float(y[bins == b].mean()), 3), int((bins == b).sum())]
+                                      for b in range(6) if (bins == b).any()],
+                weights=dict(zip(NAMES, final.round(3).tolist())))
+
+
+def match(seed: int, arm: str) -> dict:
+    bot = trader(arm)
+    hard().cache.clear(), bot.cache.clear()
+    return dict(seed=seed, rows=[play(seed, seat, bot) for seat in range(4)])
 
 
 def counting(seed: int) -> dict:
     row = dict(seed=seed)
-    for name, bot in ("hard", hard()), ("sees", seeing()):
-        hard().cache.clear(), seeing().cache.clear()
+    for name, bot in ("hard", hard()), ("guesses", trader("guesses")):
+        bot.cache.clear(), hard().cache.clear()
         count, spent, start = Counter(), [], perf_counter()
         won = play(seed, seed % 4, bot, count, spent)
         row[name] = dict(count, won=won, seconds=perf_counter() - start, p95=float(np.percentile(spent, 95)))
@@ -99,20 +171,31 @@ def counting(seed: int) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--count", action="store_true")
+    parser.add_argument("step", choices=("collect", "fit", "count", "match"))
+    parser.add_argument("--arm", choices=("guesses", "sees"), default="guesses")
+    parser.add_argument("--games", type=int, default=240, help="games to collect")
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
     if native._LIB is None:
         raise SystemExit("Run python -m catan.rl.native first")
     OUT.mkdir(parents=True, exist_ok=True)
-    if args.count:
-        rows = refit.spread(range(COUNT_SEED, COUNT_SEED + 12), args.workers, OUT / "count.jsonl", counting)
-        print(json.dumps({name: {k: round(float(np.mean([r[name].get(k, 0) for r in rows])), 2)
-                                 for k in ("offers", "trades", "turns", "won", "seconds", "p95")} for name in ("hard", "sees")}, indent=1))
+    if args.step == "collect":
+        start = SEEDS["collect"]
+        rows = refit.spread(range(start, start + args.games), args.workers, OUT / "replies.jsonl", collect)
+        print(len(rows), "games,", sum(len(r["rows"]) for r in rows), "replies")
         return
-    result = refit.tally("match", refit.spread(range(SEED, SEED + 600), args.workers, OUT / "sees.jsonl", match))
-    result["passed"] = bool(result["rate"] >= .27)
-    (OUT / "sees.json").write_text(json.dumps(result, indent=1))
+    if args.step == "fit":
+        result, name = fit(), "fit"
+    elif args.step == "count":
+        start = SEEDS["count"] + 100  # The first twelve boards counted ``sees``.
+        rows = refit.spread(range(start, start + 12), args.workers, OUT / "count-guesses.jsonl", counting)
+        result, name = {arm: {k: round(float(np.mean([r[arm].get(k, 0) for r in rows])), 2)
+                              for k in ("offers", "trades", "turns", "seconds", "p95")} for arm in ("hard", "guesses")}, "count-guesses"
+    else:
+        start, name = SEEDS[args.arm], args.arm
+        result = refit.tally("match", refit.spread(range(start, start + 600), args.workers, OUT / f"{name}.jsonl", match, args.arm))
+        result["passed"] = bool(result["rate"] >= (.27 if name == "sees" else .265))
+    (OUT / f"{name}.json").write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
 
 
