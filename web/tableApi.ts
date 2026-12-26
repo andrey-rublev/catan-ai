@@ -340,13 +340,14 @@ export async function startMicrophone(
   heard: (note: { ready?: string; text?: string; error?: string }) => void,
   ended: () => void,
 ): Promise<Sensor> {
+  // The browser's own clean-up distorts speech for the recogniser, which levels and cleans the sound itself.
   const stream = await navigator.mediaDevices
     .getUserMedia({
       audio: {
         channelCount: 1,
-        noiseSuppression: true,
-        echoCancellation: true,
-        autoGainControl: true,
+        noiseSuppression: false,
+        echoCancellation: false,
+        autoGainControl: false,
       },
     })
     .catch((e) => {
@@ -369,7 +370,8 @@ export async function startMicrophone(
   }
   const step = audio.sampleRate / 16000
   node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-    if (!ready || socket.readyState !== 1) return
+    // The app's own voice is not table talk.
+    if (!ready || socket.readyState !== 1 || speechSynthesis.speaking) return
     const out = new Int16Array(Math.floor(data.length / step))
     for (let i = 0; i < out.length; i++) {
       // Average the samples that fall together, which also keeps high tones from folding back.
