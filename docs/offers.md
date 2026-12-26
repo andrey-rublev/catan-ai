@@ -54,9 +54,28 @@ this bot when player trades are on.
   at most. Hard's took 9, 32 and 67 ms. Opening settlements are left out.
 - A win against Expert adds 28 rating points again, as before Hard caught up with it.
 
-**Next:** bring it from 243 to 50 ms at the 95th percentile without losing the gain, then the release gate against v11a-both, so that Hard can use it.
-About two thirds of the time is the value network, on roughly 1,900 positions per search for an offer; 1,200 of them only rank the exchanges by the best
-turn after each. A faster version changes decisions, so it needs its own match, on new seeds.
+## 4. A version fast enough for Hard (`fast`)
+Two thirds of the time was the value network, on roughly 1,900 positions per search for an offer. `FastOfferSearch` asks it far less:
+
+- A small network (48 hidden units, `offer_rank.npz`, trained by `tools/offer_rank.py` on 1.26 million positions from 95 games) ranks where turns end,
+  and the value network sees only the best 48 of about 1,100. On 20 held-out games the best 40 contained 68% of the best turns, and the best 80 contained 80%.
+  The planner's own list of turns is cut to 64 in the same way. It then picks the same move in 96% of large decisions; with other random draws the full
+  planner agrees with itself in 87%.
+- After a refused offer nothing else has changed, so everything already worked out is used again.
+- Offers are searched before the build is planned, which is not needed when an offer is made.
+- Worlds are dealt, exchanged and played in one call to the compiled library. This made the same choice as the Python version in all 711 decisions
+  compared, and serves Expert too.
+- Fewer rollouts: 10 offers put to a reply model with 4 worlds, 4 compared with 5 worlds and 2 turns each.
+
+Against three Medium bots on one idle laptop core, as the release gate times it, decisions with offers take 40 ms at the 95th percentile and builds 44 ms
+(Hard 32 and 41, the match bot 197 and 191 under load). It makes 45 offers per game there, the match bot 55 and Hard 25. Without the compiled library
+the mode trades as Hard did before.
+
+**Rule, fixed before the first game:** no separate match. It goes straight to the release gate against v11a-both (`--offers`, 4,800 games from seed
+2,730,000,000,000), which asks for a 95% lower bound above 25%, at most 24 fewer wins than v11a-both against heuristics on the same 600 boards, and both times
+under 50 ms. One look, at the end. If it passes, it becomes Hard and Expert keeps the slower search.
+
+**Result:** not finished yet.
 
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
@@ -69,6 +88,8 @@ turn after each. A faster version changes decisions, so it needs its own match, 
 .venv\Scripts\python.exe tools/offers.py count
 .venv\Scripts\python.exe tools/offers.py match
 .venv\Scripts\python.exe tools/offers.py time
+.venv\Scripts\python.exe tools/offer_rank.py collect
+.venv\Scripts\python.exe tools/offer_rank.py fit
 ```
 Each step resumes. Results are in `runs/offers/`; the matches ran in frozen copies of the code, `runs/offers/frozen/` and
 `runs/offers/frozen-guesses/`.
