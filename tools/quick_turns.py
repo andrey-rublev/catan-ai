@@ -29,7 +29,7 @@ from unittest.mock import patch
 
 OUT = ROOT / "runs" / "quick_turns"
 CHAMPION = ROOT / "checkpoints" / "v11a-turns" / "hard.npz"
-SEED, GAMES, ROOM_MS = 2_601_000_000_000, 20, 47.
+SEED, GAMES, ROOM_MS = 2_602_000_000_000, 20, 47.
 # Smallest first. All keep the installed plan_errors and plan_lead.
 BUDGETS = {
     "fast": {},

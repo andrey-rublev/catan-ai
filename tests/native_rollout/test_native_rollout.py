@@ -10,7 +10,7 @@ from catan.rl import native
 from catan.rl.encode import INPUT_SIZE, encode
 from catan.rl.fast_rollout import advance
 from catan.rl.search import JointSearch, SearchBot, TurnSearch, determinize
-from catan.rl.turn_plans import Usual, evaluate, plans, play, reached
+from catan.rl.turn_plans import Usual, _reach, evaluate, plans, play, reached
 
 needs_library = pytest.mark.skipif(native._LIB is None, reason="Run python -m catan.rl.native first")
 
@@ -109,6 +109,29 @@ def test_every_dealt_world_matches_determinize():
         phases.add(view.phase)
         seen += 1
     assert seen > 300 and len(phases) == 5
+
+
+@needs_library
+def test_listed_turns_match_python():
+    """Same plans in the same order and the same inputs, at several limits, with free roads, plenty and won games."""
+    sizes, kinds, ends, count = [], set(), set(), 0
+    for n, game, moves in positions(range(40, 76), 5):
+        if game.state.phase != Phase.MAIN or game.state.turn < 2:
+            continue
+        view = game.state.public_view(game.current_player)
+        limit, depth = (400, 4) if n % 3 == 0 else (2 + n % 90, 1 + n % 4)
+        expected = _reach(view, limit, depth)
+        found, rows = native.turns(view, limit, depth)
+        assert found == [plan for plan, _ in expected]
+        np.testing.assert_array_equal(rows, np.stack([encode(sim.state.public_view(view.player)).flat() for _, sim in expected]))
+        sizes.append(len(found))
+        kinds |= {A.decode(move).kind for plan in found for move in plan}
+        ends |= {sim.state.phase for _, sim in expected}
+        count += 1
+    assert count > 500 and max(sizes) == 400 and ends == {Phase.MAIN, Phase.OVER}
+    K = A.ActionType
+    assert kinds == {K.BUY_DEV, K.PLAY_ROAD_BUILDING, K.BUILD_ROAD, K.BUILD_SETTLEMENT, K.BUILD_CITY, K.PLAY_YEAR_OF_PLENTY,
+                     K.TRADE}
 
 
 @needs_library
