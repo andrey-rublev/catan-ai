@@ -29,6 +29,7 @@ from catan.table.session import Session
 from catan.table.tracker import Island, Rejected, Start, Tracker
 
 BIGGEST = 12_000_000  # Bytes of one photo.
+SOMETIMES = 20.  # Seconds between photos kept for measuring while nothing happens.
 SIDE = 6000  # Pixels.
 
 
@@ -77,6 +78,7 @@ class Table:
         self.key, self.token, self.session, self.folder = key, token, session, folder
         self.lock = RLock()
         self.keep_media = False
+        self.kept = 0.  # When the last photo was stored.
         self.live = {"camera": 0, "voice": 0}
         self.listeners: set[asyncio.Event] = set()
         self.watcher: Any = None
@@ -394,7 +396,8 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
                 results = [table.session.report(e) for e in look.events]
                 table.look = dict(found=look.found, still=look.still, fit=look.fit, outline=look.outline, dice=look.dice,
                                   covered=look.covered, missing=look.missing)
-            if results:
+            if results or (look.found and still and time() - table.kept > SOMETIMES):
+                table.kept = time()
                 table.keep("photo", ".jpg", lambda p: p.write_bytes(data), dict(events=[e.model_dump() for e in look.events]))
             return table.look, bool(results)
 

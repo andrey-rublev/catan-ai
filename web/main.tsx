@@ -441,6 +441,9 @@ function Lobby({
           {busy ? 'Preparing island…' : watch ? 'Watch game' : 'Start game'}
           <ArrowRight />
         </button>
+        <a className="real-table" href="/table">
+          Playing with a real set? Get advice at the table
+        </a>
       </section>
     </main>
   )
