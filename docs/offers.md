@@ -1,0 +1,57 @@
+# Better trade offers
+
+Hard answers other players' offers with rollouts, but finds its own with fixed build priorities: at most one trade per turn, none while it
+leads and few late in the game. `catan/rl/offers.py` (`OfferSearch`, opt-in, used by no player yet) instead values an exchange by the best
+whole turn after it, whoever leads and as often as the rules allow.
+
+## 1. What could it be worth? (`sees`)
+The first version asks its real rivals before it offers. That is cheating, so it only shows the most this could be worth. The rule was
+committed first: one `sees` against three v11a-both, 600 fresh boards x 4 seats, go on only at 27%.
+
+**Passed**, 2026-12-26: 888 of 2,400 = **37.0%** (35.1 to 39.0%).
+
+## 2. An honest version (`guesses`)
+`ReplyModel` estimates who would accept. For each offer and rival it deals the hidden cards at random eight times and compares, from the rival's
+side, the game with and without the exchange, which is how Hard decides on a reply. A logistic model turns that into a chance. It sees
+only public information: swapping two hidden hands changes nothing (`tests/offers`).
+
+It was fitted on 110,757 real replies from 240 separate games. On the 48 games held out:
+
+| | log loss |
+|---|---|
+| the average rate (5.9% accept) | 0.223 |
+| the chance of holding the cards | 0.197 |
+| the model | **0.171** |
+
+| predicted | accepted | replies |
+|---|---|---|
+| 2% | 2% | 16,322 |
+| 7% | 9% | 2,503 |
+| 14% | 16% | 1,794 |
+| 28% | 26% | 1,067 |
+| 48% | 49% | 292 |
+| 70% | 58% | 144 |
+
+An offer's value is the chance of each acceptance times what the exchange is worth with that partner.
+
+In 12 counting games it made 30 offers and 3.6 trades per game, against Hard's 9 and 1.8. Its decisions took 476 ms p95 with six games
+running at once, against 65 ms for Hard. The release gate allows 50 ms on one idle core, so it cannot be released at this speed.
+
+The match rule was committed before its first game: one `guesses` against three v11a-both, 600 other boards x 4 seats, one look at the end.
+It goes on to be made faster and to a release gate only at 26.5%.
+
+**Result:** not finished yet.
+
+## Limits
+- The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
+- It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.
+
+## Run it
+```powershell
+.venv\Scripts\python.exe tools/offers.py collect
+.venv\Scripts\python.exe tools/offers.py fit
+.venv\Scripts\python.exe tools/offers.py count
+.venv\Scripts\python.exe tools/offers.py match
+```
+Each step resumes. Results are in `runs/offers/`; the matches ran in frozen copies of the code, `runs/offers/frozen/` and
+`runs/offers/frozen-guesses/`.
