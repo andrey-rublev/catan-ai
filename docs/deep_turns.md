@@ -25,6 +25,9 @@ the same games took 14, 44 and 194 ms. The app pauses 1,100 ms between moves by 
 ([native_rollout.md](native_rollout.md)). Both together give **1,950 of 7,200, 27.1%** (26.1-28.1%). That is the better estimate: Expert is stronger than Hard,
 but by less than the first match said. With the compiled library its p95 is now about 47 ms instead of 184.
 
+**Still more time does not help enough**, 2026-12-26: `tools/vast_turns.py` gave one v11a-turns 800 positions, 24 plans, 48 rollouts per round and 192 at the end,
+against three with `huge`. It won 615 of 2,400, 25.6% (23.9-27.4%), below the 26.5% bar. Expert keeps `huge`. Seeds from 2,630,000,000,000 are spent.
+
 ## In the app
 
 - `Policy("expert")` in `catan/server/policies.py` loads the same model as Hard and applies `EXPERT`. The match reads its budget from there too.
