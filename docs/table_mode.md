@@ -15,6 +15,19 @@ done, undone and corrected by hand.
 
 The `table` extra is OpenCV, for the camera. Entering moves by hand needs nothing extra.
 
+For the microphone, also install a local Whisper speech model (MIT licence, 148 MB). Run this once in the folder the app is
+started from. Without it, the app falls back to Windows' own recogniser, which understands little:
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[table,table-speech]"
+```
+
+```powershell
+.venv\Scripts\hf.exe download Systran/faster-whisper-base.en config.json tokenizer.json vocabulary.txt model.bin --revision 3d3d5dee26484f91867d81cb899cfcf72b96be6c --local-dir data/table/speech
+```
+
+The app itself never downloads anything, and speech is recognised on this computer. `data/` is not in git.
+
 1. **Copy the island.** Pick a land, number or harbor and tap the tiles, or choose *Read a photo* and check the result. Tiles
    it is unsure about are listed.
 2. **Name the players** in turn order, choose their piece colors, and mark who gets the advice.
@@ -87,20 +100,28 @@ after watching eight of these games; the other eight were new to it and gave 86%
 A robber move needs a tap to say who lost a card, so most of them cannot be recorded alone. One look takes about 0.1 to 0.3
 seconds on a laptop without a graphics card.
 
-| Microphone, 183 written lines spoken by synthetic voices | |
-| --- | ---: |
-| parser alone, right the first time on lines it was not built with | 97% |
-| Windows recogniser, quiet room: moves understood | 47 of 136 |
-| the same, counting only what it is confident about | 22 right, 6 wrong |
-| the same with background noise | 8 right, 34 wrong |
+| Microphone, 183 written lines spoken by synthetic voices | Windows | Whisper |
+| --- | ---: | ---: |
+| quiet room: moves understood, of 136 | 47 | **130** |
+| background noise at 20 dB | 15 | **129** |
+| background noise at 10 dB (loud) | 4 | **120** |
+| wrong move heard: quiet, 20 dB, 10 dB | 57, 85, 52 | 4, 3, 7 |
+| ordinary talk taken for a move, of 47: quiet, 20 dB, 10 dB | 28, 28, 14 | 0, 0, 0 |
+| time for a phrase of a few seconds | under 0.1 s | about 0.7 s |
 
-**Speech is the weak part.** Windows' built-in recogniser is made for commands, not for talk at a table. For that reason it
-never records a move alone: it only asks, or supports what the camera saw. The lines were written by the author of the parser
-before the parser itself, so they are less independent than lines by somebody else would be.
+These count everything the recogniser returned. The app also drops what Windows is unsure about, which leaves 22 right and 6
+wrong in a quiet room. Whisper's time is from this laptop (Core Ultra 7 258V, no graphics card) while little else ran, on 66
+shorter development lines. With an AI run using most of the processor it took 1.5 to 4 seconds. The first start takes another
+one or two seconds.
 
-`speech.py` also supports a Whisper model, which should do much better but was not measured, because the model has to be
-downloaded first. Put `model.bin`, `config.json`, `tokenizer.json` and `vocabulary.txt` of `Systran/faster-whisper-base.en`
-(MIT licence, 148 MB) in `data/table/speech` and install `faster-whisper`. It is then used automatically.
+**Heard moves always ask first.** Whisper's few wrong moves ("four wheat" heard as "for wheat") score as high as its right ones,
+so no level of confidence would make recording alone safe. A heard move can only support what the camera saw at the same time.
+160 sounds without speech (dice, humming, shuffling, room noise) produced no move.
+
+The settings were chosen on separate development lines, and the held-out lines were run once with them. The lines were written
+by the author of the parser before the parser itself, so they are less independent than lines by somebody else would be. All
+voices are synthetic and speak clearly, one at a time. Real people talking over each other will be understood less well. The
+parser alone is right on 97% of these lines.
 
 The tracker replayed 57 bot games with 27,768 events, and no legal move was refused. In 42 later positions of bot games, an
 alternative beat the advised move by more than three points in 7%; in 9 setup positions it never did.
@@ -146,8 +167,8 @@ Do not use other people's photos from the web for training without checking the 
 - `catan/table/session.py` weighs reports from camera and microphone against the log and the rules, and asks when needed.
 - `catan/table/advice.py` samples rivals' hands from the counted cards and lets Expert compare moves. Expert knows four-player
   tables only. Two and three players get Medium's advice, without win chances.
-- `catan/table/talk.py` turns sentences into events. `speech.py` is the recogniser: Windows' own offline one, with a list of
-  table sentences. Another recogniser needs one class with a `hear` method.
+- `catan/table/talk.py` turns sentences into events. `speech.py` holds the recognisers: Whisper when its model is there, else
+  Windows' own offline one with a list of table sentences. Another recogniser needs one class with a `hear` method.
 - `catan/table/vision/` finds the island with one small network, straightens it, reads every tile, corner and edge with a
   second and the dice, seen close up, with a third. `watch.py` reports a change only after several still looks agree, and a covered place says
   nothing. The networks run on OpenCV, without a GPU.
