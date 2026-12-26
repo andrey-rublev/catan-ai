@@ -7,14 +7,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from catan.engine import Board
 
-from . import game_review, history, puzzle_api
+from . import game_review, habits, history, puzzle_api
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
@@ -90,7 +90,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         return board_data(Board.generate(seed, separate_red=separate_red))
 
     @api.post("/api/games")
-    async def create(config: Config) -> dict:
+    async def create(config: Config, request: Request, response: Response) -> dict:
         if config.seed is None:
             config.seed = secrets.randbelow(1_000_000_000)
         code = secrets.token_hex(4).upper()
@@ -99,6 +99,8 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
             await asyncio.to_thread(room.save, directory)
         room.on_finish = finish
         rooms[code] = room
+        if config.seats.count("human") == 1:
+            habits.owner(request, response)
         return dict(id=code, tokens=room.tokens, invites=room.invites)
 
     @api.post("/api/join")
@@ -149,7 +151,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
 
     @api.websocket("/api/games/{code}/review")
     async def private_review(ws: WebSocket, code: str) -> None:
-        await game_review.serve(ws, rooms.get(code), rooms)
+        await game_review.serve(ws, rooms.get(code), rooms, games)
 
     @api.post("/api/games/{code}/coach")
     async def coach(code: str, request: CoachRequest) -> dict:
@@ -174,6 +176,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         result = await asyncio.to_thread(compute)
         return dict(rev=request.rev, **result) if request.rev == len(room.history) else {"stale": True}
 
+    api.include_router(habits.routes(games))
     api.include_router(puzzle_api.routes(games))
     api.include_router(history.routes(games, pending))
     if not getattr(sys, "frozen", False):

@@ -1,17 +1,18 @@
-"""Ephemeral, seat-authenticated decision review. Never serialize into history."""
+"""Seat-authenticated decision review. Never serialize into history."""
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 import logging
+from pathlib import Path
 from random import Random
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import Response, WebSocket, WebSocketDisconnect
 import numpy as np
 
 from catan.engine import PublicView
-from . import coach, history
+from . import coach, habits, history
 from .policies import Policy
 from .puzzles import MARGIN
 from .room import Room
@@ -57,7 +58,8 @@ def analyze(policy: Policy, choices: list[Decision], seed: int = 7301) -> Iterat
         if gap > max(MARGIN, 3 * gaps.std(ddof=1) / len(gaps)**.5):
             moves = [dict(**action_data(m, view), chance=float(value))
                      for m, value in zip([played, better], scores.mean(axis=0))]
-            items.append(dict(index=index, gap=gap, moves=moves, reason=coach.reason(view, better)))
+            items.append(dict(index=index, gap=gap, moves=moves, reason=coach.reason(view, better),
+                              kind=habits.kind(view.phase.name, moves[0]["kind"])))
         yield dict(status="verify", done=count, total=len(finalists))
     items.sort(key=lambda item: -item["gap"])
     yield dict(status="done", compared=len(choices), matched=matched, items=items[:5])
@@ -72,7 +74,8 @@ def review(room: Room, seat: int) -> Iterator[dict]:
     yield from analyze(policy, decisions(room, seat))
 
 
-async def stream(ws: WebSocket, room: Room, seat: int, rooms: dict[str, Room]) -> None:
+async def stream(ws: WebSocket, room: Room, seat: int, rooms: dict[str, Room],
+                 directory: Path | None, browser: str, token: str) -> None:
     if seat in room.reviews:
         await ws.send_json(room.reviews[seat])
         return
@@ -83,22 +86,35 @@ async def stream(ws: WebSocket, room: Room, seat: int, rooms: dict[str, Room]) -
         while any(r.thinking for r in rooms.values()):
             await asyncio.sleep(.05)
         frame = await loop.run_in_executor(WORKER, next, steps)
-        await ws.send_json(frame)
-        if frame["status"] == "done":
+        if frame["status"] == "done" and seat not in room.reviews:
             room.reviews[seat] = frame
+            if directory is not None:
+                try:
+                    await asyncio.to_thread(habits.record, directory, browser, room, token, frame)
+                except (OSError, ValueError):
+                    logging.warning("Could not save review habits")
+        await ws.send_json(frame)
         if frame["status"] in ("medium", "done"):
             return
 
 
-async def serve(ws: WebSocket, room: Room | None, rooms: dict[str, Room]) -> None:
-    await ws.accept()
+async def serve(ws: WebSocket, room: Room | None, rooms: dict[str, Room],
+                directory: Path | None = None) -> None:
+    browser = ""
+    if directory is not None and room and room.config.seats.count("human") == 1:
+        # Also cover existing saves created before the browser had a cookie.
+        response = Response()
+        browser = habits.owner(ws, response)
+        await ws.accept(headers=[(b"set-cookie", response.headers["set-cookie"].encode("latin1"))])
+    else:
+        await ws.accept()
     try:
         token = await asyncio.wait_for(ws.receive_text(), 10)
         seat = room.tokens.get(token) if room else None
         if not room or seat is None or seat in room.config.remote or not room.game.is_over:
             await ws.close(code=4403)
             return
-        job = asyncio.create_task(stream(ws, room, seat, rooms))
+        job = asyncio.create_task(stream(ws, room, seat, rooms, directory, browser, token))
         left = asyncio.create_task(ws.receive())
         try:
             done, _ = await asyncio.wait([job, left], timeout=LIMIT,

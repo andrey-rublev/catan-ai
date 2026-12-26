@@ -1,4 +1,5 @@
 """One local profile for solo games, derived from public results only."""
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -6,6 +7,11 @@ from .history import archives
 
 LEVELS = ("Easy", "Medium", "Hard", "Expert")
 WIN, LOSS = (8, 16, 24, 28), (24, 16, 8, 8)
+
+
+def opponent_level(seats: Iterable[str]) -> int:
+    return max({"random": 0, "neural": 2, "expert": 3}.get(bot, 1)
+               for bot in seats if bot != "human")
 
 
 def profile(directory: Path) -> dict:
@@ -22,8 +28,7 @@ def profile(directory: Path) -> dict:
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
         seat = game.seats.index("human")
-        level = max({"random": 0, "neural": 2, "expert": 3}.get(bot, 1)
-                    for bot in game.seats if bot != "human")
+        level = opponent_level(game.seats)
         key = date, game.seed, tuple(game.seats), tuple(game.scores)
         results[key] = level, game.scores[seat], game.winner, seat
 
