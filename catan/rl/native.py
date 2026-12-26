@@ -29,6 +29,8 @@ from .encode import INPUT_SIZE, _terrain
 SOURCE = Path(__file__).with_name("native_rollout.c")
 LIBRARY = SOURCE.with_suffix(".dll")
 MOST_ARMS = 64
+MOST_MOVES = 4  # in a listed plan
+_FIRST_STREAM = Random(0).getstate()[1]  # what turn_plans._reach deals from
 Arm = tuple[Sequence[int], bool]  # moves, and whether to pass the turn after them
 
 
@@ -58,6 +60,7 @@ def _open(path: Path) -> ctypes.CDLL | None:
     i, at = ctypes.c_int, ctypes.c_void_p
     lib.rollouts.argtypes = [at, i, i, at, at, at, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, i, at, at, at]
     lib.dealt_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, at, at]
+    lib.reach.argtypes = [at, i, i, at, at, at, at, i, i, i, at, at, at]
     return lib
 
 
@@ -130,6 +133,15 @@ class _Arms:
         return _at(self.same), _at(self.winners), self.features.ctypes.data
 
 
+def _dealt_early(view: PublicView) -> bool:
+    """Hands before the first roll follow from the settlements. Only determinize() knows how."""
+    return view.turn == 0 or (view.turn == 1 and not view.dice_roll and not view.dev_played)
+
+
+def _counts(view: PublicView) -> array:
+    return array("b", (*view.resource_counts, *view.dev_counts, *view.visible_vp))
+
+
 def rollouts(world: Game, arms: Sequence[Arm], steals: tuple, dice: tuple | list[int], p: int, end: int, *,
              seats: Sequence[int] = (), merge: bool = False) -> tuple[list[int], list[int], np.ndarray]:
     """Finish every arm of one world after setup, as ``SearchBot._advance`` would. ``world`` is not changed.
@@ -163,8 +175,7 @@ def sampled(view: PublicView, arms: Sequence[Arm], worlds: int, rng: Random, end
     ``rng`` ends where ``determinize(view, rng)`` and ``rng.getrandbits(128)`` for the dice, once per world, would leave it.
     """
     p = view.player
-    if view.turn == 0 or (view.turn == 1 and not view.dice_roll and not view.dev_played):
-        # Hands before the first roll follow from the settlements. Only determinize() knows how.
+    if _dealt_early(view):
         from .search import determinize
         done = []
         for _ in range(worlds):
@@ -176,12 +187,27 @@ def sampled(view: PublicView, arms: Sequence[Arm], worlds: int, rng: Random, end
     (version, state, gauss), n = rng.getstate(), len(arms)
     island, land = _island(view.board)
     packed, stream, x = _pack_view(view), array("I", state), _Arms(arms, worlds)
-    counts = array("b", (*view.resource_counts, *view.dev_counts, *view.visible_vp))
+    counts = _counts(view)
     rows = _LIB.dealt_rollouts(_at(packed), view.turn, view.max_turns, _at(counts), _at(stream), worlds, _at(island),
                                land.ctypes.data, *x.lines(), p, end, merge, *x.answers())
     rng.setstate((version, tuple(stream), gauss))
     split = lambda values: [values[i:i + n].tolist() for i in range(0, worlds * n, n)]
     return split(x.same), split(x.winners), x.features[:rows]
+
+
+def turns(view: PublicView, limit: int, depth: int) -> tuple[list[tuple[int, ...]], np.ndarray] | None:
+    """``turn_plans._reach`` for a main phase: each plan, and the network's inputs where it ends. None if there are too many."""
+    if _LIB is None or view.num_players != 4 or depth > MOST_MOVES or limit < 2 or _dealt_early(view):
+        return None
+    island, land = _island(view.board)
+    packed, counts, stream = _pack_view(view), _counts(view), array("I", _FIRST_STREAM)
+    lines, sizes = array("h", bytes(2 * MOST_MOVES * limit)), array("i", bytes(4 * limit))
+    features = np.empty((limit, INPUT_SIZE), np.float32)
+    found = _LIB.reach(_at(packed), view.turn, view.max_turns, _at(counts), _at(stream), _at(island), land.ctypes.data,
+                       view.player, limit, depth, _at(lines), _at(sizes), features.ctypes.data)
+    if found < 0:
+        return None
+    return [tuple(lines[MOST_MOVES * i:MOST_MOVES * i + sizes[i]]) for i in range(found)], features[:found]
 
 
 def build(destination: Path = LIBRARY) -> None:

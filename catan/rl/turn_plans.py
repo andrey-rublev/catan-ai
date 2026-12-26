@@ -164,13 +164,28 @@ def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: in
     return out
 
 
+def _best(bot: SearchBot, plans: list[Plan], leaves: np.ndarray, keep: int) -> list[Plan]:
+    order = np.argsort(-predict_values(bot.weights, leaves, skip_zeros=True), kind="stable")[:keep]
+    return [plans[i] for i in order]
+
+
 def _shortlist(bot: SearchBot, view: PublicView, options: list[tuple[Plan, Game]], keep: int) -> list[Plan]:
     """Rank the reached positions by the network alone."""
-    if len(options) > keep:
-        leaves = np.stack([encode(sim.state.public_view(view.player)).flat() for _, sim in options])
-        order = np.argsort(-predict_values(bot.weights, leaves, skip_zeros=True), kind="stable")[:keep]
-        options = [options[i] for i in order]
-    return [plan for plan, _ in options]
+    found = [plan for plan, _ in options]
+    if len(found) <= keep:
+        return found
+    return _best(bot, found, np.stack([encode(sim.state.public_view(view.player)).flat() for _, sim in options]), keep)
+
+
+def _candidates(bot: SearchBot, view: PublicView, choice: int) -> list[Plan]:
+    """The shortlist of every turn worth comparing with ``choice``. Passing is no alternative to passing."""
+    limit, keep = bot.config.plan_limit, bot.config.plan_keep
+    first = int(choice == A.END_TURN)  # The empty plan is listed first.
+    listed = native.turns(view, limit, MAX_ACTIONS)
+    if listed is None:
+        return _shortlist(bot, view, _reach(view, limit)[first:], keep)
+    found, leaves = listed[0][first:], listed[1][first:]
+    return found if len(found) <= keep else _best(bot, found, leaves, keep)
 
 
 def improve(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> int:
@@ -181,9 +196,7 @@ def improve(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> int:
 
 def better_plan(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> Plan | None:
     """The plan that clearly beats ``choice``, or None."""
-    cfg: TurnSearch = bot.config
-    options = [x for x in _reach(view, cfg.plan_limit) if x[0] or choice != A.END_TURN]
-    left = _shortlist(bot, view, options, cfg.plan_keep)
+    left = _candidates(bot, view, choice)
     best = clear_leader(bot, view, choice, left, rng)
     return None if best is None else left[best]
 

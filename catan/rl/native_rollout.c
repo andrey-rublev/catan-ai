@@ -6,6 +6,7 @@
  */
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef SOURCE
@@ -681,4 +682,106 @@ API int dealt_rollouts(const int8_t *packed, int turn, int max_turns, const Coun
         rows += play_world(&world, &x, &steals, &dice, 0, same + w * arms, winners + w * arms, features + (size_t)INPUTS * rows);
     }
     return rows;
+}
+
+/* ---- turn_plans._reach() ---- */
+enum { MOST_NODES = 4096, SLOTS = 4 * MOST_NODES, DEEPEST = 4 };
+typedef struct { State g; int16_t line[DEEPEST]; int size; } Node;
+
+static int plannable(const Packed *s, int *out) { /* legal moves of a fixed plan, in the engine's order */
+    int p = s->current, n = 0, edges[72], settlements, cities, roads = -1;
+    const int8_t *hand = s->hand[p], *cards = s->cards[p], *fresh = s->bought;
+    if (s->phase == FREEING) {
+        n = road_moves(s, p, out);
+        for (int i = 0; i < n; i++) out[i] += ROAD;
+        return n;
+    }
+    count(s, p, &settlements, &cities);
+    if (hand[0] && hand[1]) {
+        roads = road_moves(s, p, edges);
+        for (int i = 0; i < roads; i++) out[n++] = ROAD + edges[i];
+        if (hand[2] && hand[3] && settlements < 5)
+            for (int v = 0; v < 54; v++) if (touches(s, p, v) && vacant(s, v)) out[n++] = SETTLEMENT + v;
+    }
+    if (hand[4] >= 3 && hand[3] >= 2 && cities < 4)
+        for (int v = 0; v < 54; v++) if (s->owners[v] == p && s->buildings[v] == 1) out[n++] = CITY + v;
+    if (hand[2] && hand[3] && hand[4] && s->deck_size) out[n++] = BUY_DEV;
+    for (int r = 0; r < 5; r++) {
+        if (hand[r] < s->rates[p][r]) continue;
+        for (int k = 0; k < 4; k++) if (s->bank[k + (k >= r)]) out[n++] = TRADE + 4 * r + k;
+    }
+    if (s->played) return n;
+    if (cards[1] > fresh[1] && (roads < 0 ? road_moves(s, p, edges) : roads)) out[n++] = ROAD_BUILDING;
+    if (cards[2] > fresh[2]) {
+        int supply = 0;
+        for (int r = 0; r < 5; r++) supply += s->bank[r];
+        if (supply == 1) { for (int r = 0; r < 5; r++) if (s->bank[r]) out[n++] = SINGLE_PLENTY + r; }
+        else for (int a = 0, i = PLENTY; a < 5; a++) for (int b = a; b < 5; b++, i++)
+            if (s->bank[a] && s->bank[b] > (a == b)) out[n++] = i;
+    }
+    return n;
+}
+static int same_position(const Packed *a, const Packed *b, int p) { /* turn_plans.position */
+    return SAME(owners) && SAME(buildings) && SAME(roads) && SAME(hand[p]) && a->deck_size == b->deck_size
+        && a->played == b->played && a->free == b->free && a->phase == b->phase;
+}
+static uint32_t hash_position(const Packed *s, int p) {
+    uint32_t h = 2166136261u;
+    const int8_t *pieces = s->owners; /* owners, buildings and roads lie side by side */
+    for (int i = 0; i < 54 + 54 + 72; i++) h = (h ^ (uint8_t)pieces[i]) * 16777619u;
+    for (int r = 0; r < 5; r++) h = (h ^ (uint8_t)s->hand[p][r]) * 16777619u;
+    h = (h ^ (uint8_t)s->deck_size) * 16777619u;
+    h = (h ^ (uint8_t)(s->phase * 8 + s->free * 2 + s->played)) * 16777619u;
+    return h ^ (h >> 15);
+}
+
+/* The shortest plan to each distinct position that p can reach this turn, breadth first, with the features of the position.
+ *
+ * With `random`, the hidden cards are dealt first. Without it, `packed` is a whole world. The first answer is the empty plan.
+ * Returns how many there are, at most `limit`, or -1 if they do not fit in memory; then Python lists them.
+ */
+API int reach(const int8_t *packed, int turn, int max_turns, const Counts *counts, Twister *random, const Island *island,
+              const float *land, int p, int limit, int depth, int16_t *lines, int32_t *sizes, float *features) {
+    int16_t *slots = calloc(SLOTS, sizeof *slots); /* node index, 0 for empty; the root is never looked up */
+    Node *nodes = malloc(MOST_NODES * sizeof *nodes);
+    int moves[256], total = 1, found = 0, from = 0;
+    if (!slots || !nodes || depth > DEEPEST) { found = -1; goto done; }
+    memcpy(&nodes[0].g.s, packed, sizeof nodes[0].g.s);
+    nodes[0].g.turn = turn, nodes[0].g.max_turns = max_turns, nodes[0].size = 0;
+    if (random) {
+        State known = nodes[0].g;
+        Twister steals;
+        deal(&known, counts, p, random, &steals, &nodes[0].g);
+    }
+    sizes[found] = 0;
+    encode(&nodes[0].g, land, p, features);
+    found++;
+    for (int layer = 0; layer < depth; layer++) {
+        int to = total;
+        for (; from < to; from++) {
+            if (nodes[from].g.s.phase == OVER) continue;
+            int n = plannable(&nodes[from].g.s, moves);
+            for (int i = 0; i < n; i++) {
+                if (total == MOST_NODES) { found = -1; goto done; }
+                Node *x = &nodes[total];
+                *x = nodes[from];
+                apply(&x->g, island, moves[i], 0, 0); /* No plannable move is random. */
+                uint32_t at = hash_position(&x->g.s, p) % SLOTS;
+                while (slots[at] && !same_position(&nodes[slots[at]].g.s, &x->g.s, p)) at = (at + 1) % SLOTS;
+                if (slots[at]) continue;
+                slots[at] = (int16_t)total++;
+                x->line[x->size++] = (int16_t)moves[i];
+                /* A free road that is still owed leaves the turn unfinished. */
+                if (x->g.s.phase != OVER && x->g.s.phase != MAIN) continue;
+                memcpy(lines + DEEPEST * found, x->line, sizeof x->line);
+                sizes[found] = x->size;
+                encode(&x->g, land, p, features + (size_t)INPUTS * found);
+                if (++found >= limit) goto done;
+            }
+        }
+    }
+done:
+    free(slots);
+    free(nodes);
+    return found;
 }
