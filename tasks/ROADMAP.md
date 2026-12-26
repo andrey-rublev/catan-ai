@@ -5,7 +5,7 @@ The orchestrator (Claude) wakes every 3 hours, runs `python tools/autopilot_stat
 
 **Who codes (user decision, 2026-12-23):** the user has allowed Claude usage for coding. While the Codex week is at 95% or more,
 Claude does the coding itself, one contained task per wake-up, instead of launching Astra agents that would only wait for the
-reset. Once Codex resets (2026-12-26 ~21:05), Astra (`gpt-6.3-astra`) does the coding again. This replaces "Astra does all coding"
+reset. **Codex was reset early, 2026-12-26 06:25 (week now ends 2027-01-02 06:26), so Astra (`gpt-6.3-astra`) does the coding again.** This replaces "Astra does all coding"
 in the scheduled prompt. Before starting, check `git status` and the last Log lines, so two sessions never edit the same files.
 
 ## Rules for each wake-up
@@ -91,8 +91,9 @@ in the scheduled prompt. Before starting, check `git status` and the last Log li
 - [x] Laptop (Claude): `opening_values` (docs/opening_values.md). v11a-turns with its second network judging the end of opening forecasts. The screen passed, but the release gate **missed by two wins**, 2026-12-26: 1257/4800 = 26.19% vs 3x v11a-turns (LB 24.96%, needed 1259). Stopped after that match, because the rest could not change the answer. Not installed, not to be rerun. Effects this small need about 20,000 games.
 - [x] Laptop (Claude): `native_rollout` (docs/native_rollout.md). Rollouts and the dealing of hidden cards compiled in C: the same move on all 9,098 decisions compared, and Hard's p95 fell from 48.4 to 25.7 ms. Matches and gates run about twice as fast. Optional; build with `python -m catan.rl.native`. Copy `catan/rl/native_rollout.dll` to the PC with the next code deploy (it only loads next to the matching source).
 - [ ] Laptop (Claude): `large_turns` gate. v11a-turns with the `large` whole-turn budget, which now fits (44.1 ms). Release gate `runs/large-v11a` running since 2026-12-26 04:30, about 70 minutes (log `runs/large-v11a-gate.log`; `runs\run-large-gate.cmd` resumes it). **Code freeze: change nothing in `catan/rl`, `catan/engine` or `catan/bots`, and do not rebuild the library, until it ends.** If it passes, install it as v11a-large (first in `HARD_ORDER`), rebuild the Windows app, run `play_check.py`, and repeat Expert's match against it. If rl_v12 passes too, judge the two together on new seeds.
-- [ ] Laptop: `tasks/57_habits.md` (name `habits`). What a player keeps getting wrong across games. Ready for Astra after the Codex reset, 2026-12-26 ~21:05. Shares no files with 58.
-- [ ] Laptop: `tasks/58_native_deal.md` (name `native_deal`). Compile more of the whole-turn search, so that a larger budget fits. Ready for Astra after the reset, but only when no release gate runs on the laptop.
+- [ ] Laptop: `tasks/57_habits.md` (name `habits`). What a player keeps getting wrong across games. **Running with Astra since 2026-12-26 06:26.** It owns `web/` and `catan/server/`.
+- [x] Laptop: `tasks/58_native_deal.md`. Dropped, not launched: Claude already compiled the listing and encoding (9305fd6), and what is left is the network, where no repeated work worth 5% was found.
+- [ ] Laptop, then PC: `tasks/59_next_brief.md` (name `next59`). Astra picks and builds the next strength idea in new files only. Launched 2026-12-26 with `habits`; the orchestrator starts its PC run.
 - [ ] NEVER STOP (standing order from the user). After v5, keep iterating until the user is back, with one Astra task at a time on
       the laptop and one training run at a time on the PC, both always busy:
   - **Next brief:** Astra writes the next improvement brief itself. Give it the latest numbers and this list, and have it write
