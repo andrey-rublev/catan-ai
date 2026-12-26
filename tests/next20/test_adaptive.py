@@ -13,7 +13,7 @@ from catan.rl.model import PolicyValue
 from catan.rl.search import SearchBot, SearchConfig, determinize
 
 
-def test_frozen_search_reaches_adaptive_rollouts(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_frozen_search_reaches_adaptive_rollouts(python_rollouts: None, monkeypatch: pytest.MonkeyPatch) -> None:
     path = Path(__file__).resolve().parents[2] / "docs" / "combined_search_frozen.json"
     frozen = json.loads(path.read_text(encoding="utf-8"))
     assert select(frozen["screen"]) == frozen["selected"] == "adaptive"

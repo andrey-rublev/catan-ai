@@ -38,7 +38,7 @@ def test_extra_sites(size: int) -> None:
     assert all(0 <= i < size for i in widened)
 
 
-def test_paired_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_paired_paths(python_rollouts: None, monkeypatch: pytest.MonkeyPatch) -> None:
     game = Game.new(seed=216)
     for _ in range(4):
         game.step(game.legal_actions()[0])

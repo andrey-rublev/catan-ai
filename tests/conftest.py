@@ -4,6 +4,14 @@ from collections.abc import Generator
 import pytest
 
 
+@pytest.fixture
+def python_rollouts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests that watch the Python search at work. The compiled library deals and plays without calling it."""
+    from catan.rl import native
+
+    monkeypatch.setattr(native, "_LIB", None)
+
+
 def _skip_without_browser() -> Generator[None, object, object]:
     try:
         return (yield)

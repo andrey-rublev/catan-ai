@@ -105,7 +105,7 @@ def test_forecast_pairs_rolls_and_returns_to_root(weights: dict,
 
 
 @pytest.mark.parametrize("gap,expected", [(1., 3), (0., 10)])
-def test_adaptive_work(weights: dict, monkeypatch: pytest.MonkeyPatch,
+def test_adaptive_work(python_rollouts: None, weights: dict, monkeypatch: pytest.MonkeyPatch,
                        gap: float, expected: int) -> None:
     game = Game.new(seed=7_010_000_002)
     fast = HeuristicBot()
