@@ -1,7 +1,11 @@
 # Values from twice the games (`rl_v12`)
 
 `tools/more_values.py` ([task 56](../tasks/56_more_values.md)). `rl_v11` gave the Hard AI `v11a-turns` its value network ([hard_values.md](hard_values.md)),
-and more games were the only thing that still helped. **Built and queued on 2026-12-25. No result yet.** The rules are fixed in the file.
+and more games were the only thing that still helped. The rules were fixed in the file first.
+
+**Missed, 2026-12-26.** 1,204 of 4,800 against three v11a-turns, 25.08% (95% 23.88-26.33%, needed 1,272 wins): no better than an equal
+player. It learned from 80,594 games and had 0.81 thousandths less squared error than v11a-turns' network on held-out games (95% 0.56 to 1.05).
+Less error on held-out games was not enough to win more. Nothing was installed. More games for this recipe are not worth a PC run.
 
 ## How it works
 

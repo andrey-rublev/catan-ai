@@ -47,13 +47,39 @@ The rule, fixed before the first timing, sends the largest budget of at most 47 
 2,600,000,000,000) gave `large` 57.5 ms, which would have sent `wide`. The dealing was then compiled and everything timed again on new seeds. No strength had been
 measured by then.
 
-## Does the larger budget make Hard stronger?
+## Listing the turns, 2026-12-26
 
-**Not known yet.** The release gate `runs/large-v11a` has been running since 2026-12-26 04:30 (settings `docs/turn_plans_large.json`, seeds from
-2,610,000,000,000, log `runs/large-v11a-gate.log`). The usual rule: at least 1,259 of 4,800 wins against three v11a-turns, at most 24 wins behind on 2,400
-paired games against heuristics, p95 below 50 ms. Offline, `large` gained 17.9 +- 5.3 win points per 100 decisions over `fast`
-([deep_turns.md](deep_turns.md)), but offline gains have failed to predict a match before.
+The table above is from before this step. After it, in the slowest tenth of main-phase decisions with `large` (50 ms on average), 11.9 ms went into listing the
+turns, 9.6 into encoding where they end and 19.7 into the network. `reach` in the C file now does the first two in one call: the same plans in the same order,
+with the same inputs. `native.turns` returns nothing if more than 4,096 positions come up, and Python lists them.
 
-`runs\run-large-gate.cmd` resumes it after a reboot. Do not change `catan/rl`, `catan/engine` or `catan/bots`, and do not rebuild the library, until it ends.
+`tools/quick_turns.py` again, on new seeds from 2,602,000,000,000, with the same rule (at most 47 ms):
 
-If it passes, a Hard AI with this budget stays under 50 ms only with the library. Without it, it would take about twice as long.
+| Whole-turn budget | Trades | Builds |
+| --- | ---: | ---: |
+| `fast`, as installed, in Python | 42.5 | 46.6 |
+| `fast` | 14.9 | 18.2 |
+| `wide` | 18.4 | 21.9 |
+| `large` | 27.1 | 30.2 |
+| `deep` | 31.8 | 36.9 |
+| **`huge`**, the Expert level | 42.2 | **46.5** |
+
+Two more ranges of 20 games, from 2,621,000,000,000 and 2,621,000,001,000, gave `huge` 47.3 and 43.5 ms for builds.
+
+- The listing matches Python on more than 500 positions at many limits (`tests/native_rollout`).
+- v11a-turns chose the same move with and without the library on all 5,187 decisions of 14 whole games, half with `fast` and half with `huge`.
+- What is left is mostly the network: 33 of 46 ms in slow decisions with `huge`. A search for repeated work there found nothing worth 5%. The slowest
+  decisions of all are now opening settlements, about 76 ms, but they are fewer than 3% of the timed ones.
+
+## Does a larger budget make Hard stronger?
+
+**`large` missed**, 2026-12-26 (`runs/large-v11a`, seeds from 2,610,000,000,000, spent): 1,255 of 4,800 against three v11a-turns, 26.15% (95% 24.92-27.41%,
+needed 1,259 wins), and 52.1 ms for builds. Against heuristics it won 59.88% and v11a-turns 59.38%. Not installed, not to be rerun.
+
+**`huge` missed by seven wins**, 2026-12-26 (`runs/huge-v11a` on the PC, seeds from 2,620,000,000,000, spent): 1,252 of 4,800, 26.08% (95% 24.86-27.34%).
+Against heuristics it won 64.21% and v11a-turns 62.46% on the same boards. Not installed, not to be rerun.
+
+**`deep` together with judged openings** is the last candidate of this kind, `runs/both-v11a` on the PC, started 2026-12-26 07:42 PC time, seeds from
+2,640,000,000,000. Judged openings missed their own gate by two wins ([opening_values.md](opening_values.md)) and change other decisions than the budget does.
+`huge` with them took 52.6 ms on the laptop. `deep` with them took 39.8 and 37.9 ms (20 games each from 2,621,000,002,000 and 2,621,000,003,000), so `deep`
+was chosen, before any game. The usual rule decides. No result yet.
