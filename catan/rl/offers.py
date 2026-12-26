@@ -1,4 +1,4 @@
-"""Opt-in: choose player trades by the best whole turn after the exchange. The usual negotiator uses fixed build priorities."""
+"""Choose player trades by the best whole turn after the exchange. The usual negotiator uses fixed build priorities."""
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 import json
@@ -14,6 +14,7 @@ from .rollout import predict_values
 from .search import SearchBot, determinize
 from .trade_search import Negotiator
 from .trade_search_value import deal, exchange, terms
+from .trading import TradeBot
 from .turn_plans import MAX_ACTIONS
 
 Chances = dict[int, dict[int, float]]  # For each offer, how likely each rival is to accept it.
@@ -106,6 +107,13 @@ class ReplyModel:
         for (i, q), row in self.features(view, offers).items():
             out[i][q] = float(1 / (1 + np.exp(-row @ self.weights)))
         return out
+
+
+def search_offers(trader: TradeBot, ask: Ask | None = None) -> None:
+    """Let ``trader`` find its own offers by search. It goes on answering other players' offers with its own settings."""
+    policy = trader.negotiator.policy
+    trader.negotiator = OfferSearch(trader.planner, "selective", None, ask or ReplyModel(trader.planner, policy))
+    trader.negotiator.policy = policy
 
 
 class OfferSearch(Negotiator):

@@ -1,7 +1,7 @@
 # Better trade offers
 
 Hard answers other players' offers with rollouts, but finds its own with fixed build priorities: at most one trade per turn, none while it
-leads and few late in the game. `catan/rl/offers.py` (`OfferSearch`, opt-in, used by no player yet) instead values an exchange by the best
+leads and few late in the game. `catan/rl/offers.py` (`OfferSearch`, which the app's Expert uses since 2026-12-26) instead values an exchange by the best
 whole turn after it, whoever leads and as often as the rules allow.
 
 ## 1. What could it be worth? (`sees`)
@@ -46,8 +46,17 @@ this bot when player trades are on.
 
 **Passed**, 2026-12-26: 736 of 2,400 = **30.7%** (28.9 to 32.5%). Both rules are met. It keeps about half of what `sees` gained over an even 25%.
 
-**Next:** bring it from 476 ms p95 (under load) to 50 ms on one idle core without losing the gain, then the release gate against v11a-both. Any faster
-version needs its own match, on new seeds.
+## 3. In the app
+- With player trades on, Expert is Hard with `OfferSearch`, the bot of the match move for move (`tests/expert_level`). With them off it keeps its
+  [longer whole-turn search](deep_turns.md), which won no more than Hard.
+- It needs the compiled library. Without it Expert plays as Hard, and Players says so.
+- On one pinned laptop core with nothing else running, its 271 decisions in three games took 69 ms on average, 243 ms at the 95th percentile and 421 ms
+  at most. Hard's took 9, 32 and 67 ms. Opening settlements are left out.
+- A win against Expert adds 28 rating points again, as before Hard caught up with it.
+
+**Next:** bring it from 243 to 50 ms at the 95th percentile without losing the gain, then the release gate against v11a-both, so that Hard can use it.
+About two thirds of the time is the value network, on roughly 1,900 positions per search for an offer; 1,200 of them only rank the exchanges by the best
+turn after each. A faster version changes decisions, so it needs its own match, on new seeds.
 
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
@@ -59,6 +68,7 @@ version needs its own match, on new seeds.
 .venv\Scripts\python.exe tools/offers.py fit
 .venv\Scripts\python.exe tools/offers.py count
 .venv\Scripts\python.exe tools/offers.py match
+.venv\Scripts\python.exe tools/offers.py time
 ```
 Each step resumes. Results are in `runs/offers/`; the matches ran in frozen copies of the code, `runs/offers/frozen/` and
 `runs/offers/frozen-guesses/`.

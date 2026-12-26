@@ -15,14 +15,17 @@ Then ``guesses``: the same search with ``ReplyModel``, which estimates the repli
   * The model is fitted on real replies from separate games. Whole games are held out to check it.
   * one ``guesses`` against three ordinary v11a-both, 600 other fresh boards x 4 seats, trades on. One look, at the end.
   * It goes on to be made fast enough and to a release gate only if it wins at least 26.5%.
+  * Result, 2026-12-26: 736 of 2,400 = 30.7%. It passed, and the app's Expert plays it.
 
     .venv\\Scripts\\python.exe tools/offers.py collect    # real replies to offers; resumes
     .venv\\Scripts\\python.exe tools/offers.py fit        # writes catan/rl/offer_replies.json
     .venv\\Scripts\\python.exe tools/offers.py count      # offers and trades per game, and time; separate boards
     .venv\\Scripts\\python.exe tools/offers.py match      # resumes; --arm sees repeats the upper bound
+    .venv\\Scripts\\python.exe tools/offers.py time       # one pinned core; run it with nothing else running
 """
 import argparse
 from collections import Counter
+import ctypes
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -39,7 +42,7 @@ import value_refit as refit
 from catan.engine import Game, PublicView, actions as A
 from catan.rl import native
 from catan.rl.league import Player
-from catan.rl.offers import REPLIES, OfferSearch, ReplyModel
+from catan.rl.offers import REPLIES, OfferSearch, ReplyModel, search_offers
 from catan.rl.release_gate import _CachedTrader
 from catan.rl.trading import room_moves
 
@@ -77,9 +80,12 @@ class Sees(OfferSearch):
 @lru_cache(None)
 def trader(arm: str) -> _CachedTrader:
     bot = _CachedTrader(Player(CHAMPION, None))
-    policy = bot.negotiator.policy
-    bot.negotiator = (Sees if arm == "sees" else OfferSearch)(bot.planner, "selective", None, ask if arm == "sees" else ReplyModel(bot.planner, policy))
-    bot.negotiator.policy = policy
+    if arm == "sees":
+        policy = bot.negotiator.policy
+        bot.negotiator = Sees(bot.planner, "selective", None, ask)
+        bot.negotiator.policy = policy
+    else:
+        search_offers(bot)
     return bot
 
 
@@ -169,9 +175,37 @@ def counting(seed: int) -> dict:
     return row
 
 
+def timing(games: int = 3) -> dict:
+    """Milliseconds per decision after the opening, one seat against three Hard AIs, on one core."""
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessAffinityMask.argtypes = ctypes.c_void_p, ctypes.c_size_t
+    if not kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), 1):
+        raise SystemExit("Could not pin the process")
+    bots = dict(guesses=trader("guesses"), hard=hard())
+    spent = {name: [] for name in bots}
+    for n in range(games):
+        for bot in bots.values():
+            bot.cache.clear()
+        game = Game.new(4, seed=SEEDS["count"] + 100 + n, player_trades=True)
+        while not game.is_over:
+            moves = room_moves(game)
+            if len(moves) == 1:
+                game.step(moves[0])
+                continue
+            name = "guesses" if game.current_player == n % 4 else "hard"
+            start = perf_counter()
+            move = bots[name].act(game, moves)
+            if game.state.turn:
+                spent[name].append(1000 * (perf_counter() - start))
+            game.step(move)
+    return {k: dict(n=len(v), mean=round(float(np.mean(v)), 1), p95=round(float(np.percentile(v, 95)), 1), slowest=round(max(v), 1))
+            for k, v in spent.items()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("collect", "fit", "count", "match"))
+    parser.add_argument("step", choices=("collect", "fit", "count", "match", "time"))
     parser.add_argument("--arm", choices=("guesses", "sees"), default="guesses")
     parser.add_argument("--games", type=int, default=240, help="games to collect")
     parser.add_argument("--workers", type=int, default=6)
@@ -186,6 +220,8 @@ def main() -> None:
         return
     if args.step == "fit":
         result, name = fit(), "fit"
+    elif args.step == "time":
+        result, name = timing(), "time"
     elif args.step == "count":
         start = SEEDS["count"] + 100  # The first twelve boards counted ``sees``.
         rows = refit.spread(range(start, start + 12), args.workers, OUT / "count-guesses.jsonl", counting)
