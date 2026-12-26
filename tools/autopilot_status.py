@@ -36,7 +36,19 @@ for log in sorted((ROOT / "logs" / "agents").glob("*.status.log"), key=lambda p:
     lines.append(f"{log.stem}: " + " | ".join(tail))
 section("astra agents", (procs or "none running") + "\n" + "\n".join(lines))
 
-# Training on the PC: newest run folder with a generations.csv.
+# What the PC is doing now: this project's processes, the newest files in runs, and the last log lines.
+section("pc now", run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "pc",
+                       "cd $HOME\\Downloads\\GitHub\\catan-ai; Get-Date -Format 'yyyy-MM-dd HH:mm'; "
+                       "Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^python|^cmd' -and "
+                       "$_.CommandLine -match 'hard_values|more_values|catan' } | "
+                       "ForEach-Object { $_.CommandLine.Trim() } | Sort-Object -Unique; "
+                       "$f = Get-ChildItem runs -File -Recurse -Depth 1 -Include *.log,*.json,*.txt | "
+                       "Sort-Object LastWriteTime -Descending; "
+                       "$f | Select-Object -First 5 | ForEach-Object { \"$($_.LastWriteTime.ToString('MM-dd HH:mm')) $($_.FullName)\" }; "
+                       "$l = $f | Where-Object { $_.Extension -eq '.log' -and $_.Length } | Select-Object -First 1; "
+                       "\"-- $($l.Name)\"; Get-Content $l.FullName -Tail 4"], timeout=90))
+
+# Generation training on the PC: newest run folder with a generations.csv.
 pc = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "pc",
           "cd $HOME\\Downloads\\GitHub\\catan-ai; "
           "$r = Get-ChildItem runs -Directory | Where-Object { Test-Path \"$($_.FullName)\\generations.csv\" } | "
