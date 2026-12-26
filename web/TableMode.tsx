@@ -1611,8 +1611,8 @@ function Sensors({
             </button>
             {ready?.speech && (
               <small>
-                Speech goes through {ready.speech}. It mishears often, so it
-                asks before it records.
+                Speech goes through {ready.speech}. It can mishear, so it asks
+                before it records.
               </small>
             )}
             <label className="mine">

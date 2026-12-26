@@ -6,7 +6,7 @@ import pytest
 from catan.engine import Board, Game
 from catan.server.policies import Policy
 from catan.table import advice
-from catan.table.events import Event
+from catan.table.events import SURE, Event
 from catan.table.session import Session
 from catan.table.tracker import Island, Start, Tracker
 
@@ -161,4 +161,4 @@ def test_a_local_whisper_model_is_used_when_it_is_there(monkeypatch, tmp_path):
     assert speech.available() != speech.WhisperSpeech.name
     (tmp_path / "model.bin").touch()
     heard = speech.load().hear(np.zeros(16000, np.float32), ["Priya"])
-    assert heard.text == "I rolled an eight." and heard.confidence <= .8
+    assert heard.text == "I rolled an eight." and heard.confidence < SURE  # So it is asked, never recorded alone.

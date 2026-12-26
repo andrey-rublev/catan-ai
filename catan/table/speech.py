@@ -130,6 +130,7 @@ class WhisperSpeech:
     """A Whisper model in a local folder, through faster-whisper. This class never downloads anything."""
 
     name = "Whisper on this computer"
+    MOST = .8  # Its rare wrong moves score as high as right ones, so it always stays below the level that records alone.
     FOLDER = Path("data/table/speech")  # model.bin, config.json, tokenizer.json, vocabulary.txt
     HINT = ("A board game. I rolled an eight. Two sheep for an ore? Anyone have wheat? I'll build a road, a settlement, "
             "a city. Wood, brick, sheep, wheat, ore. Knight, monopoly, robber. Players: ")
@@ -151,8 +152,7 @@ class WhisperSpeech:
                 without_timestamps=True, initial_prompt=self.HINT + ", ".join(names) + ".")
             parts = [p for p in parts if p.no_speech_prob < .6]
         text = " ".join(p.text.strip() for p in parts).strip()
-        # Not calibrated yet, so what it hears stays below the level that records a move without asking.
-        return Heard(text, min(.8, float(np.exp(min(p.avg_logprob for p in parts))))) if text else None
+        return Heard(text, min(self.MOST, float(np.exp(min(p.avg_logprob for p in parts))))) if text else None
 
     def close(self) -> None:
         pass
