@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 import json
 import logging
 from pathlib import Path
@@ -15,7 +15,7 @@ import re
 import secrets
 from threading import RLock
 from time import time
-from typing import Any
+from typing import Any, Literal
 import wave
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -31,6 +31,8 @@ from catan.table.tracker import Island, Rejected, Start, Tracker
 BIGGEST = 12_000_000  # Bytes of one photo.
 SOMETIMES = 20.  # Seconds between photos kept for measuring while nothing happens.
 SIDE = 6000  # Pixels.
+SWITCHED_OFF = 4001  # Closes the socket of a camera or microphone that may not report.
+Sensor = Literal["camera", "voice"]
 
 
 def same_site(headers: Any) -> bool:
@@ -68,6 +70,12 @@ class Media(BaseModel):
     keep: bool
 
 
+class Mode(BaseModel):
+    auto: bool
+    agreed: bool = False  # Everyone at the table agreed to camera and microphone.
+    off: Sensor | None = None  # In Automatic, only this one goes off.
+
+
 class Words(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     speaker: int | None = Field(default=None, ge=0, le=3)
@@ -79,7 +87,10 @@ class Table:
         self.lock = RLock()
         self.keep_media = False
         self.kept = 0.  # When the last photo was stored.
-        self.live = {"camera": 0, "voice": 0}
+        self.auto = False  # Manual: no camera or microphone may report, whatever is still on its way.
+        self.agreed = False  # Asked once per game.
+        self.epoch: dict[Sensor, int] = {"camera": 0, "voice": 0}  # Rises when one goes off. Older reports are dropped.
+        self.sockets: dict[Sensor, set[WebSocket]] = {"camera": set(), "voice": set()}
         self.listeners: set[asyncio.Event] = set()
         self.watcher: Any = None
         self.look: dict | None = None
@@ -87,8 +98,23 @@ class Table:
 
     def snapshot(self) -> dict:
         with self.lock:
-            return dict(self.session.snapshot(), id=self.key, live={k: n > 0 for k, n in self.live.items()},
-                        keep_media=self.keep_media, look=self.look)
+            return dict(self.session.snapshot(), id=self.key, live={k: bool(v) for k, v in self.sockets.items()},
+                        auto=self.auto, agreed=self.agreed, keep_media=self.keep_media, look=self.look)
+
+    def switch(self, choice: Mode) -> set[Sensor]:
+        """Change between manual and automatic input. Returns the sensors that have to stop. The game stays as it is."""
+        with self.lock:
+            if choice.auto and not (self.agreed or choice.agreed):
+                raise ValueError("Everyone at the table has to agree first")
+            self.agreed |= choice.agreed
+            self.auto = choice.auto
+            off: set[Sensor] = {choice.off} if choice.auto and choice.off else set() if choice.auto else {"camera", "voice"}
+            for kind in off:
+                self.epoch[kind] += 1
+            if "camera" in off:
+                self.watcher = self.look = None
+            self.session.quiet(off)
+            return off
 
     def save(self) -> None:
         with self.lock:
@@ -99,7 +125,7 @@ class Table:
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self.folder / f"{self.key}.json"
         part = path.with_suffix(".part")
-        part.write_text(json.dumps(dict(token=self.token, saved=time(), **data)), encoding="utf-8")
+        part.write_text(json.dumps(dict(token=self.token, saved=time(), agreed=self.agreed, **data)), encoding="utf-8")
         part.replace(path)
 
     def keep(self, kind: str, suffix: str, write: Callable[[Path], object], note: dict) -> None:
@@ -167,7 +193,9 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 tracker = Tracker.load(data)
-                tables[path.stem] = Table(path.stem, data["token"], Session(tracker.start, tracker), folder)
+                table = Table(path.stem, data["token"], Session(tracker.start, tracker), folder)
+                table.agreed = data.get("agreed", False)
+                tables[path.stem] = table
             except Exception:
                 logging.exception("Could not open the saved table %s", path.name)
 
@@ -307,7 +335,7 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
     @api.post("/{key}/say")
     async def say(words: Words, table: Table = Depends(find)) -> dict:
         """Typed table talk takes the same road as heard talk, but the words are certain."""
-        heard = await asyncio.to_thread(understand, table, words.text, words.speaker, 1.)
+        heard = await asyncio.to_thread(understand, table, words.text, words.speaker, 1., True)
         return dict(await changed(table), heard=heard)
 
     @api.post("/{key}/media")
@@ -315,12 +343,26 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
         table.keep_media = choice.keep
         return await tell(table)
 
-    def understand(table: Table, text: str, speaker: int | None, confidence: float) -> list[dict]:
+    @api.post("/{key}/mode")
+    async def mode(choice: Mode, table: Table = Depends(find)) -> dict:
+        """Switch between manual and automatic input, for every device at this table."""
+        try:
+            off = await asyncio.to_thread(table.switch, choice)
+        except ValueError as error:
+            raise HTTPException(409, str(error))
+        for kind in off:
+            closing, table.sockets[kind] = table.sockets[kind], set()
+            for socket in closing:
+                with suppress(RuntimeError, WebSocketDisconnect):
+                    await socket.close(SWITCHED_OFF)
+        return await changed(table)
+
+    def understand(table: Table, text: str, speaker: int | None, confidence: float, typed: bool = False) -> list[dict]:
         with table.lock:
             t = table.session.tracker
             if speaker is not None and speaker >= len(t.names):
                 speaker = None
-            found = talk.events(text, t, speaker, confidence)
+            found = talk.events(text, t, speaker, confidence, typed)
             return [dict(text=t.describe(e), result=table.session.report(e)) for e in found]
 
     # ---- Live camera and microphone --------------------------------------------------------------------------------
@@ -364,48 +406,70 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
             table.listeners.discard(news)
 
     @asynccontextmanager
-    async def sensing(table: Table, kind: str) -> AsyncIterator[None]:
-        table.live[kind] += 1
+    async def sensing(socket: WebSocket, table: Table, kind: Sensor) -> AsyncIterator[int]:
+        """Admits a sensor in Automatic only. Yields the epoch in which its reports count."""
+        with table.lock:
+            auto, epoch = table.auto, table.epoch[kind]
+            if auto and kind == "camera" and not table.sockets["camera"]:
+                table.watcher = None  # Whatever happened without the camera is compared with the log first.
+        if not auto:
+            await socket.close(SWITCHED_OFF)
+            raise WebSocketDisconnect(SWITCHED_OFF)
+        table.sockets[kind].add(socket)
         await tell(table)
         try:
-            yield
+            yield epoch
         finally:
-            table.live[kind] -= 1
-            if kind == "camera":
+            table.sockets[kind].discard(socket)
+            if kind == "camera" and not table.sockets["camera"]:
                 table.look = None
             await tell(table)
 
     async def camera(socket: WebSocket, table: Table) -> None:
         """One JPEG per message. The answer asks for the next one, so a slow computer never falls behind."""
-        def see(data: bytes) -> tuple[dict, bool]:
+        def see(data: bytes, epoch: int) -> tuple[dict, bool] | None:
             from catan.table.vision import read, watch
             image = picture(data)
             with table.lock:
+                if table.epoch["camera"] != epoch:
+                    return None
                 if table.watcher is None:
                     colors = table.session.tracker.start.colors or list(read.COLORS[:len(table.session.tracker.names)])
                     table.watcher = watch.Watcher(colors)
                 watcher = table.watcher
             still, reading = watcher.still(image), read.look(image)
             with table.lock:
+                if table.epoch["camera"] != epoch:
+                    return None  # Switched off while this picture was being read.
                 look = watcher.judge(reading, table.session.tracker, still, image.shape[:2])
                 results = [table.session.report(e) for e in look.events]
+                asked = {(q.event.kind, q.event.site if q.event.site is not None else q.event.tile)
+                         for q in table.session.questions}
                 table.look = dict(found=look.found, still=look.still, fit=look.fit, outline=look.outline, dice=look.dice,
-                                  covered=look.covered, missing=look.missing)
+                                  covered=look.covered, other=look.other, compared=look.compared,
+                                  waiting=look.waiting, differences=[
+                                      dict(text=d.text, index=d.index, event=d.event and dict(
+                                          kind=d.event.kind, seat=d.event.seat, site=d.event.site, tile=d.event.tile))
+                                      for d in look.differences if d.event is None or
+                                      (d.event.kind, d.event.site if d.event.site is not None else d.event.tile) not in asked])
             if results or (look.found and still and time() - table.kept > SOMETIMES):
                 table.kept = time()
                 table.keep("photo", ".jpg", lambda p: p.write_bytes(data), dict(events=[e.model_dump() for e in look.events]))
             return table.look, bool(results)
 
-        async with sensing(table, "camera"):
+        async with sensing(socket, table, "camera") as epoch:
             while True:
                 data = await socket.receive_bytes()
                 try:
-                    look, news = await asyncio.to_thread(see, data)
+                    seen = await asyncio.to_thread(see, data, epoch)
                 except HTTPException as error:
                     await socket.send_json({"error": error.detail})
                     if error.status_code == 503:
                         return
                     continue
+                if seen is None:
+                    return
+                look, news = seen
                 if news:
                     await changed(table)
                 await socket.send_json(look)
@@ -426,11 +490,14 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
             return
         cutter, speaker = speech.Segmenter(), None
 
-        def hear(sound: np.ndarray, who: int | None) -> dict | None:
+        def hear(sound: np.ndarray, who: int | None, epoch: int) -> dict | None:
             heard = ear.hear(sound, table.session.tracker.names)
             if heard is None:
                 return None
-            found = understand(table, heard.text, who, heard.confidence)
+            with table.lock:
+                if table.epoch["voice"] != epoch:
+                    return None  # Switched off while these words were being understood.
+                found = understand(table, heard.text, who, heard.confidence)
 
             def write(path: Path) -> None:
                 with wave.open(str(path), "wb") as f:
@@ -441,7 +508,7 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
             return dict(text=heard.text, confidence=round(heard.confidence, 2), found=found)
 
         try:
-            async with sensing(table, "voice"):
+            async with sensing(socket, table, "voice") as epoch:
                 await socket.send_json({"ready": ear.name})
                 while True:
                     message = await socket.receive()
@@ -459,7 +526,7 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
                         continue
                     samples = np.frombuffer(data[:len(data) // 2 * 2], "<i2").astype(np.float32) / 32768
                     for sound in cutter.feed(samples):
-                        result = await asyncio.to_thread(hear, sound, speaker)
+                        result = await asyncio.to_thread(hear, sound, speaker, epoch)
                         if result:
                             await socket.send_json(result)
                             if result["found"]:

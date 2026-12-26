@@ -77,6 +77,7 @@ def test_talk_reaches_the_log_and_words_stay_off_the_disk(web):
     url, key, made = start(client)
     setup_done(client, url, key)
     ears.append(Scripted(["okay that's a nine"]))
+    client.post(url + "/mode", headers=key, json={"auto": True, "agreed": True})
     rng = np.random.default_rng(0)
     sound = np.concatenate([rng.normal(0, .002, 8000), rng.normal(0, .2, 12000), rng.normal(0, .002, 16000)])
     with client.websocket_connect(url + "/live") as screen, client.websocket_connect(url + "/live") as mic:
@@ -100,6 +101,7 @@ def test_recordings_are_kept_only_when_switched_on(web):
     setup_done(client, url, key)
     assert client.post(url + "/media", headers=key, json={"keep": True}).json()["keep_media"]
     ears.append(Scripted(["eight"]))
+    client.post(url + "/mode", headers=key, json={"auto": True, "agreed": True})
     sound = np.concatenate([np.zeros(8000), np.random.default_rng(1).normal(0, .2, 9000), np.zeros(16000)])
     with client.websocket_connect(url + "/live") as mic:
         mic.send_text(json.dumps({"role": "voice", "token": made["token"]}))
