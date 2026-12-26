@@ -21,6 +21,7 @@ New to it? Choose **Guided game** in the lobby.
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
 Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-turns/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
+With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think about twice as fast, with the same moves.
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
 [Tidehold for Windows](docs/portable_app.md).
