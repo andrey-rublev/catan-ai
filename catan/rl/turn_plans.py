@@ -144,20 +144,28 @@ def improve(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> int:
 
 
 def better_plan(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> Plan | None:
-    """The plan that clearly beats ``choice``, or None.
-
-    Every round compares the remaining plans on shared worlds and keeps the better half, until two are left for the final.
-    """
+    """The plan that clearly beats ``choice``, or None."""
     cfg: TurnSearch = bot.config
     options = [x for x in _reach(view, cfg.plan_limit) if x[0] or choice != A.END_TURN]
     left = _shortlist(bot, view, options, cfg.plan_keep)
-    if not left:
+    best = clear_leader(bot, view, choice, left, rng)
+    return None if best is None else left[best]
+
+
+def clear_leader(bot: SearchBot, view: PublicView, choice: int, arms: list, rng: Random) -> int | None:
+    """Index of the arm that clearly beats ``choice``, or None. An arm is a plan or a function that plays on a game.
+
+    Every round compares the remaining arms on shared worlds and keeps the better half, until two are left for the final.
+    """
+    if not arms:
         return None
+    cfg: TurnSearch = bot.config
 
     def usual(sim: Game) -> None:
         sim.step(choice)  # HeuristicBot finishes this turn, as in the planner's own rollouts.
 
     end = view.turn + 4 * cfg.rounds
+    left = list(range(len(arms)))
     rows = np.empty((0, 1 + len(left)))
 
     def lead() -> tuple[np.ndarray, np.ndarray]:
@@ -167,7 +175,7 @@ def better_plan(bot: SearchBot, view: PublicView, choice: int, rng: Random) -> P
     while True:
         final = len(left) <= 2
         worlds = cfg.plan_final if final else cfg.plan_worlds
-        rows = np.concatenate((rows, evaluate(bot, view, [usual, *left], worlds, rng, end)))
+        rows = np.concatenate((rows, evaluate(bot, view, [usual, *(arms[i] for i in left)], worlds, rng, end)))
         mean, error = lead()
         best = int(mean.argmax())
         if final:
