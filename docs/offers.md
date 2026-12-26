@@ -40,6 +40,10 @@ running at once, against 65 ms for Hard. The release gate allows 50 ms on one id
 The match rule was committed before its first game: one `guesses` against three v11a-both, 600 other boards x 4 seats, one look at the end.
 It goes on to be made faster and to a release gate only at 26.5%.
 
+**Also fixed before its result was read** (the match was at board 334 of 600, and only finished boards had been counted): Expert has no 50 ms limit and
+currently wins no more than Hard. If `guesses` wins at least 26.5% with a 95% lower bound above 25%, the rule Expert has always had, Expert plays exactly
+this bot when player trades are on.
+
 **Result:** not finished yet.
 
 ## Limits
