@@ -77,7 +77,7 @@ def _draft(path: Path) -> list[float]:
 
 
 def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path | None = None,
-            opening: Path | None = None, values: Path | None = None, draft: Path | None = None) -> dict:
+            opening: Path | None = None, values: Path | None = None, draft: Path | None = None, offers: bool = False) -> dict:
     package = Path(__file__).resolve().parents[1]
     code = sha256()
     for folder in ("rl", "engine", "bots"):
@@ -95,6 +95,9 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path 
         hashes["values"] = _digest(values)
     if draft:
         hashes["draft"] = _digest(draft)
+    if offers:
+        from .offers import RANKER, REPLIES
+        hashes.update(replies=_digest(REPLIES), ranker=_digest(RANKER))
     return hashes
 
 
@@ -106,7 +109,7 @@ def _same(saved: dict | None, loaded: Weights | None) -> bool:
 
 def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None,
              opening: dict | None = None, values: Weights | None = None, sides: bool = False,
-             judged: bool = False, draft: list[float] | None = None) -> Player:
+             judged: bool = False, draft: list[float] | None = None, offers: bool = False) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -147,7 +150,13 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
         check_values(values, {k: v.numpy() for k, v in data["model"].items()})
         data["values"] = {k: torch.from_numpy(v) for k, v in values.items()}
         data["metrics"] = (data.get("metrics") or {}) | {"values": True}
-    if selection or turns or opening or values or sides or draft is not None:
+    if offers:
+        from . import native
+        if selection or data["trade_search"] != "selective" or native._LIB is None:
+            raise ValueError("--offers needs a candidate with the usual negotiator, and the compiled library")
+        data["trade_search"] = "offers"
+        data["metrics"] = (data.get("metrics") or {}) | {"offers": True}
+    if selection or turns or opening or values or sides or offers or draft is not None:
         save(data, dest)
     else:
         dest.write_bytes(source.read_bytes())
@@ -189,16 +198,16 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
              workers: int, seed: int | None = None, settings: Path | None = None,
              smoke: bool = False, root: Path = Path("."), turns: Path | None = None,
              opening: Path | None = None, values: Path | None = None, sides: bool = False,
-             judged: bool = False, draft: Path | None = None) -> dict:
+             judged: bool = False, draft: Path | None = None, offers: bool = False) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
         raise ValueError("Invalid workers, seed or run name")
-    hashes = _inputs(candidate, champion, settings, turns, opening, values, draft)
+    hashes = _inputs(candidate, champion, settings, turns, opening, values, draft, offers)
     if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
         raise ValueError("Checkpoint SHA-256 mismatch")
-    if not (settings or turns or opening or values or sides or draft) and hashes["candidate"] == hashes["champion"]:
-        raise ValueError("Identical traders require --settings, --turns, --opening, --values, --sides or --draft")
+    if not (settings or turns or opening or values or sides or draft or offers) and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings, --turns, --opening, --values, --sides, --draft or --offers")
     v8 = _selection(settings) if settings else None
     plan = _turns(turns) if turns else None
     placing = _opening(opening) if opening else None
@@ -227,6 +236,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
             rule["judged"] = True
         if sides:
             rule["sides"] = True
+        if offers:
+            rule["offers"] = True
         if coefficients is not None:
             rule["draft"] = coefficients
         if spec.exists():
@@ -246,12 +257,12 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
             players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge, sides,
-                                judged, coefficients),
+                                judged, coefficients, offers),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
             with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
                 report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
-            if (hashes != _inputs(candidate, champion, settings, turns, opening, values, draft)
+            if (hashes != _inputs(candidate, champion, settings, turns, opening, values, draft, offers)
                     or json.loads(spec.read_bytes()) != rule
                     or _digest(pending) != digest):
                 raise ValueError("Gate inputs changed")
@@ -278,6 +289,7 @@ def main() -> None:
     parser.add_argument("--draft", type=Path, help="next63 match-model.json for a judged opener")
     parser.add_argument("--judged", action="store_true", help="let the value network judge the ends of opening forecasts")
     parser.add_argument("--sides", action="store_true", help="compare robber targets and discards by rollouts")
+    parser.add_argument("--offers", action="store_true", help="find trade offers by search (docs/offers.md)")
     parser.add_argument("--smoke", action="store_true")
     print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))
 

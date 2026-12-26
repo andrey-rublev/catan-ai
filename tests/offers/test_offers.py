@@ -1,15 +1,19 @@
+from dataclasses import replace
 from pathlib import Path
 from random import Random
 
+import numpy as np
 import pytest
 
 from catan.engine import Game, actions as A
 from catan.rl import native
-from catan.rl.offers import OfferSearch, ReplyModel, holding, settled
+from catan.rl.offers import FastOfferSearch, OfferSearch, ReplyModel, holding, search_offers, settled
 from catan.rl.portable import PortableBot
 from catan.rl.search import determinize
-from catan.rl.trade_search_value import terms
-from catan.rl.trading import room_moves
+from catan.rl.trade_search import Negotiator
+from catan.rl.trade_search_value import exchange, terms
+from catan.rl.trader_install_config import trade_mode
+from catan.rl.trading import TradeBot, room_moves
 
 MODEL = Path("checkpoints/v11a-both/hard.npz")
 pytestmark = pytest.mark.skipif(not MODEL.exists() or native._LIB is None, reason="needs the Hard AI and the compiled library")
@@ -114,3 +118,67 @@ def test_honest_offers_are_legal_and_repeatable(trader):
         view = game.state.public_view(game.current_player)
         choice = bot.propose(view, moves, A.END_TURN)
         assert choice in moves and choice == bot.propose(view, moves, A.END_TURN)
+
+
+def test_compiled_trades_match_the_python_worlds(trader):
+    """Same cards, dice, winners and positions as dealing, pledging and exchanging in Python."""
+    exchanged = refused = 0
+    for game, moves in positions(trader, 2_722_000_000_006, 30)[::3]:
+        view = settled(game.state.public_view(game.current_player))
+        p, end = view.player, view.turn + 4
+        offer = next(i for i in moves if i >= A.OFFER)
+        g, n, t, m = terms(offer)
+        q, r, _ = [(p + k) % 4 for k in (1, 2, 3)]
+        spare = 19 - view.bank[t] - view.resources[t]
+        for pledged in ([], [(q, t, m)]) if view.resource_counts[q] >= m and spare >= m else ([],):
+            cases = [native.Case(None, (0, 0, 0, 0), [((), True)], p, (p, q)), native.Case(q, terms(offer), [((), True), ((), False)], r, (r,))]
+            a, b = Random(5), Random(5)
+            winners, rows = native.traded(view, cases, pledged, 4, a, end)
+            bank, counts = list(view.bank), list(view.resource_counts)
+            for who, card, k in pledged:
+                bank[card] += k
+                counts[who] -= k
+            expected, leaves = [], []
+            for _ in range(4):
+                world = determinize(replace(view, bank=tuple(bank), resource_counts=tuple(counts)), b)
+                dice = Random(b.getrandbits(128)).getstate()
+                for who, card, k in pledged:
+                    world.state.bank[card] -= k
+                    world.state.resources[who][card] += k
+                for case in cases:
+                    sim = world.clone()
+                    if case.partner is not None:
+                        if sim.state.resources[q][t] < m:
+                            expected += [-3, -3]
+                            refused += 1
+                            continue
+                        exchange(sim, q, offer)
+                        exchanged += 1
+                    _, won, x = native.rollouts(sim, case.arms, world.state.rng.getstate(), dice, case.player, end, seats=case.seats)
+                    expected += won
+                    leaves.append(x)
+            assert winners.ravel().tolist() == expected
+            assert np.array_equal(rows, np.concatenate(leaves))
+            assert a.getstate() == b.getstate()
+    assert exchanged and refused
+
+
+def test_fast_offers_are_legal_and_do_not_depend_on_what_came_before(trader):
+    fast, made = PortableBot(MODEL).trader, 0
+    search_offers(fast, fast=True)
+    seen = [(game, moves, fast.negotiator.propose(game.state.public_view(game.current_player), moves, A.END_TURN))
+            for game, moves in positions(trader, 2_722_000_000_007, 30) if not game.state.offers]
+    for game, moves, choice in reversed(seen):
+        assert choice in moves
+        assert choice == fast.negotiator.propose(game.state.public_view(game.current_player), moves, A.END_TURN)
+        made += choice >= A.OFFER
+    assert made
+
+
+def test_offers_mode_needs_the_library_and_otherwise_trades_as_before(monkeypatch):
+    model = PortableBot(MODEL).model
+    build = lambda: TradeBot(model.weights, model.search, trade_search="offers", values=model.values).negotiator
+    assert type(build()) is FastOfferSearch
+    monkeypatch.setattr(native, "_LIB", None)
+    assert type(build()) is Negotiator
+    assert trade_mode("offers") == "offers"
