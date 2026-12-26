@@ -9,7 +9,7 @@ import torch
 from catan.engine import Game, actions as A
 from catan.rl import portable, release_gate, v8, v8_play, v9, v10
 from catan.rl.agent import NeuralBot
-from catan.rl.search import TurnSearch
+from catan.rl.search import OpeningSearch, TurnSearch
 from catan.rl.trading import room_moves
 from catan.rl.v7 import _digest, _read, check_ranges
 from catan.rl.v8_policy import PLAN, TRADE, parameters
@@ -65,13 +65,15 @@ def check_center(path: Path, folder: Path, expected: dict) -> None:
 
 
 @needs_source
-def test_turn_plan_champion(tmp_path: Path) -> None:
+@pytest.mark.parametrize("opening", [None, "docs/openings.json"])
+def test_turn_plan_champion(tmp_path: Path, opening: str | None) -> None:
     """Tuning a champion with turn plans keeps them, in play and in the promoted checkpoint."""
     torch.set_num_threads(1)
     turns = _read(Path("docs/turn_plans.json"))
     source = tmp_path / "turns" / "best.pt"
     source.parent.mkdir()
-    release_gate._prepare(SOURCE, source, turns=turns)
+    careful = _read(Path(opening)) if opening else {}
+    release_gate._prepare(SOURCE, source, turns=turns, opening=careful)
     check_center(source, tmp_path, parameters({}) | {"plan_lead": turns["plan_lead"]})
 
     champion = Champion.export(source, tmp_path / "champion.npz")
@@ -85,6 +87,8 @@ def test_turn_plan_champion(tmp_path: Path) -> None:
         assert isinstance(search, TurnSearch)
         assert {k: getattr(search, k) for k in turns} == turns | {"plan_lead": .005}
         assert search.prior == champion.search.prior
+        assert type(search) is type(champion.search) is (OpeningSearch if opening else TurnSearch)
+        assert all(getattr(search, k) == x for k, x in careful.items())
 
 
 @needs_source

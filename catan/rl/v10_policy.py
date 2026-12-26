@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from . import portable, v8_play
-from .search import JointSearch, SearchConfig, TurnSearch
+from .search import JointSearch, OpeningSearch, SearchConfig, TurnSearch
 from .trader_install_config import PLAN_BOUNDS, TRADE_BOUNDS
 from .trading import TradeBot
 from .v8_play import board as play_board
@@ -14,7 +14,7 @@ from .v8_spsa import NAMES
 PLANNER = SearchConfig(samples=5, draft=True, adaptive=True, forecast=True,
                        balanced_opening=True, endgame=True)
 BOUNDS = TRADE_BOUNDS | PLAN_BOUNDS
-TURNS = {f.name for f in fields(TurnSearch)} - {f.name for f in fields(JointSearch)}
+JOINT = {f.name for f in fields(JointSearch)}
 # How far a whole turn must lead before it replaces the usual choice. Only champions with turn plans have it.
 LEADS = {"plan_lead": Scale(.01, .005)}
 BOUNDS |= {k: (s.decode(-2), s.decode(2)) for k, s in LEADS.items()}
@@ -64,11 +64,15 @@ class Champion:
 
 
 def planner(values: dict, champion: SearchConfig) -> JointSearch:
-    """Tuned values on the stock planner. A champion's whole-turn search keeps its released budget."""
+    """Tuned values on the stock planner. A champion's whole-turn search keeps its released budget,
+    and its released openings, which are not tuned."""
     tuned = asdict(PLANNER) | {k: values[k] for k in PLAN}
     if isinstance(champion, TurnSearch):
-        turns = {k: getattr(champion, k) for k in TURNS}
-        return TurnSearch(**tuned, **turns | {k: values[k] for k in LEADS if k in values})
+        kept = {f.name for f in fields(champion)} - JOINT
+        if isinstance(champion, OpeningSearch):
+            kept |= {"balanced_opening", "finalists"}
+        released = {k: getattr(champion, k) for k in kept}
+        return type(champion)(**tuned | released | {k: values[k] for k in LEADS if k in values})
     return JointSearch(**tuned)
 
 
