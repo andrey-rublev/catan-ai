@@ -13,6 +13,7 @@ WEB = ROOT / "web/dist"
 MODEL = Path("checkpoints") / HARD_ORDER[0] / "hard.npz"
 NEGOTIATION = ["catan.rl.trade_search", "catan.rl.trade_search_value"]
 SERVER_DATA = [Path("catan/server/puzzles.json")]
+LIBRARY = Path("catan/rl/native_rollout.dll")  # Compiled rollouts. The app also plays without them, more slowly.
 EXCLUDE = ["torch", "playwright", "catan.bridge", "catan.server.bridge", "catan.rl.model",
            "pytest", "tkinter"]
 
@@ -39,7 +40,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps(dict(entry="packaging/launch.py", exclude=EXCLUDE, hidden=NEGOTIATION,
-                              server_data=[p.as_posix() for p in SERVER_DATA],
+                              server_data=[p.as_posix() for p in SERVER_DATA], library=LIBRARY.as_posix(),
                               files=[p.as_posix() for p in files()]), indent=2))
         return
     if sys.platform != "win32":
@@ -50,9 +51,10 @@ def main() -> None:
         run("npm.cmd", "--prefix", "web", "ci")
     run("npm.cmd", "--prefix", "web", "run", "build")
     run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
+    run(sys.executable, "-m", "catan.rl.native")
 
     options = []
-    for path in [*files(), *SERVER_DATA]:
+    for path in [*files(), *SERVER_DATA, LIBRARY]:
         options.extend(["--add-data", f"{ROOT / path}:{path.parent.as_posix()}"])
     for module in EXCLUDE:
         options.extend(["--exclude-module", module])

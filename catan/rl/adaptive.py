@@ -4,6 +4,7 @@ from random import Random
 import numpy as np
 
 from catan.engine import PublicView
+from . import native
 from .encode import encode
 from .rollout import predict_values
 from .search import SearchBot, determinize
@@ -14,9 +15,20 @@ def race(bot: SearchBot, view: PublicView, moves: list[int], bias: np.ndarray,
     p, cfg = view.player, bot.config
     end = view.turn + 4 * cfg.rounds
     totals = np.zeros(len(moves))
+    compiled = native.ready(bot)
 
     def sample(active: list[int], count: int) -> None:
         leaves, indices = [], []
+        if compiled:
+            _, results, rows = native.sampled(view, [((moves[j],), False) for j in active], count, rng, end)
+            leaves.extend(rows)
+            for winners in results:
+                for j, winner in zip(active, winners):
+                    if winner == -2:
+                        indices.append(j)
+                    else:
+                        totals[j] += winner == p
+            count = 0
         for _ in range(count):
             world = determinize(view, rng)
             dice_seed = rng.getrandbits(128)

@@ -5,6 +5,7 @@ from random import Random
 import numpy as np
 
 from catan.engine import Game, PublicView, actions as A
+from . import native
 from .encode import encode
 from .rollout import predict
 from .search import SearchBot, determinize
@@ -57,6 +58,7 @@ def paired(bot: SearchBot, view: PublicView, samples: int = 6) -> dict[int, tupl
     rng = Random(bot.config.seed + 100 * view.turn + p)
     leaves, indices = [], []
     totals = np.zeros((1 + len(partners), 1 + len(partners)))
+    compiled = native.ready(bot)
     for _ in range(samples):
         world = deal(view, rng)
         dice = rng.getrandbits(128)
@@ -64,6 +66,15 @@ def paired(bot: SearchBot, view: PublicView, samples: int = 6) -> dict[int, tupl
             sim = world.clone()
             if q is not None:
                 exchange(sim, q if own else p, view.pending_offer)
+            if compiled:
+                _, (winner,), rows = native.rollouts(sim, [((), False)], sim.state.rng.getstate(),
+                                                     Random(dice).getstate(), p, view.turn + 1, seats=(p, *partners))
+                if winner == -2:
+                    leaves.extend(rows)
+                    indices.extend((j, k) for k in range(1 + len(partners)))
+                else:
+                    totals[j] += [winner == seat for seat in (p, *partners)]
+                continue
             bot._advance(sim, p, view.turn + 1, Random(dice))
             for k, seat in enumerate((p, *partners)):
                 if sim.is_over:

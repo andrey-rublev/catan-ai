@@ -75,7 +75,7 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path 
     package = Path(__file__).resolve().parents[1]
     code = sha256()
     for folder in ("rl", "engine", "bots"):
-        for path in sorted((package / folder).rglob("*.py")):
+        for path in sorted(p for kind in ("*.py", "*.c") for p in (package / folder).rglob(kind)):
             code.update(path.relative_to(package).as_posix().encode())
             code.update(path.read_text(encoding="utf-8").encode())
     hashes = dict(candidate=_digest(candidate), champion=_digest(champion), code=code.hexdigest())

@@ -6,6 +6,7 @@ import numpy as np
 
 from catan.engine import ACTION_SPACE_SIZE, Phase, PublicView
 from catan.engine.actions import SETTLEMENT
+from . import native
 from .draft import opening_scores
 from .encode import encode
 from .rollout import predict
@@ -125,6 +126,7 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                                 reply_paths=bot.joint.reply_paths)
         opponent = _ReplyBot(bot.weights, inner)
     leaves, indices = [], []
+    compiled = balanced and native.ready(bot)
     # Once seated, condition only on the current public snapshot. Future
     # opponents see their own simulated observations, never the real game.
     # Both tables agree through the return. Share that prefix, then keep
@@ -156,6 +158,19 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
             while draft.state.turn == 0:
                 actor = planner if draft.current_player == p else rival
                 draft.step(actor.act(draft, draft.legal_actions()))
+            if compiled:
+                sim, deck = draft.clone(), draft.state.dev_deck
+                for path, seed in zip(paths, seeds):
+                    sim.state.rng.seed(seed)
+                    sim.state.dev_deck = deck.copy()
+                    sim.state.rng.shuffle(sim.state.dev_deck)
+                    _, (winner,), rows = native.rollouts(sim, [((), False)], sim.state.rng.getstate(), path, p, 13 + p)
+                    if winner == -2:
+                        indices.append(j)
+                        leaves.extend(rows)
+                    else:
+                        estimates[j] += winner == p
+                continue
             for k, seed in enumerate(seeds):
                 sim = draft.clone()
                 sim.state.rng.seed(seed)

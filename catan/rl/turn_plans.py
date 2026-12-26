@@ -5,6 +5,7 @@ import numpy as np
 
 from catan.engine import Game, Phase, PublicView, actions as A
 from catan.engine.game import _apply
+from . import native
 from .encode import encode
 from .rollout import predict_values
 from .search import SearchBot, TurnSearch, determinize
@@ -87,8 +88,43 @@ def reached(sim: Game) -> tuple:
             tuple(s.roads), tuple(s.dev_deck), s.robber, s.phase, tuple(s.knights))
 
 
+class Usual:
+    """The arm that makes one move and leaves the rest of the turn to HeuristicBot, as the planner's own rollouts do."""
+
+    def __init__(self, move: int):
+        self.move = move
+
+    def __call__(self, sim: Game) -> None:
+        sim.step(self.move)
+
+
+def _compiled(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: int) -> np.ndarray:
+    """``evaluate`` with the same random draws and leaves, played by the compiled library."""
+    p = view.player
+    lines = [((arm.move,), False) if isinstance(arm, Usual) else (arm, True) for arm in arms]
+    out = np.zeros((worlds, len(arms)))
+    where, copies = [], []
+    same, winners, leaves = native.sampled(view, lines, worlds, rng, end, merge=True)
+    for w in range(worlds):
+        for j, (first, winner) in enumerate(zip(same[w], winners[w])):
+            if first != j:
+                copies.append((w, j, first))
+            elif winner == -2:
+                where.append((w, j))
+            else:
+                out[w, j] = winner == p
+    if where:
+        out[tuple(zip(*where))] = predict_values(bot.weights, leaves, skip_zeros=True)
+    for w, j, first in copies:
+        out[w, j] = out[w, first]
+    return out
+
+
 def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: int) -> np.ndarray:
     """Win value per world (row) and arm (column) on shared hidden cards and dice."""
+    if (native.ready(bot) and view.num_players == 4 and len(arms) <= native.MOST_ARMS
+            and all(isinstance(arm, Usual) or not callable(arm) for arm in arms)):
+        return _compiled(bot, view, arms, worlds, rng, end)
     p = view.player
     out = np.zeros((worlds, len(arms)))
     leaves, where = [], []
@@ -161,9 +197,7 @@ def clear_leader(bot: SearchBot, view: PublicView, choice: int, arms: list, rng:
         return None
     cfg: TurnSearch = bot.config
 
-    def usual(sim: Game) -> None:
-        sim.step(choice)  # HeuristicBot finishes this turn, as in the planner's own rollouts.
-
+    usual = Usual(choice)
     end = view.turn + 4 * cfg.rounds
     left = list(range(len(arms)))
     rows = np.empty((0, 1 + len(left)))
