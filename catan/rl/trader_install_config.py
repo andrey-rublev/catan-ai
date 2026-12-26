@@ -49,7 +49,7 @@ def trade_mode(value: object, *, learned: bool = False, planner: bool = True) ->
         return None
     from .trade_search import POLICIES
 
-    if not isinstance(value, str) or (value not in POLICIES and value != "tuned"):
+    if not isinstance(value, str) or (value not in POLICIES and value not in ("tuned", "offers")):
         raise ValueError("Unknown trade_search policy")
     if learned or not planner:
         raise ValueError("trade_search requires a legacy policy with a planner")

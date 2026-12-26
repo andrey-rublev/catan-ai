@@ -8,6 +8,7 @@ built from another version is ignored. ``TIDEHOLD_NATIVE=0`` turns it off.
 from array import array
 from collections.abc import Sequence
 import ctypes
+from dataclasses import replace
 from functools import lru_cache
 from hashlib import sha256
 import os
@@ -16,6 +17,7 @@ from random import Random
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 import numpy as np
 
@@ -61,6 +63,7 @@ def _open(path: Path) -> ctypes.CDLL | None:
     lib.rollouts.argtypes = [at, i, i, at, at, at, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, i, at, at, at]
     lib.dealt_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, at, at]
     lib.scripted_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, i, i, at, at]
+    lib.traded_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, i, i, at, i, at, at, at, ctypes.c_char_p, at, at]
     lib.reach.argtypes = [at, i, i, at, at, at, at, i, i, i, at, at, at]
     return lib
 
@@ -219,6 +222,50 @@ def sampled(view: PublicView, arms: Sequence[Arm], worlds: int, rng: Random, end
     rng.setstate((version, tuple(stream), gauss))
     split = lambda values: [values[i:i + n].tolist() for i in range(0, worlds * n, n)]
     return split(x.same), split(x.winners), x.features[:rows]
+
+
+class Case(NamedTuple):
+    """One way a trade could go, and what is played after it."""
+    partner: int | None  # None if nobody trades
+    terms: tuple[int, int, int, int]  # the card and number we give, then what we get
+    arms: Sequence[Arm]
+    player: int  # Arms are played until this seat's next main phase at or after ``end``.
+    seats: Sequence[int]  # whose features to return
+
+
+def traded(view: PublicView, cases: Sequence[Case], pledged: Sequence[tuple[int, int, int]], worlds: int, rng: Random,
+           end: int) -> tuple[np.ndarray, np.ndarray]:
+    """Play every case in ``worlds`` fresh worlds of what the acting seat knows, a main phase after the draft without an open offer.
+
+    ``pledged`` names rivals and the cards (kind, number) they must hold. Returns a row per world with the winner of every arm,
+    as in ``rollouts``, or -3 where a partner does not hold its cards. Then the features, by world, arm and seat.
+    """
+    if _dealt_early(view) or view.pending_offer is not None:
+        raise ValueError("Expected a view after the draft without an open offer")
+    bank, hands = list(view.bank), list(view.resource_counts)
+    for q, card, n in pledged:
+        bank[card] += n
+        hands[q] -= n
+    view = replace(view, bank=tuple(bank), resource_counts=tuple(hands))
+    (version, state, gauss), arms = rng.getstate(), [arm for case in cases for arm in case.arms]
+    island, land = _island(view.board)
+    moves, starts, closes = array("h", [m for line, _ in arms for m in line]), array("i", [0]), bytes(c for _, c in arms)
+    for line, _ in arms:
+        starts.append(starts[-1] + len(line))
+    table = array("i")
+    for case in cases:
+        table.extend((-1 if case.partner is None else case.partner, *case.terms, len(case.arms), case.player,
+                      *case.seats, *[-1] * (4 - len(case.seats))))
+    packed, counts, stream, promises = _pack_view(view), _counts(view), array("I", state), array("i", [x for y in pledged for x in y])
+    winners = np.empty((worlds, len(arms)), np.int32)
+    features = np.empty((worlds * sum(len(c.arms) * len(c.seats) for c in cases), INPUT_SIZE), np.float32)
+    rows = _LIB.traded_rollouts(_at(packed), view.turn, view.max_turns, _at(counts), _at(stream), worlds, _at(island),
+                                land.ctypes.data, view.player, end, len(pledged), _at(promises), len(cases), _at(table),
+                                _at(moves), _at(starts), closes, winners.ctypes.data, features.ctypes.data)
+    if rows < 0:
+        raise ValueError(f"At most {MOST_ARMS} arms")
+    rng.setstate((version, tuple(stream), gauss))
+    return winners, features[:rows]
 
 
 def turns(view: PublicView, limit: int, depth: int) -> tuple[list[tuple[int, ...]], np.ndarray] | None:

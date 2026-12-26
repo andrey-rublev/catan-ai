@@ -12,7 +12,12 @@ from .search import SearchBot, TurnSearch, determinize
 
 MAX_ACTIONS = 4
 MAX_PLANS = 400
+MOST_JUDGED = 64  # ends of turns the value network sees when a smaller one ranks them first
 Plan = tuple[int, ...]
+
+
+def _judge(bot: SearchBot, leaves: np.ndarray) -> np.ndarray:
+    return bot.leaves(leaves) if bot.leaves else predict_values(bot.weights, leaves, skip_zeros=True)
 
 
 def _plannable(move: int) -> bool:
@@ -114,7 +119,7 @@ def _compiled(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: i
             else:
                 out[w, j] = winner == p
     if where:
-        out[tuple(zip(*where))] = predict_values(bot.weights, leaves, skip_zeros=True)
+        out[tuple(zip(*where))] = _judge(bot, leaves)
     for w, j, first in copies:
         out[w, j] = out[w, first]
     return out
@@ -157,7 +162,7 @@ def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: in
         for first, *rest in same.values():
             where += [(w, j, first) for j in rest]
     if leaves:
-        values = predict_values(bot.weights, np.stack(leaves), skip_zeros=True)
+        values = _judge(bot, np.stack(leaves))
         out[tuple(zip(*[x for x in where if len(x) == 2]))] = values
     for w, j, first in (x for x in where if len(x) == 3):
         out[w, j] = out[w, first]
@@ -165,8 +170,11 @@ def evaluate(bot: SearchBot, view, arms: list, worlds: int, rng: Random, end: in
 
 
 def _best(bot: SearchBot, plans: list[Plan], leaves: np.ndarray, keep: int) -> list[Plan]:
-    order = np.argsort(-predict_values(bot.weights, leaves, skip_zeros=True), kind="stable")[:keep]
-    return [plans[i] for i in order]
+    judged = np.arange(len(leaves))
+    if bot.ranker and len(leaves) > MOST_JUDGED:
+        judged = np.sort(np.argsort(-bot.ranker(leaves), kind="stable")[:MOST_JUDGED])
+    order = np.argsort(-_judge(bot, leaves[judged]), kind="stable")[:keep]
+    return [plans[i] for i in judged[order]]
 
 
 def _shortlist(bot: SearchBot, view: PublicView, options: list[tuple[Plan, Game]], keep: int) -> list[Plan]:

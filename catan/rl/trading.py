@@ -80,7 +80,13 @@ class TradeBot:
             from .trade_search import Negotiator
             if self.learned or self.planner is None:
                 raise ValueError("Trade search requires a legacy policy with a planner")
-            self.negotiator = Negotiator(self.planner, trade_search, trade_settings)
+            searched = trade_search == "offers"  # finds its own offers by search, where that is fast enough
+            self.negotiator = Negotiator(self.planner, "selective" if searched else trade_search, trade_settings)
+            if searched:
+                from . import native
+                if native.ready(self.planner):
+                    from .offers import search_offers
+                    search_offers(self, fast=True)
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         return self.choose(game, legal_actions)[0]
@@ -94,6 +100,11 @@ class TradeBot:
             return self._raw(game, moves, rng), None
         if game.state.pending_offer is None:
             legacy = [i for i in moves if i < A.ACTION_SPACE_SIZE]
+            if (self.planner and len(legacy) != len(moves) and getattr(self.negotiator, "first", False)
+                    and game.state.public_view(p).my_vp < 8):
+                # This negotiator only asks for the planner's move when it could win.
+                offer = self.negotiator.propose(game.state.public_view(p), moves, A.END_TURN)
+                return (offer if offer >= A.OFFER else self.planner.act(game, legacy)), None
             action = (self.planner.act(game, legacy) if self.planner
                       else self._raw(game, legacy, rng))
             if self.negotiator and len(legacy) != len(moves):

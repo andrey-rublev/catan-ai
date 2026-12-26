@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path
 from random import Random
-from typing import TYPE_CHECKING, Literal, Sequence
+from typing import TYPE_CHECKING, Callable, Literal, Sequence
 
 import numpy as np
 
@@ -13,7 +13,7 @@ from catan.bots import HeuristicBot
 from catan.engine import Board, Game, Phase, PublicView, State, actions as A
 from .robber_pressure import MODES, PressureMode, redirect
 from .encode import TO_ENGINE, encode
-from .rollout import Weights, predict
+from .rollout import Leaves, Weights, predict
 
 if TYPE_CHECKING:
     from .forecast import Drafts
@@ -295,6 +295,8 @@ class SearchBot:
         self.main_policy: Weights | None = None
         # Judges where opening forecasts end, if not self.weights. The draft inside a forecast keeps self.weights.
         self.forecast_values: Weights | None = None
+        self.leaves: Leaves | None = None  # a faster way to judge whole turns; can change the last bits
+        self.ranker: Callable[[np.ndarray], np.ndarray] | None = None  # picks which ends of turns are worth judging
         self.opener: SearchBot | None = None
         self.drafts: Drafts | None = None  # what forecasts of the current board remember
         if values is not None:

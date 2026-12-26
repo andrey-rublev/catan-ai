@@ -85,7 +85,7 @@ def trader(arm: str) -> _CachedTrader:
         bot.negotiator = Sees(bot.planner, "selective", None, ask)
         bot.negotiator.policy = policy
     else:
-        search_offers(bot)
+        search_offers(bot, fast=arm == "fast")
     return bot
 
 
@@ -206,7 +206,7 @@ def timing(games: int = 3) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=("collect", "fit", "count", "match", "time"))
-    parser.add_argument("--arm", choices=("guesses", "sees"), default="guesses")
+    parser.add_argument("--arm", choices=("guesses", "sees", "fast"), default="guesses")
     parser.add_argument("--games", type=int, default=240, help="games to collect")
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()

@@ -710,6 +710,57 @@ API int dealt_rollouts(const int8_t *packed, int turn, int max_turns, const Coun
     return rows;
 }
 
+/* ---- offers ---- */
+/* One way a trade could go: p gives `partner` n of card g for m of card t, or nobody trades if `partner` is -1. Then `arms`
+ * arms are played until `player` is in the main phase, and `seats` are encoded, up to the first -1. */
+typedef struct { int32_t partner, g, n, t, m, arms, player, seats[N]; } Case;
+
+/* Every case in `worlds` fresh worlds of what seat p knows, drawn from `random` as in dealt_rollouts.
+ *
+ * `pledged` lists `pledges` pairs of a rival and the m cards of kind t it is known to hold, which `packed` counts in the bank
+ * and `counts` leaves out. The arms of all cases follow each other in `moves` and in each world's row of `winners`, which is
+ * -3 where the partner does not hold its cards.
+ */
+API int traded_rollouts(const int8_t *packed, int turn, int max_turns, const Counts *counts, Twister *random, int worlds,
+                        const Island *island, const float *land, int p, int end, int pledges, const int32_t *pledged,
+                        int cases, const Case *each, const int16_t *moves, const int32_t *starts, const uint8_t *closes,
+                        int32_t *winners, float *features) {
+    State known, world;
+    Twister steals, dice;
+    int32_t same[MOST_ARMS];
+    int rows = 0;
+    memcpy(&known.s, packed, sizeof known.s);
+    known.turn = turn, known.max_turns = max_turns;
+    for (int c = 0; c < cases; c++) if (each[c].arms > MOST_ARMS) return -1;
+    for (int w = 0; w < worlds; w++) {
+        deal(&known, counts, p, random, &steals, &world);
+        seed_128(&dice, random);
+        for (int k = 0; k < pledges; k++) {
+            const int32_t *x = pledged + 3 * k;
+            world.s.bank[x[1]] -= (int8_t)x[2], world.s.hand[x[0]][x[1]] += (int8_t)x[2];
+        }
+        for (int c = 0, arm = 0; c < cases; arm += each[c++].arms) {
+            const Case *x = each + c;
+            State after = world;
+            if (x->partner >= 0) {
+                int8_t *ours = after.s.hand[p], *theirs = after.s.hand[x->partner];
+                if (theirs[x->t] < x->m) {
+                    for (int j = 0; j < x->arms; j++) winners[arm + j] = -3;
+                    continue;
+                }
+                ours[x->g] -= (int8_t)x->n, theirs[x->g] += (int8_t)x->n;
+                ours[x->t] += (int8_t)x->m, theirs[x->t] -= (int8_t)x->m;
+            }
+            int seats = 0;
+            while (seats < N && x->seats[seats] >= 0) seats++;
+            Plan plan = {island, land, x->arms, x->player, end, seats, 0, moves, starts + arm, x->seats, closes + arm};
+            rows += play_world(&after, &plan, &steals, &dice, 0, same, winners + arm, features + (size_t)INPUTS * rows);
+        }
+        for (int c = 0; c < cases; c++) winners += each[c].arms;
+    }
+    return rows;
+}
+
 /* ---- turn_plans._reach() ---- */
 enum { MOST_NODES = 4096, SLOTS = 4 * MOST_NODES, DEEPEST = 4 };
 typedef struct { State g; int16_t line[DEEPEST]; int size; } Node;

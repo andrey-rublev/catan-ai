@@ -26,7 +26,8 @@ def _linear(w: Weights, name: str, inputs: np.ndarray) -> np.ndarray:
     return inputs @ w[name + ".weight"].T + w[name + ".bias"]
 
 
-def _trunk(w: Weights, x: np.ndarray, sites: np.ndarray, *, skip_zeros: bool = False) -> np.ndarray:
+def _trunk(w: Weights, x: np.ndarray, sites: np.ndarray, *, skip_zeros: bool = False,
+           first: np.ndarray | None = None) -> np.ndarray:
     """Hidden features shared by the policy and the value."""
     def linear(name: str, inputs: np.ndarray) -> np.ndarray:
         return _linear(w, name, inputs)
@@ -36,7 +37,9 @@ def _trunk(w: Weights, x: np.ndarray, sites: np.ndarray, *, skip_zeros: bool = F
         scale = np.sqrt((centered * centered).mean(-1, keepdims=True) + 1e-5)
         return centered / scale * w[name + ".weight"] + w[name + ".bias"]
 
-    if skip_zeros:
+    if first is not None:
+        h = first
+    elif skip_zeros:
         used = np.flatnonzero(x.any(0))
         h = x[:, used] @ w["first.weight"][:, used].T + w["first.bias"]
     else:
@@ -85,6 +88,23 @@ def predict_values(w: Weights, x: np.ndarray, *, skip_zeros: bool = False) -> np
     but it can change the last bits of a value.
     """
     return _value(w, _trunk(w, x, _sites(x), skip_zeros=skip_zeros))
+
+
+class Leaves:
+    """``predict_values`` for leaves that differ in few inputs, as those of one search do. The last bits of a value can change."""
+
+    def __init__(self, weights: Weights):
+        self.weights, self.rows = weights, np.ascontiguousarray(weights["first.weight"].T)
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        # Larger batches than this no longer fit in a core's cache.
+        return np.concatenate([self._some(x[i:i + 64]) for i in range(0, len(x), 64)])
+
+    def _some(self, x: np.ndarray) -> np.ndarray:
+        used, varied = np.flatnonzero(x[0]), np.flatnonzero((x != x[0]).any(0))
+        first = (x.take(varied, 1) - x[0].take(varied)) @ self.rows.take(varied, 0)
+        first += x[0].take(used) @ self.rows.take(used, 0) + self.weights["first.bias"]
+        return _value(self.weights, _trunk(self.weights, x, _sites(x), first=first))
 
 
 class Step(NamedTuple):

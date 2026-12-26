@@ -10,16 +10,17 @@ import numpy as np
 
 from catan.engine import PublicView, actions as A
 from . import native
-from .rollout import predict_values
+from .rollout import Leaves, predict_values
 from .search import SearchBot, determinize
 from .trade_search import Negotiator
-from .trade_search_value import deal, exchange, terms
+from .trade_search_value import terms
 from .trading import TradeBot
 from .turn_plans import MAX_ACTIONS
 
 Chances = dict[int, dict[int, float]]  # For each offer, how likely each rival is to accept it.
 Ask = Callable[[PublicView, Sequence[int]], Chances]
 REPLIES = Path(__file__).with_name("offer_replies.json")
+RANKER = Path(__file__).with_name("offer_rank.npz")
 
 
 def settled(view: PublicView, offer: int | None = None, partner: int | None = None) -> PublicView:
@@ -54,6 +55,7 @@ class ReplyModel:
 
     def __init__(self, bot: SearchBot, policy, weights: Sequence[float] | None = None):
         self.bot, self.policy = bot, policy
+        self.values = lambda leaves: predict_values(bot.weights, leaves, skip_zeros=True)
         self.weights = np.array(json.loads(REPLIES.read_text())["weights"] if weights is None else weights)
 
     def features(self, view: PublicView, offers: Sequence[int]) -> dict[tuple[int, int], np.ndarray]:
@@ -68,27 +70,18 @@ class ReplyModel:
                 if q != p and view.resource_counts[q] >= m and (chance := holding(view, q, t, m)) > 0:
                     held[i, q] = chance
         rng = Random(f"replies:{self.bot.config.seed}:{view.turn}:{p}:{len(view.offers)}")
-        plain, leaves, where = settled(view), [], []
+        # What q and we win without the exchange, for each rival, then with each one that is possible.
+        ways = [(None, q) for q in dict.fromkeys(q for _, q in held)] + list(held)
+        cases = [native.Case(None if i is None else q, (0, 0, 0, 0) if i is None else terms(i), [((), False)], q, (q, p)) for i, q in ways]
         out: dict[tuple, np.ndarray] = {}
-        for w in range(self.worlds):
-            world = determinize(plain, rng)
-            dice = Random(rng.getrandbits(128)).getstate()
-            hands = world.state.resources
-            fits = [(i, q) for i, q in held if hands[q][terms(i)[2]] >= terms(i)[3]]
-            for i, q in [(None, q) for q in {q for _, q in fits}] + fits:
-                sim = world
-                if i is not None:
-                    sim = world.clone()
-                    exchange(sim, q, i)
-                _, (winner,), rows = native.rollouts(sim, [((), False)], sim.state.rng.getstate(), dice, q, view.turn + 1, seats=(q, p))
-                if winner == -2:
-                    leaves.append(rows)
-                    where.append((w, i, q))
-                else:
-                    out[w, i, q] = np.array([winner == q, winner == p], float)
-        if where:
-            values = predict_values(self.bot.weights, np.concatenate(leaves), skip_zeros=True).reshape(-1, 2)
-            out.update(zip(where, values))
+        if cases:
+            winners, leaves = native.traded(settled(view), cases, (), self.worlds, rng, view.turn + 1)
+            open_ = np.argwhere(winners == -2).tolist()
+            for w, k in np.argwhere(winners >= -1).tolist():
+                out[w, *ways[k]] = np.array([winners[w, k] == ways[k][1], winners[w, k] == p], float)
+            if open_:
+                values = self.values(leaves).reshape(-1, 2)
+                out.update(((w, *ways[k]), v) for (w, k), v in zip(open_, values))
         rows = {}
         for (i, q), chance in held.items():
             risk = c.risk + c.danger * max(0, view.visible_vp[p] - view.visible_vp[q])
@@ -109,14 +102,18 @@ class ReplyModel:
         return out
 
 
-def search_offers(trader: TradeBot, ask: Ask | None = None) -> None:
+def search_offers(trader: TradeBot, ask: Ask | None = None, *, fast: bool = False) -> None:
     """Let ``trader`` find its own offers by search. It goes on answering other players' offers with its own settings."""
     policy = trader.negotiator.policy
-    trader.negotiator = OfferSearch(trader.planner, "selective", None, ask or ReplyModel(trader.planner, policy))
+    search, replies = (FastOfferSearch, FastReplies) if fast else (OfferSearch, ReplyModel)
+    trader.negotiator = search(trader.planner, "selective", None, ask or replies(trader.planner, policy))
     trader.negotiator.policy = policy
+    if fast:
+        trader.planner.leaves, trader.planner.ranker = trader.negotiator.values, trader.negotiator.rank
 
 
 class OfferSearch(Negotiator):
+    first = True  # Offers are found before the build is planned.
     limit = 60  # turns listed per exchange
     kept = 3  # turns compared by rollouts
     asked = 16  # offers put to the reply model
@@ -129,12 +126,13 @@ class OfferSearch(Negotiator):
         super().__init__(bot, mode, settings)
         if not native.ready(bot):
             raise ValueError("Offer search needs the compiled library")
+        self.values = lambda leaves: predict_values(bot.weights, leaves, skip_zeros=True)
         self.ask = ask or ReplyModel(bot, self.policy)
 
     def _turns(self, view: PublicView) -> tuple[list[tuple[int, ...]], float]:
         """The best turns by the network alone, and the value of the first."""
         plans, leaves = native.turns(view, self.limit, MAX_ACTIONS)
-        values = predict_values(self.bot.weights, leaves, skip_zeros=True)
+        values = self.values(leaves)
         order = np.argsort(-values, kind="stable")[:self.kept]
         return [plans[i] for i in order], float(values[order[0]])
 
@@ -142,32 +140,19 @@ class OfferSearch(Negotiator):
         """Our and each partner's gain in win chance, when we play the best turn we find with and without the exchange."""
         p = view.player
         partners = tuple(partners)
-        given = replace(view, pending_offer=offer, accepted=partners)
+        plain, (_, _, t, m) = settled(view), terms(offer)
         rng = Random(f"{self.bot.config.seed}:{view.turn}:{p}:{offer}:{worlds}")
         end = view.turn + 4 * self.bot.config.rounds
-        branches = [(None, self._turns(settled(view))[0])]
+        branches = [(None, self._turns(plain)[0])]
         branches += [(q, self._turns(settled(view, offer, q))[0]) for q in partners]
         seats = p, *partners
-        out = np.zeros((len(branches), worlds, self.kept, len(seats)))
-        leaves, where = [], []
-        for w in range(worlds):
-            world = deal(given, rng)
-            steals, dice = world.state.rng.getstate(), Random(rng.getrandbits(128)).getstate()
-            for b, (q, lines) in enumerate(branches):
-                sim = world
-                if q is not None:
-                    sim = world.clone()
-                    exchange(sim, q, offer)
-                _, winners, rows = native.rollouts(sim, [(line, True) for line in lines], steals, dice, p, end, seats=seats)
-                leaves.append(rows)
-                for a, winner in enumerate(winners):
-                    if winner == -2:
-                        where += [(b, w, a, k) for k in range(len(seats))]
-                    else:
-                        out[b, w, a] = [winner == seat for seat in seats]
-        if where:
-            out[tuple(zip(*where))] = predict_values(self.bot.weights, np.concatenate(leaves), skip_zeros=True)
-        means = [out[b, :, :len(lines)].mean(0) for b, (_, lines) in enumerate(branches)]
+        cases = [native.Case(q, terms(offer), [(line, True) for line in lines], p, seats) for q, lines in branches]
+        winners, leaves = native.traded(plain, cases, [(q, t, m) for q in partners], worlds, rng, end)
+        out = (winners[:, :, None] == np.array(seats)).astype(float)  # by world, arm and seat
+        if len(leaves):
+            out[winners == -2] = self.values(leaves).reshape(-1, len(seats))
+        average, ends = out.mean(0), np.cumsum([len(lines) for _, lines in branches])
+        means = [average[stop - len(lines):stop] for stop, (_, lines) in zip(ends, branches)]
         best = [m[m[:, 0].argmax()] for m in means]
         return {q: (float(best[b][0] - best[0][0]), float(best[b][b] - best[0][b])) for b, q in enumerate(partners, 1)}
 
@@ -210,7 +195,7 @@ class OfferSearch(Negotiator):
         return {i: gains[i] for i in sorted(gains, key=gains.get, reverse=True)}
 
     def propose(self, view: PublicView, moves: Sequence[int], fallback: int) -> int:
-        if self._wins(view, fallback):
+        if view.turn < 2 or self._wins(view, fallback):  # The first hands follow from the settlements.
             return fallback
         gains = self.gains(view, moves)
         chances = self.ask(view, list(gains)[:self.asked]) if gains else {}
@@ -238,3 +223,126 @@ class OfferSearch(Negotiator):
         trial = determinize(view, Random(0))
         trial.step(move)
         return trial.winner == view.player
+
+
+class FastReplies(ReplyModel):
+    """``ReplyModel`` that keeps what it worked out until the position changes."""
+    worlds = 4
+
+    def __init__(self, bot: SearchBot, policy, weights: Sequence[float] | None = None):
+        super().__init__(bot, policy, weights)
+        self.values = Leaves(bot.weights)
+        self.known: dict[tuple[int, int], np.ndarray] = {}
+        self.asked: set[int] = set()
+
+    def forget(self) -> None:
+        self.known.clear(), self.asked.clear()
+
+    def features(self, view: PublicView, offers: Sequence[int]) -> dict[tuple[int, int], np.ndarray]:
+        new = [i for i in offers if i not in self.asked]
+        if new:
+            self.known.update(super().features(view, new))
+            self.asked.update(new)
+        rows = {k: row.copy() for k, row in self.known.items() if k[0] in offers}
+        for row in rows.values():
+            row[7] = len(view.offers)
+        return rows
+
+
+class FastOfferSearch(OfferSearch):
+    """``OfferSearch`` for less time. A small network ranks where turns end, and the full one sees only the best of them.
+
+    The turns found for a hand while ranking the exchanges are used again when an exchange is compared by rollouts. When an
+    offer is refused nothing but the list of offers changes, so everything found stays good for the next one.
+    """
+    ranked = 48  # positions the full network sees while ranking exchanges
+    alone = 10  # and when only one hand is in question
+    asked, tried, kept = 10, 4, 2
+    offer_worlds = 5
+
+    def __init__(self, bot: SearchBot, mode: str, settings: dict | None, ask: Ask | None = None):
+        super().__init__(bot, mode, settings, ask or FastReplies(bot, Negotiator(bot, mode, settings).policy))
+        self.values = Leaves(bot.weights)
+        with np.load(RANKER) as data:
+            self.weights, self.bias, self.last = (data[k].astype(np.float32) for k in ("first", "bias", "last"))
+        self.weights = np.ascontiguousarray(self.weights.T)
+        self.position: PublicView | None = None
+        self.refused: set[int] = set()
+        self.found: dict[tuple, list[tuple[int, ...]]] = {}  # our hand -> its best turns
+        self.best: dict[tuple, float] = {}  # our hand -> the value of the best one, where ranking found any
+        self.scored: dict[tuple, dict[int, float]] = {}
+
+    def _look(self, view: PublicView) -> None:
+        """Forget what was found in another position, or in this one once more offers had been refused."""
+        plain = replace(settled(view), offers=())
+        if plain != self.position or not self.refused <= set(view.offers):
+            self.position = plain
+            self.found.clear(), self.best.clear(), self.scored.clear()
+            if isinstance(self.ask, FastReplies):
+                self.ask.forget()
+        self.refused = set(view.offers)
+
+    def rank(self, x: np.ndarray) -> np.ndarray:
+        used = np.flatnonzero(x.any(0))
+        return np.maximum(x.take(used, 1) @ self.weights.take(used, 0) + self.bias, 0) @ self.last
+
+    def _best(self, hands: Sequence[PublicView], count: int) -> dict[tuple, float]:
+        """The value of each hand's best turn, for the hands that have one among the ``count`` best ranked. Fills ``found``."""
+        listed = [native.turns(view, self.limit, MAX_ACTIONS) for view in hands]
+        leaves = np.concatenate([x for _, x in listed])
+        plans = [(h, plan) for h, (some, _) in enumerate(listed) for plan in some]
+        score = self.rank(leaves)
+        own = np.argsort(-score[:len(listed[0][0])], kind="stable")[:self.alone]  # The first hand always gets its share.
+        rest = np.argsort(-score, kind="stable")[:count]
+        rows = np.unique(np.concatenate((own, rest)))
+        values = self.values(leaves[rows])
+        out: dict[tuple, float] = {}
+        for i in np.argsort(-values, kind="stable"):
+            h, plan = plans[rows[i]]
+            hand = hands[h].resources
+            out.setdefault(hand, float(values[i]))
+            turns = self.found.setdefault(hand, [])
+            if len(turns) < self.kept:
+                turns.append(plan)
+        return out
+
+    def _turns(self, view: PublicView) -> tuple[list[tuple[int, ...]], float]:
+        if view.resources not in self.found:
+            self._best([view], self.alone)
+        return self.found[view.resources], 0.  # Only the ranking in ``gains`` needs the value.
+
+    def gains(self, view: PublicView, moves: Sequence[int]) -> dict[int, float]:
+        p = view.player
+        holder = max((q for q in range(view.num_players) if q != p), key=view.resource_counts.__getitem__)
+        now, hands = settled(view), {}
+        for i in moves:
+            if i >= A.OFFER and i not in view.offers:
+                g, n, t, m = terms(i)
+                if 19 - view.bank[t] - view.resources[t] >= m and view.resource_counts[holder] >= m:
+                    hand = list(view.resources)
+                    hand[g] -= n
+                    hand[t] += m
+                    hands[i] = tuple(hand)
+        if not hands:
+            return {}
+        if not self.best:
+            first = {hand: i for i, hand in reversed(hands.items()) if hand != now.resources}
+            self.best = self._best([now, *(settled(view, i, holder) for i in first.values())], self.ranked)
+        base = self.best[now.resources]
+        gains = {i: self.best[hand] - base for i, hand in hands.items() if self.best.get(hand, 0.) > base}
+        return {i: gains[i] for i in sorted(gains, key=gains.get, reverse=True)}
+
+    def _scores(self, view: PublicView, offer: int, partners: Sequence[int], worlds: int) -> dict[int, float]:
+        key = offer, tuple(partners), worlds
+        if key not in self.scored:
+            self.scored[key] = super()._scores(view, offer, partners, worlds)
+        return self.scored[key]
+
+    def propose(self, view: PublicView, moves: Sequence[int], fallback: int) -> int:
+        self._look(view)
+        return super().propose(view, moves, fallback)
+
+    def respond(self, view: PublicView, moves: Sequence[int]) -> int:
+        if view.turn_player == view.player:
+            self._look(view)
+        return super().respond(view, moves)
