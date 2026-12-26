@@ -13,7 +13,8 @@ import numpy as np
 from .geometry import CORNERS, EDGES, FLAT, HARBORS, SIZE, TILES, VERTICES, project, rotation, to_flat, turned
 
 MODELS = Path(__file__).with_name("models")
-LOCATOR_SIZE, DIE = 384, 48
+LOCATOR_SIZE = 384
+DICE_SIZE, DICE_SPAN = 192, 2.6  # Pixels and board units of a close-up of the dice.
 HEADS = dict(terrain=6, number=11, robber=1, building=3, color=8, road=1, harbor=7, seen=1)
 NUMBERS = (0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12)
 COLORS = ("red", "blue", "white", "orange", "green", "brown", "yellow", "black")
@@ -188,25 +189,33 @@ def _place(corner: np.ndarray, tiles: np.ndarray, vertices: np.ndarray) -> tuple
 
 
 def _dice(image: np.ndarray, h: np.ndarray, heat: np.ndarray, scale: float) -> list[Die]:
-    peaks = _peaks(heat, .25, 4)
-    if not len(peaks):
-        return []
-    pixels = (peaks[:, :2] + .5) * 4 / scale
-    inverse = np.linalg.inv(h)
-    crops = np.stack([die_crop(image, h, p) for p in pixels])
-    p = softmax(_run("dice", crops))
-    dice = [Die(project(inverse, pixel[None])[0], pixel, int(q[1:].argmax()) + 1, float(q[1:].max() * min(1, 1.5 * s)))
-            for pixel, q, s in zip(pixels, p, peaks[:, 2]) if q[0] < .5]
-    return sorted(dice, key=lambda d: -d.confidence)[:2]
+    """Look closely around each place where the locator suspects a die. Two dice may look like one from afar."""
+    inverse, dice = np.linalg.inv(h), []
+    for x, y, _ in _peaks(heat, .12, 4):
+        middle = (np.array([x, y]) + .5) * 4 / scale
+        m = closeup(h, middle)
+        area = cv2.warpAffine(image, m, (DICE_SIZE, DICE_SIZE), flags=cv2.INTER_LINEAR)
+        values = sigmoid(_run("dice", area[None])[0])
+        for u, v, peak in _peaks(values.max(0), .3, 4):
+            shares = np.stack([_at(m, np.array([[u, v]]))[0] for m in values]) ** 2  # Squared: 99% right from .8 up.
+            pixel = project(np.linalg.inv(np.vstack([m, [0, 0, 1]])), np.array([[(u + .5) * 4, (v + .5) * 4]]))[0]
+            sure = float(min(1, 2 * peak) * shares.max() / shares.sum())
+            dice.append(Die(project(inverse, pixel[None])[0], pixel, int(shares.argmax()) + 1, sure))
+    out: list[Die] = []
+    for die in sorted(dice, key=lambda d: -d.confidence):
+        if all(np.linalg.norm(die.at - d.at) > .22 for d in out):
+            out.append(die)
+    return out[:2]
 
 
-def die_crop(image: np.ndarray, h: np.ndarray, at: np.ndarray) -> np.ndarray:
+def closeup(h: np.ndarray, at: np.ndarray, angle: float = 0., zoom: float = 1.) -> np.ndarray:
+    """The affine map from the photo to a square close-up around a pixel, at the board's scale there."""
     home = project(np.linalg.inv(h), at[None])[0]
     around = project(h, home + np.array([[0, 0], [.3, 0], [0, .3]]))
-    half = .42 * float(np.linalg.norm(around[1:] - around[0], axis=1).mean() / .3)
-    m = cv2.getRotationMatrix2D((float(at[0]), float(at[1])), 0, DIE / 2 / half)
-    m[:, 2] += DIE / 2 - at
-    return cv2.warpAffine(image, m, (DIE, DIE), flags=cv2.INTER_AREA)
+    unit = float(np.linalg.norm(around[1:] - around[0], axis=1).mean() / .3)
+    m = cv2.getRotationMatrix2D((float(at[0]), float(at[1])), angle, zoom * DICE_SIZE / DICE_SPAN / unit)
+    m[:, 2] += DICE_SIZE / 2 - at
+    return m
 
 
 # ---- Reading it -------------------------------------------------------------------------------------------------------

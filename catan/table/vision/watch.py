@@ -20,6 +20,7 @@ from .read import COLORS, Die, Reading, look
 KEEP = .75  # How much of the old evidence survives each new look.
 ENOUGH = 2.2  # Evidence (about three clear looks) before a change is reported.
 SEEN = .55  # Below this chance of being visible, a site is ignored.
+CLEAR = .96  # A wrong roll deals wrong cards, so dice have to be clearer than pieces.
 PATIENCE = 5  # Looks before a change that stays doubtful becomes a question.
 AGAIN = 12  # Looks before an unsettled change is reported again.
 MOVED = .25  # Dice that shifted less than this many tile sides were not rolled again.
@@ -105,13 +106,15 @@ class Watcher:
         self._dice = dice
         if self._agree < 2 or (self._told is not None and self._same(dice, self._told)):
             return []
+        sure = min(d.confidence for d in dice)
+        if sure < CLEAR and self._agree < PATIENCE:
+            return []  # A clearer look may follow.
         first = self._told is None
         self._told = dice
         if first and tracker.state.dice_roll and tracker.state.dice_roll == dice[0].value + dice[1].value:
             return []  # The dice of the roll that is already in the log.
-        sure = min(d.confidence for d in dice)
         a, b = sorted(d.value for d in dice)
-        return [Event(kind="roll", total=a + b, dice=[a, b], source="camera", confidence=round(min(.97, sure), 3))]
+        return [Event(kind="roll", total=a + b, dice=[a, b], source="camera", confidence=round(sure if sure >= CLEAR else min(sure, SURE - .01), 3))]
 
     @staticmethod
     def _same(a: list[Die], b: list[Die]) -> bool:

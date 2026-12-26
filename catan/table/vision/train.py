@@ -2,7 +2,7 @@
 
     python -m catan.table.vision.train locator data/table/train --epochs 14
     python -m catan.table.vision.train reader data/table/train --epochs 16
-    python -m catan.table.vision.train dice data/table/train --epochs 10
+    python -m catan.table.vision.train dice data/table/train --epochs 8
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from . import nets
+from .read import DICE_SIZE, closeup
 from .geometry import CORNERS, EDGES, FLAT, HARBORS, SIZE, TILES, VERTICES, project, rotation, to_flat, turned
 
 MODELS = Path(__file__).with_name("models")
@@ -104,30 +105,30 @@ class Photos(Dataset):
         return view.transpose(2, 0, 1), {k: v.astype(np.int64) for k, v in target.items()}
 
     def _dice(self, image, y, rng):
-        """Eight crops: the dice, and places that are none."""
-        crops, values = [], []
+        """Four close-ups: three around the dice if there are any, and one of something else."""
+        crops, maps = [], []
         height, width = image.shape[:2]
-        shown = [d for d in y["dice"] if d[4]]
-        for i in range(8):
-            if shown and i < 5:
-                d = shown[int(rng.integers(len(shown)))]
-                at, value = d[:2] + rng.normal(0, .035 if self.training else 0, 2) * unit_at(y["h"], d[:2]), int(d[3])
+        cells = DICE_SIZE // 4
+        yy, xx = np.mgrid[:cells, :cells]
+        for i in range(4):
+            if len(y["dice"]) and i < 3:
+                d = y["dice"][int(rng.integers(len(y["dice"])))]
+                at = d[:2] + rng.normal(0, .8, 2) * d[2]
             else:
-                around = project(y["h"], rng.uniform(-7, 7, (1, 2)))[0] if i < 7 else project(y["h"], TILES[rng.integers(19)][None])[0]
-                at, value = around, 0
-                if any(np.hypot(*(d[:2] - at)) < 1.2 * d[2] for d in y["dice"]):
-                    value = -1
-            crops.append(die_crop(image, y["h"], np.clip(at, 0, [width - 1, height - 1]),
-                                  rng.uniform(0, 360) if self.training else 0, rng.uniform(.85, 1.2) if self.training else 1))
-            values.append(value)
-        return np.stack(crops).transpose(0, 3, 1, 2), np.array(values)
-
-
-def die_crop(image: np.ndarray, h: np.ndarray, at: np.ndarray, angle: float = 0, zoom: float = 1) -> np.ndarray:
-    half = .42 * unit_at(h, np.asarray(at, float))
-    m = cv2.getRotationMatrix2D((float(at[0]), float(at[1])), angle, zoom * nets.DIE / 2 / half)
-    m[:, 2] += nets.DIE / 2 - np.asarray(at)
-    return cv2.warpAffine(image, m, (nets.DIE, nets.DIE), flags=cv2.INTER_AREA)
+                at = project(y["h"], rng.uniform(-7, 7, (1, 2)) if rng.random() < .5 else TILES[rng.integers(19)][None])[0]
+            m = closeup(y["h"], np.clip(at, 0, [width - 1, height - 1]), rng.uniform(0, 360) if self.training else 0.,
+                        rng.uniform(.75, 1.3) if self.training else 1.)
+            crops.append(cv2.warpAffine(image, m, (DICE_SIZE, DICE_SIZE), flags=cv2.INTER_LINEAR))
+            target = np.zeros((6, cells, cells), np.float32)
+            for a, b, size, value, seen in y["dice"]:
+                x, v = m @ [a, b, 1] / 4 - .5
+                far = (xx - x) ** 2 + (yy - v) ** 2
+                if seen:
+                    np.maximum(target[int(value) - 1], np.exp(-far / 4.5), target[int(value) - 1])
+                else:  # Mostly hidden: neither a die nor none.
+                    target[:, far < 36] = .9
+            maps.append(target)
+        return np.stack(crops).transpose(0, 3, 1, 2), np.stack(maps)
 
 
 def paint(x: Tensor, training: bool) -> Tensor:
@@ -199,7 +200,7 @@ def reader_loss(maps: Tensor, y: dict[str, Tensor]) -> tuple[Tensor, dict[str, t
 
 def export(net: nn.Module, task: str, folder: Path = MODELS) -> Path:
     folder.mkdir(exist_ok=True)
-    side = dict(locator=nets.LOCATOR_SIZE, reader=SIZE, dice=nets.DIE)[task]
+    side = dict(locator=nets.LOCATOR_SIZE, reader=SIZE, dice=DICE_SIZE)[task]
     path = folder / f"{task}.onnx"
     torch.onnx.export(net.eval().cpu(), torch.zeros(1, 3, side, side), str(path), opset_version=13, input_names=["photo"],
                       output_names=["maps"], dynamo=False)
@@ -228,22 +229,17 @@ def train(task: str, folder: Path, epochs: int, batch: int, workers: int, lr: fl
             x = x.to(device, non_blocking=True)
             y = {k: v.to(device, non_blocking=True) for k, v in y.items()} if isinstance(y, dict) else y.to(device)
             if task == "dice":
-                x, y = x.flatten(0, 1), y.flatten()
+                x, y = x.flatten(0, 1), y.flatten(0, 1)
             x = paint(x, True)
             with torch.autocast(device, torch.float16, enabled=device == "cuda"):
                 z = net(x)
-            if task == "locator":
+            if task != "reader":
                 loss = heat_loss(z.float(), y)
-            elif task == "reader":
+            else:
                 loss, stats = reader_loss(z, y)
                 for k, (a, b) in stats.items():
                     old = right.get(k, (0, 0))
                     right[k] = old[0] + a, old[1] + b
-            else:
-                keep = y >= 0
-                loss = F.cross_entropy(z.float()[keep], y[keep], label_smoothing=.02)
-                old = right.get("dice", (0, 0))
-                right["dice"] = old[0] + float((z[keep].argmax(1) == y[keep]).sum()), old[1] + int(keep.sum())
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)

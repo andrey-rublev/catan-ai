@@ -7,7 +7,6 @@ LOCATOR_SIZE = 384
 HEATMAPS = 4  # Corner tiles, tiles, corners, dice.
 HEADS = dict(terrain=6, number=11, robber=1, building=3, color=8, road=1, harbor=7, seen=1)
 NUMBERS = (0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12)
-DIE = 48
 
 
 def block(a: int, b: int, stride: int = 1) -> nn.Sequential:
@@ -24,13 +23,13 @@ class Residual(nn.Module):
 
 
 class Hourglass(nn.Module):
-    """Down to 1/32 and back up to 1/``out``."""
+    """Down by two for each width, and back up to 1/``out``."""
 
     def __init__(self, widths: tuple[int, ...], outputs: int, out: int):
         super().__init__()
         self.stem = block(3, widths[0], 2)
         self.down = nn.ModuleList(nn.Sequential(block(a, b, 2), Residual(b)) for a, b in zip(widths, widths[1:]))
-        self.steps = {4: 3, 8: 2}[out]
+        self.steps = len(widths) - {4: 2, 8: 3}[out]
         self.side = nn.ModuleList(nn.Conv2d(widths[-1 - i], widths[-2 - i], 1) for i in range(self.steps))
         self.up = nn.ModuleList(Residual(widths[-2 - i]) for i in range(self.steps))
         last = widths[-1 - self.steps]
@@ -58,5 +57,7 @@ def reader() -> nn.Module:
 
 
 def dice() -> nn.Module:
-    return nn.Sequential(block(3, 24), block(24, 32, 2), Residual(32), block(32, 64, 2), Residual(64), block(64, 96, 2),
-                         nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(96, 7))
+    """One map for each value. A die is a peak in the map of the value it shows."""
+    net = Hourglass((16, 32, 64, 96), 6, 4)
+    nn.init.constant_(net.head[-1].bias, -3.)
+    return net
