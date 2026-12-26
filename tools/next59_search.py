@@ -10,7 +10,7 @@ from catan.engine import Phase, PublicView, actions as A
 from catan.rl import native
 from catan.rl.endgame import tactic
 from catan.rl.portable import PortableBot
-from catan.rl.search import JointSearch, SearchBot, TurnSearch
+from catan.rl.search import JointSearch, JudgedOpeningSearch, SearchBot, TurnSearch
 from catan.rl.trading import TradeBot
 from catan.rl.turn_plans import Plan, Usual, _candidates, evaluate
 
@@ -18,6 +18,7 @@ BUDGETS = {
     "fast": (150, 8, 3, 12),
     "large": (400, 10, 8, 32),
     "huge": (400, 16, 16, 64),
+    "deep": (400, 12, 12, 48),  # Hard since v11a-both
     "candidate": (200, 8, 4, 16),
 }
 WEIGHTS = (.25, .5, .75)
@@ -79,11 +80,12 @@ class Final:
 class FinishPlanner(SearchBot):
     """Preserve the usual search everywhere except eligible main phases."""
 
-    def __init__(self, base: SearchBot, weight: float):
-        cfg = budget(base.config, "candidate")
+    def __init__(self, base: SearchBot, weight: float, name: str = "candidate"):
+        cfg = budget(base.config, name)
         super().__init__(base.main_policy, cfg)
         self.use_values(base.weights)
         self.weight = weight
+        self.short = SHORT if name == "candidate" else cfg.plan_final
         # JointSearch stops immediately before the whole-turn comparison.
         plain = JointSearch(**{f.name: getattr(cfg, f.name) for f in fields(JointSearch)})
         self.single = SearchBot(self.main_policy, plain)
@@ -112,7 +114,7 @@ class FinishPlanner(SearchBot):
             arms = [arms[i] for i in indices]
             rows = rows[:, indices]
 
-        short = np.concatenate((rows, evaluate(self, view, arms, SHORT, rng, end)))
+        short = np.concatenate((rows, evaluate(self, view, arms, self.short, rng, end)))
         # Fork before the extra control samples so measuring never changes the candidate.
         long = finishes(view, arms, FINISHES, Random(rng.getrandbits(128)))
         baseline = None
@@ -130,11 +132,11 @@ class FinishPlanner(SearchBot):
 def make_bot(path: Path, name: str, weight: float | None = None) -> TradeBot:
     bot = PortableBot(path).trader
     base = bot.planner
-    if (base is None or type(base.config) is not TurnSearch or base.main_policy is None or bot.negotiator is None
+    if (base is None or type(base.config) not in (TurnSearch, JudgedOpeningSearch) or base.main_policy is None or bot.negotiator is None
             or not native.ready(base)):
         raise ValueError("Need a trading dual-network TurnSearch checkpoint and matching native rollouts")
     if weight is None:
         base.config = base.joint = budget(base.config, name)
     else:
-        bot.planner = bot.negotiator.bot = FinishPlanner(base, weight)
+        bot.planner = bot.negotiator.bot = FinishPlanner(base, weight, "deep" if name == "deep" else "candidate")
     return bot

@@ -234,11 +234,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("smoke", "probe", "timing", "run"))
     parser.add_argument("--champion", type=Path, required=True, help="portable hard.npz or best.pt")
-    parser.add_argument("--budget", choices=("fast", "large", "huge"), required=True)
+    parser.add_argument("--budget", choices=("fast", "large", "huge", "deep"), required=True)
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 33))
     args = parser.parse_args()
     path, mode = args.champion.resolve(), args.mode
     folder = OUT / {"probe": "probe-200", "timing": "timing-200", "smoke": "smoke-v2", "run": "run"}[mode]
+    if args.budget == "deep":  # Hard since v11a-both. The candidate keeps this budget and adds the finishes.
+        folder = folder.with_name(mode + "-deep")
     source = [*sorted((ROOT / "catan" / "rl").glob("*.py")), *sorted((ROOT / "catan" / "engine").glob("*.py")),
               *sorted((ROOT / "catan" / "bots").glob("*.py")), ROOT / "catan/rl/native_rollout.c",
               ROOT / "catan/rl/native_rollout.dll", ROOT / "tools/next59.py", ROOT / "tools/next59_search.py"]
