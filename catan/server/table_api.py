@@ -202,19 +202,25 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
             listener.set()
         return await asyncio.to_thread(table.snapshot)
 
-    def act(table: Table, work: Callable[[], Any]) -> Any:
-        """Run one change under the lock."""
-        with table.lock:
-            try:
-                return work()
-            except Rejected as refused:
-                raise HTTPException(409, refused.verdict.reason)
-            except (KeyError, IndexError) as error:
-                raise HTTPException(410, str(error.args[0]) if error.args else "That is gone")
-            except ValidationError:
-                raise HTTPException(422, "That answer does not fit")
-            except ValueError as error:
-                raise HTTPException(400, str(error))
+    async def attempt(table: Table, work: Callable[[], Any]) -> tuple[dict, Any]:
+        """Run one change under the lock. Returns the table as it is then, and what ``work`` returned."""
+        def run() -> tuple[dict | None, Any]:
+            with table.lock:
+                try:
+                    return None, work()
+                except Rejected as error:
+                    # The rules ask back all the time, so this is an answer and not an error.
+                    v = error.verdict
+                    return dict(refused=dict(status=v.status, reason=v.reason, field=v.field, options=v.options)), None
+                except (KeyError, IndexError) as error:
+                    raise HTTPException(410, str(error.args[0]) if error.args else "That is gone")
+                except ValidationError:
+                    raise HTTPException(422, "That entry is not complete")
+                except ValueError as error:
+                    raise HTTPException(400, str(error))
+
+        refused, result = await asyncio.to_thread(run)
+        return refused or await changed(table), result
 
     @api.get("/ready")
     def capabilities() -> dict:
@@ -276,38 +282,26 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
     @api.post("/{key}/enter")
     async def enter(entry: Entry, table: Table = Depends(find)) -> dict:
         event = entry.event.model_copy(update=dict(source="manual", confidence=1., also=[], implied=False, time=0.))
-
-        def record() -> dict | None:
-            try:
-                table.session.enter(event, entry.force)
-            except Rejected as refused:
-                # The rules ask back all the time, so this is an answer and not an error.
-                v = refused.verdict
-                return dict(status=v.status, reason=v.reason, field=v.field, options=v.options)
-
-        refused = await asyncio.to_thread(act, table, record)
-        return {"refused": refused} if refused else await changed(table)
+        return (await attempt(table, lambda: table.session.enter(event, entry.force)))[0]
 
     @api.post("/{key}/answer")
     async def answer(reply: Answer, table: Table = Depends(find)) -> dict:
-        await asyncio.to_thread(act, table, lambda: table.session.answer(reply.id, reply.yes, reply.value))
-        return await changed(table)
+        return (await attempt(table, lambda: table.session.answer(reply.id, reply.yes, reply.value)))[0]
 
     @api.post("/{key}/undo")
     async def undo(table: Table = Depends(find)) -> dict:
-        await asyncio.to_thread(act, table, table.session.undo)
-        return await changed(table)
+        return (await attempt(table, table.session.undo))[0]
 
     @api.post("/{key}/redo")
     async def redo(table: Table = Depends(find)) -> dict:
-        await asyncio.to_thread(act, table, table.session.redo)
-        return await changed(table)
+        return (await attempt(table, table.session.redo))[0]
 
     @api.post("/{key}/correct")
     async def correct(change: Correction, table: Table = Depends(find)) -> dict:
+        """``review`` lists later entries that fit badly now."""
         event = change.event and change.event.model_copy(update=dict(source="manual", confidence=1.))
-        review = await asyncio.to_thread(act, table, lambda: table.session.correct(change.index, event))
-        return dict(await changed(table), review=review)
+        answer, review = await attempt(table, lambda: table.session.correct(change.index, event))
+        return dict(answer, review=review or [])
 
     @api.post("/{key}/say")
     async def say(words: Words, table: Table = Depends(find)) -> dict:

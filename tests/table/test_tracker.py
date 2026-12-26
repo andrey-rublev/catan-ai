@@ -285,3 +285,13 @@ def test_the_island_accepts_other_sets_with_a_warning():
 def _shifted():
     from catan.engine.board import COAST
     return [COAST[i] for i in (5, 8, 12, 15, 18, 22, 25, 28, 2)]
+
+
+def test_a_seven_that_was_none_takes_the_robber_with_it():
+    for _, table, event in follow(9, 0):
+        if event.kind == "robber" and table.log[-2].kind == "roll":
+            break
+    where = len(table.log) - 2
+    before = table._before[where].state.robber
+    assert table.correct(where, Event(kind="roll", seat=table.log[where].seat, total=6)) == []
+    assert table.log[-1].total == 6 and table.state.robber == before

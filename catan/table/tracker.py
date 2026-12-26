@@ -731,7 +731,11 @@ class Tracker:
         if not 0 <= index < len(self.log):
             raise IndexError("No such entry")
         saved = self.now, self.log.copy(), self._before.copy()
-        rest = [e for e in self.log[index + 1:]]
+        rest = self.log[index + 1:]
+        if self.log[index].kind == "roll" and self.log[index].total == 7 and (event is None or event.total != 7):
+            # Without the seven nobody discarded or moved the robber.
+            while rest and rest[0].kind in ("discard", "robber"):
+                rest = rest[1:]
         self.now, self.log, self._before = self._before[index], self.log[:index], self._before[:index]
         review: list[int] = []
         try:

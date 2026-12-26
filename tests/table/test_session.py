@@ -135,3 +135,30 @@ def test_a_table_survives_saving():
     copy = Tracker.load(session.tracker.save())
     assert copy.save() == session.tracker.save()
     assert copy.state.buildings == session.tracker.state.buildings
+
+
+def test_a_local_whisper_model_is_used_when_it_is_there(monkeypatch, tmp_path):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    import numpy as np
+
+    from catan.table import speech
+
+    class Model:
+        def __init__(self, folder, **options):
+            assert options["local_files_only"]
+
+        def transcribe(self, samples, **options):
+            assert "Priya" in options["initial_prompt"]
+            return iter([SimpleNamespace(text=" I rolled an eight.", no_speech_prob=.1, avg_logprob=-.1)]), None
+
+    fake = ModuleType("faster_whisper")
+    fake.WhisperModel = Model
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake)
+    monkeypatch.setattr(speech, "find_spec", lambda name: object())
+    monkeypatch.setattr(speech.WhisperSpeech, "FOLDER", tmp_path)
+    assert speech.available() != speech.WhisperSpeech.name
+    (tmp_path / "model.bin").touch()
+    heard = speech.load().hear(np.zeros(16000, np.float32), ["Priya"])
+    assert heard.text == "I rolled an eight." and heard.confidence <= .8
