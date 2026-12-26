@@ -48,8 +48,8 @@ At a table of four equal players each wins 25%. The current Hard AI, `v11a-both`
 | three copies of the previous Hard AI | 1,323 of 4,800 | 27.6% | 26.3-28.8% |
 | three Medium bots | 1,506 of 2,400 | 62.8% | 60.8-64.7% |
 
-**Expert** is the same AI with more time to compare whole turns. Hard has since been given most of that time, so the two are now close. Their
-difference has not been measured again since ([earlier matches](docs/deep_turns.md)).
+**Expert** is the same AI with more time to compare whole turns. Hard has since been given most of that time, and Expert no longer beats it:
+one Expert against three Hard AIs won 598 of 2,400 games, 24.9% ([the matches](docs/deep_turns.md)).
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.

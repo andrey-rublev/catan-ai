@@ -35,7 +35,7 @@ def test_profile(tmp_path: Path) -> None:
             assert client.post("/api/history/import", json=game.model_dump()).status_code == 200
         assert client.get("/api/profile").json() == {
             "games": 8, "wins": 4, "average_vp": 8.25, "longest_win_streak": 3,
-            "rating": 1000 - 24 + 16 + 24 + 8 - 8 - 16 + 28,
+            "rating": 1000 - 24 + 16 + 24 + 8 - 8 - 16 + 24,
             "difficulties": {
                 "Easy": {"games": 2, "wins": 1, "win_rate": 50},
                 "Medium": {"games": 3, "wins": 1, "win_rate": 33.3},

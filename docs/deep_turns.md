@@ -1,7 +1,19 @@
 # Expert: Hard with a longer whole-turn search
 
+**Expert is no longer stronger than Hard**, 2026-12-26. `tools/expert_gap.py` put one seat of each arm against three v11a-both, on the same 600 fresh
+boards x 4 seats (seeds from 2,670,000,000,000, spent). The bar, fixed before the first game, was 26.5% with a 95% lower bound above 25%.
+
+| Arm | Won | 95% Wilson | p95 per decision after the opening | Slowest opening pick |
+| --- | ---: | ---: | ---: | ---: |
+| `today`: Expert as it is | 598/2,400 = 24.9% | 23.2-26.7% | 57 ms | 1.0 s |
+| `slow`: four times the rollouts, much more careful openings | 627/2,400 = 26.1% | 24.4-27.9% | 260 ms | 2.1 s |
+
+Neither passed. `slow` won 1.2 +- 1.7 points more than `today` on the same boards, which may be chance, so it did not replace Expert and is not to be rerun.
+The app now says that Expert won no more than Hard, and both count the same in the rating. Expert needs an advantage of another kind, not more time.
+The times are from three games on a laptop that was also doing other work.
+
 **Since 2026-12-26 Hard is v11a-both**, which compares whole turns on the `deep` budget (400, 12, 12, 48), close to `huge`. Everything below was measured
-against v11a-turns on its small budget, so today's gap between Expert and Hard is unknown and probably small.
+against v11a-turns on its small budget.
 
 Hard (`v11a-turns`) must decide within 50 ms at the 95th percentile, so it compares whole turns on a small budget. `tools/deep_turns.py` asked whether
 a larger budget makes it stronger. It does, so the app has a level above Hard. Hard and its limit are unchanged.
@@ -34,7 +46,7 @@ against three with `huge`. It won 615 of 2,400, 25.6% (23.9-27.4%), below the 26
 - It follows `HARD_ORDER`, so a new Hard AI also changes Expert. The match above holds for v11a-turns only. Play it again after an install.
 - Expert needs four seats. Without a usable model it plays as Medium. A model that compares no whole turns plays as Hard. Players marks both as a fallback.
 - The coach and the game review still use Hard.
-- In the profile a win against Expert adds 28 points and a loss subtracts 8.
+- In the profile Expert counts the same as Hard: a win adds 24 points and a loss subtracts 8.
 
 | Lobby | On a phone | Bot guide |
 | --- | --- | --- |

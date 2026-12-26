@@ -6,7 +6,7 @@ from pathlib import Path
 from .history import archives
 
 LEVELS = ("Easy", "Medium", "Hard", "Expert")
-WIN, LOSS = (8, 16, 24, 28), (24, 16, 8, 8)
+WIN, LOSS = (8, 16, 24, 24), (24, 16, 8, 8)
 
 
 def opponent_level(seats: Iterable[str]) -> int:
