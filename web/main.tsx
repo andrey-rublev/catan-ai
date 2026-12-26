@@ -34,7 +34,7 @@ import { Table } from './Table'
 import { colors, levels, names, post, type Session, type Setup, type BoardData } from './types'
 import { initial, loadLineup, randomSeed, rematch, saveLineup } from './setup'
 
-import { Reference } from './Rules'
+import { Reference, RuleTopic } from './Rules'
 import { Modal } from './Modal'
 
 function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby: boolean }) {
@@ -87,20 +87,18 @@ function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby
           two. More dots mean better odds. Forests give wood, hills give brick, pastures give sheep,
           fields give wheat and mountains give ore.
         </p>
+        <RuleTopic topic="discard" />
         <p>
-          <b>On a seven,</b> anyone with over seven cards discards half, rounded down. Move the
-          robber and steal a random card from a neighbor. The robber blocks production there.
+          <b>Move the robber.</b> The player who rolled seven moves the robber to block production
+          on a new tile and steals a random card from a neighbor if possible.
         </p>
         <p>
           <b>Build and trade.</b> Extend roads to reach new sites. Leave at least one empty corner
           between buildings. Bank trades cost four cards of a kind. Harbors reduce that to three, or
           two for the pictured resource.
         </p>
-        <p>
-          <b>Trade with players.</b> After rolling, offer one or two matching cards for one or two
-          of another kind. Everyone can see the offer. Choose one player who accepts or withdraw.
-          You can make three offers per turn.
-        </p>
+        <RuleTopic topic="player_trade" />
+        <RuleTopic topic="end_turn" />
         <p>
           <b>Development cards</b> can be played once per turn starting the turn after purchase.
           Knights move the robber. Road Building gives two roads, Year of Plenty gives two resources
@@ -473,7 +471,7 @@ function App() {
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
   const [settings, setSettings] = useState(false)
-  const [puzzles, setPuzzles] = useState(false)
+  const [puzzles, setPuzzles] = useState<{ theme?: string }>()
   const [profile, setProfile] = useState(false)
   const [session, setSession] = useState<Session | null>(() =>
     JSON.parse(localStorage.getItem('game:' + location.hash.slice(1)) || 'null'),
@@ -506,7 +504,7 @@ function App() {
     history.replaceState(null, '', location.pathname)
     window.scrollTo(0, 0)
     setCoach(false)
-    setPuzzles(false)
+    setPuzzles(undefined)
     setSession(null)
     setReplay(undefined)
     setLeave(false)
@@ -595,7 +593,7 @@ function App() {
         </header>
         {library && <Library open={open} close={() => setLibrary(false)} />}
         {puzzles ? (
-          <Puzzles />
+          <Puzzles initialTheme={puzzles.theme} />
         ) : replay ? (
           <Replay {...replay} />
         ) : session ? (
@@ -613,7 +611,7 @@ function App() {
           <Lobby
             puzzles={() => {
               window.scrollTo(0, 0)
-              setPuzzles(true)
+              setPuzzles({})
             }}
             enter={enter}
             guide={guide}
@@ -647,7 +645,16 @@ function App() {
         {settings && (
           <PreferencesDialog value={prefs} change={change} close={() => setSettings(false)} />
         )}
-        {profile && <Profile close={() => setProfile(false)} />}
+        {profile && (
+          <Profile
+            close={() => setProfile(false)}
+            practice={(theme) => {
+              setProfile(false)
+              window.scrollTo(0, 0)
+              setPuzzles({ theme })
+            }}
+          />
+        )}
         {help && (
           <Help
             lobby={!session && !puzzles}

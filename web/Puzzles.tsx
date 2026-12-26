@@ -43,7 +43,14 @@ async function request<T>(path: string, action?: number): Promise<T> {
   return response.json()
 }
 
-export function Puzzles() {
+function practice(theme: Themes[string], progress: Progress): Series {
+  const { attempts } = progress
+  const ids = [...theme.ids].sort((a, b) => Number(a in attempts) - Number(b in attempts))
+  return { ids, index: 0, daily: false }
+}
+
+export function Puzzles({ initialTheme }: { initialTheme?: string }) {
+  const requested = useRef(initialTheme)
   const [data, setData] = useState<Daily>()
   const [themes, setThemes] = useState<Themes>()
   const [series, setSeries] = useState<Series>()
@@ -67,6 +74,9 @@ export function Puzzles() {
           if (active) {
             setData(day)
             setThemes(list)
+            const theme = requested.current
+            if (theme && list[theme]) setSeries(practice(list[theme], day.progress))
+            requested.current = undefined
           }
         })
         .catch(() => active && setError(true))
@@ -161,10 +171,7 @@ export function Puzzles() {
             <button
               key={key}
               className="practice"
-              onClick={() => {
-                const ids = [...t.ids].sort((a, b) => Number(a in attempts) - Number(b in attempts))
-                setSeries({ ids, index: 0, daily: false })
-              }}
+              onClick={() => setSeries(practice(t, data.progress))}
             >
               {t.name}
               <span>

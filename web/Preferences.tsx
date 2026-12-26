@@ -1,6 +1,7 @@
 import { createContext, useState, useEffect } from 'react'
 import { unlockAudio, useAudio } from './audio'
 import { Modal } from './Modal'
+import { Habits } from './Habits'
 import { colors, names } from './types'
 
 const defaults = {
@@ -198,7 +199,13 @@ type Stats = {
   rating: number
   difficulties: Record<string, { games: number; wins: number; win_rate: number }>
 }
-export function Profile({ close }: { close: () => void }) {
+export function Profile({
+  close,
+  practice,
+}: {
+  close: () => void
+  practice: (theme: string) => void
+}) {
   const [data, setData] = useState<Stats>()
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -221,54 +228,60 @@ export function Profile({ close }: { close: () => void }) {
       ) : !data ? (
         <p>Reading results…</p>
       ) : (
-        <>
-          <div className="rating">
-            <span>Local rating</span>
-            <strong>{data.rating}</strong>
-          </div>
-          <dl className="totals">
-            {Object.entries({
-              Games: data.games,
-              Wins: data.wins,
-              'Avg VP': data.games ? data.average_vp : '—',
-              'Best streak': data.longest_win_streak,
-              'Puzzles solved': data.puzzles?.solved ?? 0,
-            }).map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <table className="ladder" aria-label="Results by difficulty">
-            <thead>
-              <tr>
-                <th>Level</th>
-                <th>Games</th>
-                <th>Wins</th>
-                <th>Win rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(data.difficulties).map(([level, row]) => (
-                <tr key={level}>
-                  <th scope="row">{level}</th>
-                  <td>{row.games}</td>
-                  <td>{row.wins}</td>
-                  <td>{row.games ? row.win_rate + '%' : '—'}</td>
-                </tr>
+        <div className="profile-grid">
+          <div>
+            <div className="rating">
+              <span>Local rating</span>
+              <strong>{data.rating}</strong>
+            </div>
+            <dl className="totals">
+              {Object.entries({
+                Games: data.games,
+                Wins: data.wins,
+                'Avg VP': data.games ? data.average_vp : '—',
+                'Best streak': data.longest_win_streak,
+                'Puzzles solved': data.puzzles?.solved ?? 0,
+              }).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
               ))}
-            </tbody>
-          </table>
-          {!data.games && (
-            <p className="mt-4">Finish a solo game against AI to see your first result here.</p>
-          )}
-          <small className="mt-4">
-            Solo games on this server count at the strongest AI level played. Specialist bots count
-            as Medium. Rating starts at 1,000. Wins add 8, 16, 24 or 28 points from Easy to Expert.
-            Losses subtract 24, 16, 8 or 8.
-          </small>
-        </>
+            </dl>
+            <table className="ladder" aria-label="Results by difficulty">
+              <thead>
+                <tr>
+                  <th>Level</th>
+                  <th>Games</th>
+                  <th>Wins</th>
+                  <th>Win rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(data.difficulties).map(([level, row]) => (
+                  <tr key={level}>
+                    <th scope="row">{level}</th>
+                    <td>{row.games}</td>
+                    <td>{row.wins}</td>
+                    <td>{row.games ? row.win_rate + '%' : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!data.games && (
+              <p className="mt-2">Finish a solo game to see your first result.</p>
+            )}
+            <details className="guide mt-4">
+              <summary>How ratings work</summary>
+              <small>
+                Solo games on this server count at the strongest AI level played. Specialist bots
+                count as Medium. Rating starts at 1,000. Wins add 8, 16, 24 or 28 points from Easy
+                to Expert. Losses subtract 24, 16, 8 or 8.
+              </small>
+            </details>
+          </div>
+          <Habits practice={practice} />
+        </div>
       )}
     </Modal>
   )
