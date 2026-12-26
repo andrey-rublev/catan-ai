@@ -138,6 +138,8 @@ export function Table({
     !!Object.keys(session.invites).length && !sessionStorage.getItem(session.id),
   )
   const socket = useRef<WebSocket | null>(null)
+  // The position already played on this connection, until the server answers.
+  const played = useRef(-1)
   useEffect(() => {
     let disposed = false,
       timer = 0
@@ -149,12 +151,14 @@ export function Table({
           session.id,
       )
       reset()
+      played.current = -1
       socket.current = ws
       ws.onopen = () => ws.send(JSON.stringify({ token }))
       ws.onmessage = (e) => {
         if (disposed) return
         const frame = JSON.parse(e.data)
         if (frame.error) {
+          played.current = -1
           setError(frame.error)
           return
         }
@@ -187,8 +191,14 @@ export function Table({
       socket.current?.close()
     }
   }, [session, token])
-  function send(data: object) {
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(data))
+  function send(data: { action?: number; rev?: number; delay_ms?: number }) {
+    if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (data.action !== undefined && data.rev !== undefined) {
+      // A second quick press would only be refused as out of date.
+      if (data.rev === played.current) return
+      played.current = data.rev
+    }
+    socket.current.send(JSON.stringify(data))
   }
   const speed = useRef(prefs.delay)
   useEffect(() => {
@@ -751,6 +761,7 @@ export function Game({
         (puzzle ? ' puzzle' : '') +
         (active && s.phase.startsWith('SETUP') ? ' coached-setup' : '')
       }
+      data-rev={s.rev}
       data-lesson={!watch && !s.scores ? guide?.target : undefined}
       ref={main}
       onKeyDown={(e) => {
