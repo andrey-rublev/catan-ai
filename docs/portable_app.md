@@ -37,10 +37,12 @@ $env:TIDEHOLD_BENCHMARK = "1"
 To play whole games against a build, run the command below with port 8000 free. It copies the app to a path with a space, hides Python, starts from an empty profile and plays three games at once by mouse, touch and keyboard. It takes about a minute. Add `--level expert` to play against Expert instead of Hard.
 
 ```powershell
-.venv\Scripts\python.exe packaging/play_check.py --app runs/release-2026-12-25-expert/dist/Tidehold
+.venv\Scripts\python.exe packaging/play_check.py --app runs/release-2026-12-25-moves/dist/Tidehold
 ```
 
 On 2026-12-25 the build with [Expert](deep_turns.md) (75.1 MiB) started in about 1.7 seconds and passed 23 of 24 whole games, all 15 against Expert. In the other, a keyboard game against Hard, the server refused an out-of-date key press.
+
+The likely cause was found later that day: a second press before the server's answer sent the same move again, and the page showed "Move unavailable". The page now sends one move per position and accepts a new try after a refusal or a lost connection (`tests/double_move/`). The rebuilt app started in 1.3 and 1.7 seconds and passed all six whole games, three against Expert and three against Hard.
 
 Earlier that day the v11a-turns build (75.1 MiB, because it holds two networks) started in 1.3 seconds and finished all three games with no page errors or tracebacks. Earlier that day a v7a-turns build with **Play again** and **Same island** started in 1.8 seconds and finished all three games with no page errors or tracebacks and all three games saved. That run used the build machine, so a second PC remains unverified.
 
