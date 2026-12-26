@@ -21,7 +21,7 @@ New to it? Choose **Guided game** in the lobby.
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
 Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-turns/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
-With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think about twice as fast, with the same moves.
+With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast, with the same moves.
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
 [Tidehold for Windows](docs/portable_app.md).
@@ -48,8 +48,8 @@ At a table of four equal players each wins 25%. The current Hard AI, `v11a-turns
 | three copies of the previous Hard AI | 1,343 of 4,800 | 28.0% | 26.7-29.3% |
 | three Medium bots | 1,429 of 2,400 | 59.5% | 57.6-61.5% |
 
-**Expert** is the same AI with more time to compare whole turns. One Expert won 698 of 2,400 games against three Hard AIs: 29.1%, 95% interval
-27.3-30.9% ([how it was measured](docs/deep_turns.md)).
+**Expert** is the same AI with more time to compare whole turns. One Expert won 1,950 of 7,200 games against three Hard AIs, in two matches
+together: 27.1%, 95% interval 26.1-28.1% ([how it was measured](docs/deep_turns.md)).
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.

@@ -18,6 +18,10 @@ The bar, fixed before the first position, was 26.5% with a lower bound above 25%
 **Time:** on one pinned laptop core, 231 Expert choices over 3 games took 48 ms on average, 184 ms at the 95th percentile and 252 ms at most. Hard's 710 choices in
 the same games took 14, 44 and 194 ms. The app pauses 1,100 ms between moves by default.
 
+**A second match was less kind**, 2026-12-26: the release gate for `huge` won 1,252 of 4,800 against the same three opponents, 26.08%
+([native_rollout.md](native_rollout.md)). Both together give **1,950 of 7,200, 27.1%** (26.1-28.1%). That is the better estimate: Expert is stronger than Hard,
+but by less than the first match said. With the compiled library its p95 is now about 47 ms instead of 184.
+
 ## In the app
 
 - `Policy("expert")` in `catan/server/policies.py` loads the same model as Hard and applies `EXPERT`. The match reads its budget from there too.
