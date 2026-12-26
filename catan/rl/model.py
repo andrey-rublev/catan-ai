@@ -8,7 +8,7 @@ from torch import Tensor, nn
 from catan.engine import ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE
 from .encode import INPUT_SIZE, TRADE_INPUT_SIZE, TILES, VERTICES
 from .rollout import check_values
-from .search import SearchConfig, load_config
+from .search import DraftOpeningSearch, SearchConfig, load_config
 from .trader_install_config import trade_mode, trade_settings
 
 
@@ -107,4 +107,6 @@ def load_model(checkpoint: str | Path, device: str = "cpu") -> PolicyValue:
         if model.trade_search is None:
             raise ValueError("A value network requires a legacy policy with trade search")
         model.values = check_values({k: v.numpy() for k, v in data["values"].items()}, model._arrays())
+    elif isinstance(model.search, DraftOpeningSearch):
+        raise ValueError("Draft coefficients require a separate value network")
     return model.to(device).eval()

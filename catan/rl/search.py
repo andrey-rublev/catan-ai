@@ -131,6 +131,13 @@ class JudgedOpeningSearch(OpeningSearch):
             raise ValueError("Invalid opening settings")
 
 
+@dataclass(frozen=True, kw_only=True)
+class DraftOpeningSearch(JudgedOpeningSearch):
+    """Keep the learned vector out of older configs, whose loaders reject unknown keys."""
+
+    draft_coefficients: tuple[float, ...]
+
+
 @dataclass(frozen=True)
 class SideSearch(TurnSearch):
     """Opt-in rollouts for robber targets and discards, on the whole-turn budget. TurnSearch serializes unchanged."""
@@ -145,6 +152,12 @@ class SideSearch(TurnSearch):
 
 def load_config(values: dict) -> SearchConfig:
     """Rebuild the settings class recorded in a checkpoint."""
+    if "draft_coefficients" in values:
+        from .next63 import check_coefficients
+        if values.get("judged") is not True:
+            raise ValueError("Draft coefficients require judged openings")
+        coefficients = check_coefficients(values["draft_coefficients"])
+        return DraftOpeningSearch(**(values | {"draft_coefficients": coefficients}))
     kinds = dict(sides=SideSearch, judged=JudgedOpeningSearch, openings=OpeningSearch, turns=TurnSearch, joint=JointSearch)
     return next((kind for name, kind in kinds.items() if values.get(name)), SearchConfig)(**values)
 
@@ -294,6 +307,9 @@ class SearchBot:
         self.opener = SearchBot(self.weights, self.config)
         if isinstance(self.config, JudgedOpeningSearch):
             self.opener.forecast_values = values
+        if isinstance(self.config, DraftOpeningSearch):
+            from .next63 import DraftOpener
+            self.opener = DraftOpener(self.opener, np.asarray(self.config.draft_coefficients))
         self.weights, self.main_policy = values, self.weights
 
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,

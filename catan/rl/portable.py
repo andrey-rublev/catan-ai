@@ -11,7 +11,7 @@ import numpy as np
 from catan.engine import ACTION_SPACE_SIZE, Game
 from .encode import INPUT_SIZE
 from .rollout import Weights, check_values, predict
-from .search import SearchConfig, load_config
+from .search import DraftOpeningSearch, SearchConfig, load_config
 from .trader_install_config import HARD_ORDER, trade_mode, trade_settings
 from .trading import TradeBot
 
@@ -32,8 +32,9 @@ def export(checkpoint: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     weights, values = model.networks()
     np.savez(destination, **weights, **{VALUES + k: v for k, v in (values or {}).items()})
-    # Version 2 has a separate value network. Older apps must refuse it instead of ignoring it.
-    metadata = dict(version=1 if values is None else 2, source=checkpoint.parent.name, source_sha256=digest,
+    # Version 2 adds a value network, version 3 also requires the learned draft.
+    version = 3 if isinstance(model.search, DraftOpeningSearch) else 2 if values is not None else 1
+    metadata = dict(version=version, source=checkpoint.parent.name, source_sha256=digest,
                     weights_sha256=sha256(destination.read_bytes()).hexdigest(),
                     search=asdict(model.search), trade_search=model.trade_search)
     if model.trade_settings is not None:
@@ -48,16 +49,18 @@ class PortableModel:
 
     def __init__(self, path: Path):
         meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
-        if meta["version"] not in (1, 2) or sha256(path.read_bytes()).hexdigest() != meta["weights_sha256"]:
+        if meta["version"] not in (1, 2, 3) or sha256(path.read_bytes()).hexdigest() != meta["weights_sha256"]:
             raise ValueError("Invalid portable model or mismatched manifest")
         self.trade_settings = trade_settings(meta)
         self.search = load_config(meta["search"])
+        if isinstance(self.search, DraftOpeningSearch) != (meta["version"] == 3):
+            raise ValueError("The manifest and the draft coefficients disagree")
         self.trade_search = trade_mode(meta.get("trade_search"))
         with np.load(path, allow_pickle=False) as data:
             arrays = dict(data)
         self.weights = {k: v for k, v in arrays.items() if not k.startswith(VALUES)}
         values = {k.removeprefix(VALUES): v for k, v in arrays.items() if k.startswith(VALUES)}
-        if bool(values) != (meta["version"] == 2):
+        if bool(values) != (meta["version"] >= 2):
             raise ValueError("The manifest and the value network disagree")
         self.values = check_values(values, self.weights) if values else None
         # Fail during seat selection if the engine and exported network disagree.

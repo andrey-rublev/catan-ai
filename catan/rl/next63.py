@@ -1,5 +1,6 @@
 """An opening-only estimate of who wins, learned from completed Hard games."""
 from functools import lru_cache
+from math import isfinite
 from random import Random
 from typing import Sequence
 
@@ -9,6 +10,16 @@ from catan.engine import Board, PublicView
 from . import forecast
 from .draft import opening_scores
 from .search import JudgedOpeningSearch, SearchBot, SearchConfig, _pips, determinize
+
+FEATURE_COUNT = 40
+
+
+def check_coefficients(values: object) -> tuple[float, ...]:
+    """Validate the original-unit vector written by tools.next63.train."""
+    if (not isinstance(values, (list, tuple)) or len(values) != FEATURE_COUNT
+            or any(type(x) is not float or not isfinite(x) for x in values)):
+        raise ValueError(f"Expected {FEATURE_COUNT} finite float draft coefficients")
+    return tuple(values)
 
 
 @lru_cache(maxsize=8)
