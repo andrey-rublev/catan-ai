@@ -558,7 +558,9 @@ class Tracker:
             problem = Verdict("doubt", e, f"{self._name(e.seat)} could steal from {self._name(victims[0])}")
         if e.victim is not None and e.victim >= 0 and e.card is None and self.me in (e.seat, e.victim):
             hand = self.belief.best()[self.me]
-            kinds = [r for r in range(5) if e.victim != self.me or hand[r]]
+            # Cards the victim cannot hold are not worth a button, unless the count went wrong.
+            likely = [r for r in range(5) if self.belief.affords(e.victim, [int(q == r) for q in range(5)])]
+            kinds = [r for r in range(5) if hand[r]] if e.victim == self.me else likely or list(range(5))
             if len(kinds) > 1:
                 return Verdict("needs", e, "Which card did you " + ("lose?" if e.victim == self.me else "get?"),
                                "card", kinds, implied=implied)

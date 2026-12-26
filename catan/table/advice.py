@@ -18,7 +18,7 @@ from catan.server import coach
 from catan.server.policies import Policy, candidates
 from catan.server.views import action_data
 
-from .events import RESOURCES
+from .events import RESOURCES, Event
 from .tracker import Tracker
 
 WORLDS = 32  # Hidden worlds behind each win chance.
@@ -115,6 +115,46 @@ def _words(tracker: Tracker, move: int, label: str) -> str:
     return label
 
 
+def _event(tracker: Tracker, move: int) -> Event | None:
+    """The entry that records a suggested move once somebody has carried it out."""
+    kind, a, b = decode(move)
+    seat = tracker.me
+
+    def cards(*pairs: tuple[int, int]) -> list[int]:
+        out = [0] * 5
+        for r, n in pairs:
+            out[r] += n
+        return out
+
+    match kind.name:
+        case "BUILD_ROAD" | "BUILD_SETTLEMENT" | "BUILD_CITY":
+            return Event(kind=kind.name[6:].lower(), seat=seat, site=a)
+        case "BUY_DEV":
+            return Event(kind="buy", seat=seat)
+        case "PLAY_KNIGHT":
+            return Event(kind="knight", seat=seat)
+        case "PLAY_ROAD_BUILDING":
+            return Event(kind="road_building", seat=seat)
+        case "PLAY_YEAR_OF_PLENTY":
+            return Event(kind="plenty", seat=seat, cards=cards((a, 1), *([(b, 1)] if b >= 0 else [])))
+        case "PLAY_MONOPOLY":
+            return Event(kind="monopoly", seat=seat, resource=a)
+        case "MOVE_ROBBER":
+            return Event(kind="robber", seat=seat, tile=a, victim=b)
+        case "TRADE":
+            return Event(kind="bank", seat=seat, give=cards((a, tracker.state.trade_rates[seat][a])), take=cards((b, 1)))
+        case "OFFER":
+            return Event(kind="offer", seat=seat, give=cards(bundle(a)), take=cards(bundle(b)))
+        case "ACCEPT" | "DECLINE":
+            return Event(kind=kind.name.lower(), seat=seat)
+        case "CONFIRM":
+            offer = tracker.now.offer
+            return offer and Event(kind="trade", seat=offer.seat, partner=a, give=offer.give, take=offer.take)
+        case "END_TURN":
+            return Event(kind="end", seat=seat)
+    return None  # The dice, and single discarded cards.
+
+
 def waiting(tracker: Tracker) -> str | None:
     """Why there is no move to suggest right now."""
     s, me = tracker.state, tracker.me
@@ -166,5 +206,7 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
             data = action_data(move, view)
             data.update(label=_words(tracker, move, data["label"]), chance=chance and min(1., round(chance * scale, 4)),
                         reason=coach.reason(view, move))
+            event = _event(tracker, move)
+            data["event"] = event and event.model_dump(exclude_defaults=True)
             out["moves"].append(data)
         return out

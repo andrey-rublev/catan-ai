@@ -201,13 +201,12 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
         return await asyncio.to_thread(table.snapshot)
 
     def act(table: Table, work: Callable[[], Any]) -> Any:
-        """Run one change under the lock, with the rules' refusals in a form the screen can show."""
+        """Run one change under the lock."""
         with table.lock:
             try:
                 return work()
             except Rejected as refused:
-                v = refused.verdict
-                raise HTTPException(409, dict(status=v.status, reason=v.reason, field=v.field, options=v.options))
+                raise HTTPException(409, refused.verdict.reason)
             except (KeyError, IndexError) as error:
                 raise HTTPException(410, str(error.args[0]) if error.args else "That is gone")
             except ValidationError:
@@ -275,8 +274,17 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
     @api.post("/{key}/enter")
     async def enter(entry: Entry, table: Table = Depends(find)) -> dict:
         event = entry.event.model_copy(update=dict(source="manual", confidence=1., also=[], implied=False, time=0.))
-        await asyncio.to_thread(act, table, lambda: table.session.enter(event, entry.force))
-        return await changed(table)
+
+        def record() -> dict | None:
+            try:
+                table.session.enter(event, entry.force)
+            except Rejected as refused:
+                # The rules ask back all the time, so this is an answer and not an error.
+                v = refused.verdict
+                return dict(status=v.status, reason=v.reason, field=v.field, options=v.options)
+
+        refused = await asyncio.to_thread(act, table, record)
+        return {"refused": refused} if refused else await changed(table)
 
     @api.post("/{key}/answer")
     async def answer(reply: Answer, table: Table = Depends(find)) -> dict:

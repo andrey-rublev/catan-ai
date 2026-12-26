@@ -57,7 +57,7 @@ def test_the_rules_answer_with_what_is_missing(web):
     client, _, _ = web
     url, key, _ = start(client)
     answer = client.post(url + "/enter", headers=key, json={"event": {"kind": "settlement"}})
-    assert answer.status_code == 409 and answer.json()["detail"]["field"] == "site"
+    assert answer.json()["refused"]["field"] == "site"
     assert client.post(url + "/answer", headers=key, json={"id": 5, "yes": True}).status_code == 410
 
 
