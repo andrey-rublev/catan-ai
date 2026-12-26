@@ -11,7 +11,7 @@ from unittest.mock import patch
 from . import portable, trader_install, v7_trader_gate as gate, v8_play
 from .league import Player
 from .rollout import Weights, check_values
-from .search import JointSearch, OpeningSearch, SideSearch, TurnSearch
+from .search import JointSearch, JudgedOpeningSearch, OpeningSearch, SideSearch, TurnSearch
 from .trading import TradeBot
 from .train import run_directory, save
 from .v7 import save_json
@@ -97,7 +97,8 @@ def _same(saved: dict | None, loaded: Weights | None) -> bool:
 
 
 def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None,
-             opening: dict | None = None, values: Weights | None = None, sides: bool = False) -> Player:
+             opening: dict | None = None, values: Weights | None = None, sides: bool = False,
+             judged: bool = False) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -114,11 +115,14 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
     if turns:
         data["search"] = asdict(TurnSearch(**(data["search"] | turns)))
         data["metrics"] = (data.get("metrics") or {}) | {"turns": turns}
+    if judged and not (opening and (values or data.get("values"))):
+        raise ValueError("--judged needs --opening and a candidate with a value network")
     if opening:
         if not data["search"].get("turns"):
             raise ValueError("--opening needs a candidate with turn plans")
-        data["search"] = asdict(OpeningSearch(**(data["search"] | opening)))
-        data["metrics"] = (data.get("metrics") or {}) | {"opening": opening}
+        kind = JudgedOpeningSearch if judged else OpeningSearch
+        data["search"] = asdict(kind(**(data["search"] | opening)))
+        data["metrics"] = (data.get("metrics") or {}) | {"opening": opening} | ({"judged": True} if judged else {})
     if sides:
         if not data["search"].get("turns") or data["search"].get("openings"):
             raise ValueError("--sides needs a candidate with turn plans and the usual opening")
@@ -169,7 +173,8 @@ def _timing(player: Player, point: None, seed: int, games: int) -> dict:
 def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, champion_sha: str,
              workers: int, seed: int | None = None, settings: Path | None = None,
              smoke: bool = False, root: Path = Path("."), turns: Path | None = None,
-             opening: Path | None = None, values: Path | None = None, sides: bool = False) -> dict:
+             opening: Path | None = None, values: Path | None = None, sides: bool = False,
+             judged: bool = False) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
@@ -202,6 +207,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
             rule["turns"] = plan
         if placing:
             rule["opening"] = placing
+        if judged:
+            rule["judged"] = True
         if sides:
             rule["sides"] = True
         if spec.exists():
@@ -220,7 +227,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
 
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
-            players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge, sides),
+            players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge, sides,
+                                judged),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
             with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
@@ -248,6 +256,7 @@ def main() -> None:
     parser.add_argument("--turns", type=Path, help="JSON file with whole-turn search settings")
     parser.add_argument("--opening", type=Path, help="JSON file with opening settings")
     parser.add_argument("--values", type=Path, help="NPZ file with a separate value network")
+    parser.add_argument("--judged", action="store_true", help="let the value network judge the ends of opening forecasts")
     parser.add_argument("--sides", action="store_true", help="compare robber targets and discards by rollouts")
     parser.add_argument("--smoke", action="store_true")
     print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))

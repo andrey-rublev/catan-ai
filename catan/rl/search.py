@@ -117,6 +117,18 @@ class OpeningSearch(TurnSearch):
 
 
 @dataclass(frozen=True)
+class JudgedOpeningSearch(OpeningSearch):
+    """Opt-in opening forecasts judged by the separate value network. OpeningSearch serializes unchanged."""
+
+    judged: Literal[True] = True
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.judged is not True:
+            raise ValueError("Invalid opening settings")
+
+
+@dataclass(frozen=True)
 class SideSearch(TurnSearch):
     """Opt-in rollouts for robber targets and discards, on the whole-turn budget. TurnSearch serializes unchanged."""
 
@@ -130,8 +142,8 @@ class SideSearch(TurnSearch):
 
 def load_config(values: dict) -> SearchConfig:
     """Rebuild the settings class recorded in a checkpoint."""
-    kind = SideSearch if values.get("sides") else OpeningSearch if values.get("openings") else TurnSearch if values.get("turns") else JointSearch if values.get("joint") else SearchConfig
-    return kind(**values)
+    kinds = dict(sides=SideSearch, judged=JudgedOpeningSearch, openings=OpeningSearch, turns=TurnSearch, joint=JointSearch)
+    return next((kind for name, kind in kinds.items() if values.get(name)), SearchConfig)(**values)
 
 
 def determinize(view: PublicView, rng: Random, *, like: Game | None = None) -> Game:
@@ -262,7 +274,7 @@ class SearchBot:
         self.rollout_steps = self.config.rollout_steps
         # Experiments may rank main-phase moves with other weights. Values always use self.weights.
         self.main_policy: Weights | None = None
-        # Experiments may judge where opening forecasts end with other weights. The draft itself keeps self.weights.
+        # Judges where opening forecasts end, if not self.weights. The draft inside a forecast keeps self.weights.
         self.forecast_values: Weights | None = None
         self.opener: SearchBot | None = None
         if values is not None:
@@ -270,8 +282,11 @@ class SearchBot:
 
     def use_values(self, values: Weights) -> None:
         """Judge positions with a second network. It learned only from play after the opening, so the opening,
-        like the ranking of main-phase moves, stays with the first."""
+        like the ranking of main-phase moves, stays with the first. ``JudgedOpeningSearch`` lets the second judge where
+        opening forecasts end, which is after the opening."""
         self.opener = SearchBot(self.weights, self.config)
+        if isinstance(self.config, JudgedOpeningSearch):
+            self.opener.forecast_values = values
         self.weights, self.main_policy = values, self.weights
 
     def _opening(self, view: PublicView, moves: Sequence[int], rng: Random,
