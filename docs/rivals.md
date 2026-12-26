@@ -14,6 +14,7 @@ One of ours plays three copies of the bot, so an equal player would win 25%. Pla
 | Medium | Catanatron ValueFunction | 254/400 | 63.5% | 58.7-68.1% |
 | Medium | Catanatron AlphaBeta, depth 2 | 27/40 | 67.5% | 52.0-79.9% |
 | Expert | Charlesworth's network | 365/400 | 91.3% | 88.1-93.6% |
+| Medium | Charlesworth's network | 167/200 | 83.5% | 77.7-88.0% |
 
 Hard and Expert are `v11a-both`. Catanatron rows with 400 games use 100 boards, with ours in each seat once; Expert, Hard and the bots met on
 the same boards. The ranges treat games as independent. The gap between Expert and Hard there is too small to call.
