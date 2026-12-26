@@ -98,9 +98,11 @@ export const levels: Record<string, string> = {
   raider: 'Raider · Robber',
   port: 'Merchant · Harbors',
 }
-export type PublicSeat = Pick<Frame, 'player' | 'seats' | 'colors'>
+/** Table mode follows real people, so it brings their names. */
+export type PublicSeat = Pick<Frame, 'player' | 'seats' | 'colors'> & { people?: string[] }
 export const label = (s: PublicSeat, i: number) =>
-  i === s.player ? 'You' : (s.seats[i] === 'human' ? '' : 'AI ') + names[s.colors[i]]
+  s.people?.[i] ??
+  (i === s.player ? 'You' : (s.seats[i] === 'human' ? '' : 'AI ') + names[s.colors[i]])
 export async function post(path: string, body: unknown): Promise<Session> {
   const r = await fetch('/api/' + path, {
     method: 'POST',

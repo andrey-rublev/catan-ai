@@ -1,0 +1,186 @@
+# Held-out table talk, written before the parser and never used to tune it. Results: docs/table_mode.md.
+# text | speaker | open offer (seat give>take) | facts
+# Seats: Alex 0, Sam 1, Priya 2, Jo 3. Unless an offer is open, it is the speaker's turn.
+okay that's a nine | 0 | | roll 9
+eleven, ugh | 1 | | roll 11
+i got a six and a two so eight | 2 | | roll 8
+double threes, six | 0 | | roll 6
+rolled a five | 3 | | roll 5
+seven! everybody check your cards | 1 | | roll 7
+and it's a four | 2 | | roll 4
+ten, finally | 0 | | roll 10
+snake eyes | 1 | | roll 2
+boxcars, twelve | 3 | | roll 12
+that is a three | 0 | | roll 3
+here we go, eight again | 1 | | roll 8
+five plus four, nine | 2 | | roll 9
+i threw a seven, sorry guys | 0 | | roll 7
+it's six | 3 | | roll 6
+come on eight... no, it's a five | 1 | | roll 5
+a two and a one, three | 2 | | roll 3
+dice say ten | 0 | | roll 10
+looks like eleven | 3 | | roll 11
+rolling... four | 1 | | roll 4
+one and six makes seven | 2 | | roll 7
+twelve, nobody gets anything | 0 | | roll 12
+anybody have a brick | 0 | | offer ->1brick
+does anyone want to trade wheat for sheep, i have the sheep | 1 | | offer 1sheep>1wheat
+i'll give you two wood for a wheat | 2 | | offer 2wood>1wheat
+sam, i can do an ore for a brick | 0 | | offer 1ore>1brick @Sam
+who's got clay | 3 | | offer ->1brick
+looking for ore, i can offer sheep | 1 | | offer 1sheep>1ore
+one lumber for one grain, anyone | 2 | | offer 1wood>1wheat
+would you take two sheep for your wheat priya | 0 | | offer 2sheep>1wheat @Priya
+i need a wood, got plenty of wool | 3 | | offer 1sheep>1wood
+brick for wood? | 1 | | offer 1brick>1wood
+can i get a wheat off somebody for a rock | 2 | | offer 1ore>1wheat
+jo do you have any wheat | 0 | | offer ->1wheat @Jo
+trading an ore for two brick | 1 | | offer 1ore>2brick
+i'd swap a sheep and a wood for one ore | 2 | | offer 1sheep+1wood>1ore
+anyone selling stone | 3 | | offer ->1ore
+two for one, my two woods for your one brick | 0 | | offer 2wood>1brick
+wheat, i need wheat, i'll pay with brick | 1 | | offer 1brick>1wheat
+alex want a sheep for that wood | 2 | | offer 1sheep>1wood @Alex
+give me one ore and i'll give you two wheat | 3 | | offer 2wheat>1ore
+any takers for a wool, i want timber | 0 | | offer 1sheep>1wood
+could someone spare a grain | 1 | | offer ->1wheat
+i've got three sheep, want an ore for them | 2 | | offer 3sheep>1ore
+how about a brick for a sheep jo | 0 | | offer 1brick>1sheep @Jo
+offering wood, need brick | 1 | | offer 1wood>1brick
+sure | 1 | 0 2sheep>1ore | yes
+yeah okay | 2 | 0 2sheep>1ore | yes
+nah i'm good | 3 | 0 2sheep>1ore | no
+no way | 1 | 0 1wood>1brick | no
+deal, here you go | 2 | 0 1wood>1brick | yes
+not a chance | 3 | 0 1wood>1brick | no
+i'll take it | 1 | 2 1sheep>1wheat | yes
+sorry i don't have any | 0 | 2 1sheep>1wheat | no
+hmm, i'll pass | 3 | 2 1sheep>1wheat | no
+you've got yourself a deal | 1 | 3 2wood>1ore | yes
+nope | 0 | 3 2wood>1ore | no
+make it two sheep and you have a deal | 1 | 0 1sheep>1ore | offer 1ore>2sheep
+only if you add a wood | 2 | 0 1sheep>1ore | offer 1ore>1sheep+1wood
+i can't, i need my ore | 3 | 0 1sheep>1ore | no
+fine, done | 2 | 1 1brick>1wood | yes
+absolutely | 0 | 1 1brick>1wood | yes
+no thank you | 3 | 1 1brick>1wood | no
+i'd do it for a wheat instead | 2 | 0 1sheep>1ore | offer 1ore>1wheat
+works for me | 3 | 0 1sheep>1ore | yes
+ha, never | 1 | 0 1sheep>1ore | no
+maybe later, not now | 2 | 0 1sheep>1ore | no
+okay so i gave jo a brick and got a sheep | 0 | | trade Jo 1brick>1sheep
+sam and i swapped wood for ore, i got the ore | 2 | | trade Sam 1wood>1ore
+priya gave me a wheat for two wood | 1 | | trade Priya 2wood>1wheat
+traded alex my wheat for his brick | 3 | | trade Alex 1wheat>1brick
+four sheep to the bank for an ore | 0 | | bank 4sheep>1ore
+i'm using my harbor, three wood for a wheat | 1 | | bank 3wood>1wheat
+two ore at the port gets me a brick | 2 | | bank 2ore>1brick
+bank trade, four wheat for a brick | 3 | | bank 4wheat>1brick
+trading in four bricks for a sheep with the bank | 0 | | bank 4brick>1sheep
+three to one, sheep for ore | 1 | | bank 3sheep>1ore
+going to the port, two sheep for one wood | 2 | | bank 2sheep>1wood
+building a road here | 0 | | build road
+i'll put a settlement down | 1 | | build settlement
+upgrading this one to a city | 2 | | build city
+one road please | 3 | | build road
+two roads, here and here | 0 | | build road; build road
+road and a settlement | 1 | | build road; build settlement
+settling right here on the coast | 2 | | build settlement
+that's a city for me | 3 | | build city
+i'm going to build a city | 0 | | build city
+let me place a road | 1 | | build road
+new settlement on the port | 2 | | build settlement
+extending my road | 3 | | build road
+and a development card | 0 | | buy
+i'll grab a dev card | 1 | | buy
+can i buy a card please | 2 | | buy
+one dev | 3 | | buy
+picking up a development card | 0 | | buy
+buying two dev cards | 1 | | buy; buy
+playing a knight | 2 | | knight
+knight, moving the robber | 3 | | knight
+i'll play my soldier | 0 | | knight
+road building card, two free roads | 1 | | roads
+i'm playing road building | 2 | | roads
+year of plenty, i'll take an ore and a wheat | 3 | | plenty 1ore+1wheat
+year of plenty for two bricks | 0 | | plenty 2brick
+monopoly on sheep, hand them over | 1 | | mono sheep
+monopoly, everyone give me your ore | 2 | | mono ore
+i play monopoly and i want all your wheat | 3 | | mono wheat
+robber goes on the eight | 0 | | rob 8
+putting the robber on the ore, taking from sam | 1 | | rob ore
+i'm blocking the six wheat | 2 | | rob wheat 6
+i'll steal from priya | 3 | | rob @Priya
+moving the thief to the brick five, sorry jo | 0 | | rob brick 5 @Jo
+robber back to the desert | 1 | | rob desert
+sam, give me a card | 0 | | rob @Sam
+on your nine alex, i'll take one card | 2 | | rob 9 @Alex
+robber on wood, stealing from alex | 3 | | rob wood @Alex
+i have to throw away four | 1 | | drop 4
+discarding two wood and two sheep | 2 | | drop 2wood+2sheep
+okay i lose five cards | 3 | | drop 5
+i'm getting rid of three ore and a wheat | 0 | | drop 3ore+1wheat
+i'm done | 1 | | end
+that's my turn | 2 | | end
+your go sam | 0 | | end
+passing the dice | 3 | | end
+okay next | 1 | | end
+i'm finished, jo you're up | 2 | | end
+nothing for me, pass | 3 | | end
+all yours | 0 | | end
+i rolled a six and i'm building a road | 0 | | roll 6; build road
+nine. i'll buy a dev card and that's it | 1 | | roll 9; buy; end
+playing a knight, robber on the eight, stealing from jo | 2 | | knight; rob 8 @Jo
+seven, robber goes to the wheat | 3 | | roll 7; rob wheat
+settlement here and i'm done | 0 | | build settlement; end
+trade four wood for a wheat with the bank and build a city | 1 | | bank 4wood>1wheat; build city
+year of plenty, ore and ore, then a city | 2 | | plenty 2ore; build city
+eight, okay, anyone got sheep | 3 | | roll 8; offer ->1sheep
+road, settlement, done | 0 | | build road; build settlement; end
+whose turn is it | 0 | |
+i never roll eights | 1 | |
+you should have built a city there | 2 | |
+who has the longest road | 3 | |
+how many sheep do you have | 0 | |
+do you want something to drink | 1 | |
+can you pass the chips | 2 | |
+i always get stuck with sheep | 3 | |
+what does a city cost again | 0 | |
+if i roll a six i win | 1 | |
+i hope it's not a seven | 2 | |
+he's going to steal from me i know it | 3 | |
+that robber is killing me | 0 | |
+nobody ever trades with me | 1 | |
+you need two wheat and three ore for a city | 2 | |
+is that six or nine, i can't read it | 3 | |
+i was going to build there | 0 | |
+the dice hate me tonight | 1 | |
+wait wait wait | 2 | |
+let me think for a second | 3 | |
+last game sam rolled seven four times | 0 | |
+how many points do you have | 1 | |
+i've got eight points | 2 | |
+it's ten o'clock already | 3 | |
+two more roads and i have the longest road | 0 | |
+did you take your cards for the eight | 1 | |
+don't put the robber on me | 2 | |
+who wants pizza | 3 | |
+my phone is at five percent | 0 | |
+i can't build anything | 1 | |
+if only i had a brick | 2 | |
+that was a good trade | 3 | |
+how much is a settlement | 0 | |
+you already rolled | 1 | |
+can i trade after building | 2 | |
+she has like nine cards | 3 | |
+i forgot to take my wheat | 0 | |
+we played this for three hours last time | 1 | |
+are you going to buy a card or what | 2 | |
+nice, i get two ore from that | 3 | |
+the knight only counts when you play it | 0 | |
+careful, he has a monopoly | 1 | |
+should i build a road or a settlement | 2 | |
+no no, that's my road | 3 | |
+okay okay give me a minute | 0 | |
+where did the robber go | 1 | |
+sorry what was that | 2 | |

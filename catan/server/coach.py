@@ -1,4 +1,5 @@
 """Decision support. Only immutable seat observations and legal IDs cross this boundary."""
+from collections.abc import Callable
 from functools import lru_cache
 import logging
 from random import Random
@@ -126,10 +127,13 @@ def sample(v: PublicView, rng: Random) -> Game:
     return sim
 
 
-def shortlist(policy: Policy, v: PublicView, legal: list[int]) -> list[int]:
+Deal = Callable[[PublicView, Random], Game]
+
+
+def shortlist(policy: Policy, v: PublicView, legal: list[int], deal: Deal = sample) -> list[int]:
     """Use Hard's actual pick, then compare policy candidates on paired sampled worlds."""
     rng = Random(7301 + 100 * v.turn + v.setup_index * 4 + v.player)
-    world = sample(v, rng)
+    world = deal(v, rng)
     allowed = legal
     if v.pending_offer is None and v.turn <= 3 * v.num_players:
         allowed = [i for i in legal if i < ACTION_SPACE_SIZE] or legal
@@ -154,7 +158,8 @@ def paired_step(sim: Game, action: int, dice: Random) -> None:
     state.rng = dice
 
 
-def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples: int) -> np.ndarray:
+def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples: int,
+           deal: Deal = sample) -> np.ndarray:
     """One row per independently sampled world, one column per candidate."""
     from catan.bots import HeuristicBot
 
@@ -162,7 +167,7 @@ def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples
     scores = np.empty((samples, len(moves)))
     leaves, indices = [], []
     for trial in range(samples):
-        world = sample(v, rng)
+        world = deal(v, rng)
         dice_seed = rng.getrandbits(128)
         for j, move in enumerate(moves):
             branch = world.clone()
@@ -190,10 +195,12 @@ def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples
     return scores
 
 
-def compare(policy: Policy, v: PublicView, legal: list[int]) -> list[tuple[int, float]]:
-    candidates = shortlist(policy, v, legal)
+def compare(policy: Policy, v: PublicView, legal: list[int], deal: Deal = sample,
+            samples: int = 4) -> list[tuple[int, float]]:
+    """``deal`` samples a hidden world. A caller that counted cards can offer better ones than the public view alone."""
+    candidates = shortlist(policy, v, legal, deal)
     rng = Random(7301 + 100 * v.turn + v.setup_index * 4 + v.player)
-    means = paired(policy, v, candidates, rng, 4).mean(axis=0)
+    means = paired(policy, v, candidates, rng, samples, deal).mean(axis=0)
     order = [0, *sorted(range(1, len(candidates)), key=lambda j: -means[j])[:2]]
     return [(candidates[j], round(float(means[j]), 5)) for j in order]
 

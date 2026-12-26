@@ -1211,3 +1211,11 @@ dialog .journal ol {
     scroll-behavior: auto !important;
   }
 }
+.real-table {
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  padding-block: 10px;
+}

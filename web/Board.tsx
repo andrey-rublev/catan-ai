@@ -109,6 +109,11 @@ function navigate(e: React.KeyboardEvent<SVGSVGElement>) {
   next?.focus()
 }
 
+// The island editor paints tiles with the same controls that move the robber.
+const onTile = (m: Move) => m.kind === 'MOVE_ROBBER' || m.kind === 'PAINT_TILE'
+const tileTitle = (m: Move, title: string) =>
+  m.kind === 'PAINT_TILE' ? title + ', ' + m.label : 'Move robber to ' + title
+
 type Props = {
   lesson?: string
   hints?: Move[]
@@ -117,7 +122,7 @@ type Props = {
   state?: Pick<
     Frame,
     'player' | 'seats' | 'colors' | 'owners' | 'roads' | 'buildings' | 'robber' | 'roll'
-  >
+  > & { people?: string[] }
   moves?: Move[]
   choose?: (moves: Move[]) => void
 }
@@ -135,7 +140,7 @@ export function Board({
   const spots = moves.filter(
     (m, i) =>
       m.kind.startsWith('BUILD_') ||
-      (m.kind === 'MOVE_ROBBER' && moves.findIndex((n) => n.a === m.a) === i),
+      (onTile(m) && moves.findIndex((n) => n.a === m.a) === i),
   )
   const entry = spots.find((m) => m.id === focused) ?? spots[0]
   function cycle(step: number) {
@@ -161,7 +166,7 @@ export function Board({
       className: 'target',
       onFocus: () => setFocused(move.id),
       onClick: (e: React.MouseEvent) => {
-        if (e.detail && matchMedia('(max-width: 760px)').matches) setFocused(move.id)
+        if (e.detail && move.kind !== 'PAINT_TILE' && matchMedia('(max-width: 760px)').matches) setFocused(move.id)
         else fn()
       },
       onKeyDown: (e: React.KeyboardEvent) => {
@@ -232,14 +237,14 @@ export function Board({
         {tiles.map(([x, y], i) => {
           const n = b.numbers[i],
             title = `Tile ${i + 1}, ${terrain(i)}${robber === i ? ', robber' : ''}`
-          const options = moves.filter((m) => m.kind === 'MOVE_ROBBER' && m.a === i)
+          const options = moves.filter((m) => onTile(m) && m.a === i)
           return (
             <g
               key={i}
               data-tile={i}
               transform={`translate(${x} ${y})`}
               {...(options.length
-                ? target(options[0], 'Move robber to ' + title, () => choose?.(options))
+                ? target(options[0], tileTitle(options[0], title), () => choose?.(options))
                 : { role: 'img', 'aria-label': title })}
             >
               <title>{title}</title>

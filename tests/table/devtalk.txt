@@ -1,0 +1,47 @@
+# Table talk used while writing the parser. Accuracy on these lines says nothing. See heldout.txt.
+i rolled an eight | 0 | | roll 8
+eight | 1 | | roll 8
+that's a six | 2 | | roll 6
+four and three, seven | 3 | | roll 7
+okay eleven | 0 | | roll 11
+two sheep for an ore? | 0 | | offer 2sheep>1ore
+anyone got wheat | 1 | | offer ->1wheat
+i want an ore and i can give two wood | 2 | | offer 2wood>1ore
+does anybody have ore? i've got brick | 3 | | offer 1brick>1ore
+sam do you want a wheat for your sheep | 0 | | offer 1wheat>1sheep @Sam
+can i get a brick for a wood | 1 | | offer 1wood>1brick
+i need brick, i can give you wheat jo | 2 | | offer 1wheat>1brick @Jo
+deal | 1 | 0 2sheep>1ore | yes
+no thanks | 2 | 0 2sheep>1ore | no
+yes please | 1 | 0 2sheep>1ore | yes
+only for two wheat | 1 | 0 2sheep>1ore | offer 1ore>2wheat
+i gave sam two sheep for an ore | 0 | | trade Sam 2sheep>1ore
+jo gave me a wood for a brick | 0 | | trade Jo 1brick>1wood
+four wood for an ore from the bank | 1 | | bank 4wood>1ore
+i use my port, two wheat for a brick | 2 | | bank 2wheat>1brick
+i'm building a road | 0 | | build road
+i build a settlement here | 1 | | build settlement
+city | 2 | | build city
+building two roads | 3 | | build road; build road
+i'm buying a dev card | 0 | | buy
+buy a development card | 1 | | buy
+i play a knight | 2 | | knight
+year of plenty, ore and wheat | 3 | | plenty 1ore+1wheat
+monopoly on wheat | 0 | | mono wheat
+road building | 1 | | roads
+robber on the wheat, stealing from sam | 0 | | rob wheat @Sam
+i put the robber on the ten ore | 1 | | rob ore 10
+stealing from jo | 2 | | rob @Jo
+i discard three sheep and a wood | 3 | | drop 3sheep+1wood
+i'm done | 0 | | end
+your turn | 1 | | end
+i rolled a nine, i'll build a settlement and end my turn | 2 | | roll 9; build settlement; end
+how many cards do you have | 3 | |
+i have ten cards | 0 | |
+you should trade more | 1 | |
+where's the robber | 2 | |
+the longest road is mine | 3 | |
+i wish i had a six | 0 | |
+that was a bad roll | 1 | |
+he always rolls sevens | 2 | |
+who needs a drink | 3 | |
