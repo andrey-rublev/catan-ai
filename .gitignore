@@ -13,3 +13,4 @@ catan.egg-info/
 /build/
 /dist/
 /packaging/*.spec
+catan/rl/native_rollout.dll
