@@ -6,6 +6,7 @@ One of ours plays three copies of the bot, so an equal player would win 25%. Pla
 | Ours | Three of | Wins | Rate | 95% range |
 | --- | --- | --- | --- | --- |
 | Expert | JSettlers SMART | 255/400 | 63.8% | 58.9-68.3% |
+| Medium | JSettlers SMART | 95/200 | 47.5% | 40.7-54.4% |
 | Expert | Catanatron AlphaBeta, depth 2 | 284/400 | 71.0% | 66.4-75.2% |
 | Hard | Catanatron AlphaBeta, depth 2 | 270/400 | 67.5% | 62.8-71.9% |
 | Expert | Catanatron ValueFunction | 316/400 | 79.0% | 74.7-82.7% |
