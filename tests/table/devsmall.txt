@@ -1,0 +1,21 @@
+# Table chatter for tuning the microphone path: none of these is a move.
+did you see the game last night | 0 | |
+could you pass me the chips please | 1 | |
+i think it's going to rain tomorrow | 2 | |
+who wants another drink | 3 | |
+my phone is about to die | 0 | |
+that was a really long day at work | 1 | |
+we should play this more often | 2 | |
+hang on, i need to use the bathroom | 3 | |
+how is your sister doing | 0 | |
+you always win this game | 1 | |
+i can't believe you did that | 2 | |
+the pizza will be here in twenty minutes | 3 | |
+wait whose turn is it | 0 | |
+can somebody turn the music down | 1 | |
+i have no idea what to do | 2 | |
+you are so lucky tonight | 3 | |
+let me think about it for a second | 0 | |
+that spot was mine | 1 | |
+have you been to that new restaurant | 2 | |
+don't knock over the pieces | 3 | |
