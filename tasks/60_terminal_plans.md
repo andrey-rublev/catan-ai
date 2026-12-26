@@ -61,3 +61,11 @@ for the second probe (still 2645000000000), smoke and PC run. Reserve
 2644000006000 for timing the final implementation. All other rules
 stand. The PC screen tests the cost of this reduction against the
 actual named champion.
+
+## Smoke only
+
+The first smoke took 132 seconds under load. Reserve 2643000010000
+with the same offsets for the shorter smoke. Still use two boards per
+stage. For the screen and match use one seat per board, covering all
+four seats across the two stages. Smoke cannot pass. No changes to
+selection, screen or match in production.
