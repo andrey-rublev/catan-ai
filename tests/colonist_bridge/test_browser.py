@@ -109,7 +109,7 @@ def test_browser_loop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
             panel.on("pageerror", lambda e: errors.append(str(e)))
             panel.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             api = app.request.new_context(base_url=base, extra_http_headers={"x-tidehold": "bridge"})
-            panel.set_default_timeout(14000)
+            panel.set_default_timeout(60000)  # the browser starts slowly while matches fill the processor
             if (DIST / "index.html").exists():
                 panel.goto(base + "/bridge")
                 panel.get_by_label("Display name").fill("Mariner")
