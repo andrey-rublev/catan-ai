@@ -179,6 +179,8 @@ def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed:
         if state.get("scores"):
             break
         last = state["rev"]
+        # The browser reports a message before the page shows it.
+        loc(f".game[data-rev='{last}']").wait_for()
         if not reloaded and state["turn"] >= 25:
             frames.clear()
             page.reload()
