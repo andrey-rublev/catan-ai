@@ -4,7 +4,8 @@ from typing import Sequence, TypeVar
 
 import numpy as np
 
-from catan.engine import ACTION_SPACE_SIZE, Phase, PublicView
+from catan.bots import HeuristicBot
+from catan.engine import ACTION_SPACE_SIZE, Game, Phase, PublicView
 from catan.engine.actions import SETTLEMENT
 from . import native
 from .draft import opening_scores
@@ -51,6 +52,46 @@ def _widen(view: PublicView, moves: Sequence[int], shortlist: np.ndarray) -> np.
     remaining = sorted((i for i in range(len(moves)) if i not in shortlist),
                        key=production, reverse=True)
     return np.asarray([*shortlist, *remaining[:3]])
+
+
+class Drafts:
+    """Setup moves the simulated players of one bot have already chosen on one board.
+
+    Such a player sees only the public position and its own hand, and starts from its own fixed seed, so the same position
+    always gets the same move. Forecasts reach the same positions many times.
+    """
+
+    def __init__(self, bot: SearchBot, view: PublicView):
+        self.settings = self._settings(bot, view)
+        self.moves: dict[tuple, int] = {}
+
+    @staticmethod
+    def _settings(bot: SearchBot, view: PublicView) -> tuple:
+        return view.board, bot.weights, bot.config, bot.joint, bot.fast, view.num_players
+
+    @classmethod
+    def of(cls, bot: SearchBot, view: PublicView) -> "Drafts":
+        """The bot's own, or fresh ones if its settings or the board changed."""
+        drafts = bot.drafts
+        if drafts is None or any(a is not b for a, b in zip(drafts.settings, cls._settings(bot, view))):
+            drafts = bot.drafts = cls(bot, view)
+        return drafts
+
+    def step(self, game: Game, actor: SearchBot | HeuristicBot, role: str) -> int:
+        """Play the move of ``actor``, who fills ``role`` in the forecast."""
+        if role == "heuristic" and type(actor) is not HeuristicBot:  # may choose differently each time
+            move = actor.act(game, game.legal_actions())
+            game.step(move)
+            return move
+        s = game.state
+        p = s.current_player
+        key = (role, s.phase, s.setup_index, s.setup_vertex, *s.owners, *s.roads, *s.bank, *s.resources[p],
+               *map(sum, s.resources))
+        move = self.moves.get(key)
+        if move is None:
+            move = self.moves[key] = actor.act(game, game.legal_actions())
+        game.step(move)
+        return move
 
 
 class _ReplyBot(SearchBot):
@@ -114,6 +155,7 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
     samples = (bot.joint.reply_paths if bot.joint else 3) if reply else budget
     estimates = np.zeros(len(shortlist))
     planner = SearchBot(bot.weights, SearchConfig(draft=True))
+    drafts = bot.drafts if reply and bot.drafts else Drafts.of(bot, view)
     if distilled:
         from .distilled_rival import DistilledBot
         opponent = DistilledBot(bot.weights, SearchConfig(draft=True))
@@ -125,6 +167,8 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                                 adaptive=True, endgame=True, reply_sites=bot.joint.reply_sites,
                                 reply_paths=bot.joint.reply_paths)
         opponent = _ReplyBot(bot.weights, inner)
+        if bot.fast.__dict__ == opponent.fast.__dict__:  # The opponent's forecasts use the same simulated players.
+            opponent.drafts = drafts
     leaves, indices = [], []
     compiled = balanced and native.ready(bot)
     # Once seated, condition only on the current public snapshot. Future
@@ -145,10 +189,8 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                     while True:
                         returning = (draft.current_player == p
                                      and draft.state.phase == Phase.SETUP_SETTLEMENT)
-                        actor = planner if distilled and draft.current_player == p else opponent
-                        action = actor.act(draft, draft.legal_actions())
-                        actions.append(action)
-                        draft.step(action)
+                        own = distilled and draft.current_player == p
+                        actions.append(drafts.step(draft, *((planner, "planner") if own else (opponent, "opponent"))))
                         if returning:
                             break
                     prefixes[j] = actions
@@ -156,20 +198,13 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                     for action in prefixes[j]:
                         draft.step(action)
             while draft.state.turn == 0:
-                actor = planner if draft.current_player == p else rival
-                draft.step(actor.act(draft, draft.legal_actions()))
+                own = rival is planner or draft.current_player == p
+                drafts.step(draft, *((planner, "planner") if own else (rival, "heuristic")))
             if compiled:
-                sim, deck = draft.clone(), draft.state.dev_deck
-                for path, seed in zip(paths, seeds):
-                    sim.state.rng.seed(seed)
-                    sim.state.dev_deck = deck.copy()
-                    sim.state.rng.shuffle(sim.state.dev_deck)
-                    _, (winner,), rows = native.rollouts(sim, [((), False)], sim.state.rng.getstate(), path, p, 13 + p)
-                    if winner == -2:
-                        indices.append(j)
-                        leaves.extend(rows)
-                    else:
-                        estimates[j] += winner == p
+                winners, rows = native.scripted(draft, seeds, paths[:samples], p, 13 + p)
+                indices += [j] * len(rows)
+                leaves.extend(rows)
+                estimates[j] += winners.count(p)
                 continue
             for k, seed in enumerate(seeds):
                 sim = draft.clone()

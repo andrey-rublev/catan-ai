@@ -582,10 +582,9 @@ API int rollouts(const int8_t *packed, int turn, int max_turns, const Island *is
 }
 
 /* ---- determinize() ---- */
-static void seed_128(Twister *r, Twister *from) { /* r.seed(from.getrandbits(128)) */
-    uint32_t key[4], *m = r->mt;
+static void seed_key(Twister *r, const uint32_t *key) { /* r.seed(n) for 128 bits, lowest word first */
+    uint32_t *m = r->mt;
     int length = 4, i = 1, j = 0;
-    for (int k = 0; k < 4; k++) key[k] = draw(from);
     while (length > 1 && !key[length - 1]) length--;
     m[0] = 19650218u;
     for (int k = 1; k < 624; k++) m[k] = 1812433253u * (m[k - 1] ^ (m[k - 1] >> 30)) + (uint32_t)k;
@@ -601,8 +600,35 @@ static void seed_128(Twister *r, Twister *from) { /* r.seed(from.getrandbits(128
     m[0] = 0x80000000u;
     r->at = 624;
 }
+static void seed_128(Twister *r, Twister *from) { /* r.seed(from.getrandbits(128)) */
+    uint32_t key[4];
+    for (int k = 0; k < 4; k++) key[k] = draw(from);
+    seed_key(r, key);
+}
 static void shuffle(Twister *r, int8_t *cards, int n) {
     for (int i = n - 1; i > 0; i--) { int j = below(r, i + 1); int8_t x = cards[i]; cards[i] = cards[j], cards[j] = x; }
+}
+/* One world after the draft, once per path: a seed that orders the deck and then the steals, and `length` scripted rolls. */
+API int scripted_rollouts(const int8_t *packed, int turn, int max_turns, const Island *island, const float *land, int paths,
+                          const uint32_t *keys, const int8_t *scripts, int length, int p, int end, int32_t *winners,
+                          float *features) {
+    const int16_t no_moves[1] = {0};
+    const int32_t starts[2] = {0, 0}, seat = p;
+    const uint8_t closes[1] = {0};
+    Plan x = {island, land, 1, p, end, 1, 0, no_moves, starts, &seat, closes};
+    State world;
+    Twister steals;
+    int rows = 0;
+    int32_t same;
+    memcpy(&world.s, packed, sizeof world.s);
+    world.turn = turn, world.max_turns = max_turns;
+    for (int k = 0; k < paths; k++) {
+        State dealt = world;
+        seed_key(&steals, keys + 4 * k);
+        shuffle(&steals, dealt.s.deck, dealt.s.deck_size);
+        rows += play_world(&dealt, &x, &steals, 0, scripts + (size_t)length * k, &same, winners + k, features + (size_t)INPUTS * rows);
+    }
+    return rows;
 }
 /* `known` holds the public state and p's own cards, with empty hands for the others. */
 typedef struct { int8_t hands[N], cards[N], visible[N]; } Counts;
