@@ -245,7 +245,8 @@ export function TableSetup({
           ].slice(0, 4),
         )
         setCount(Math.max(2, known.length))
-        setPieces({ ...seen.pieces, robber: seen.robber })
+        const { owners, buildings, roads } = seen.pieces
+        setPieces({ owners, buildings, roads, robber: seen.robber })
         setRunning(true)
       }
     } catch (e) {
@@ -617,6 +618,16 @@ export function TableSetup({
                         setColors(
                           other >= 0 ? next.with(other, colors[i]) : next,
                         )
+                        if (other >= 0 && other < count) {
+                          // Pieces already on the island keep their color, so they change hands.
+                          const swap = (o: number) =>
+                            o === i ? other : o === other ? i : o
+                          setPieces({
+                            ...pieces,
+                            owners: pieces.owners.map(swap),
+                            roads: pieces.roads.map(swap),
+                          })
+                        }
                       }}
                     >
                       {Object.keys(paints).map((c) => (

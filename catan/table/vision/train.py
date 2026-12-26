@@ -210,7 +210,7 @@ def train(task: str, folder: Path, epochs: int, batch: int, workers: int, lr: fl
           limit: int | None = None) -> None:
     torch.backends.cudnn.benchmark = True
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    net = getattr(nets, task)().to(device, memory_format=torch.channels_last)
+    net = getattr(nets, task)().to(device)
     if resume:
         net.load_state_dict(torch.load(resume, map_location=device, weights_only=True))
     files = Photos(folder, task, limit=limit)
@@ -229,7 +229,7 @@ def train(task: str, folder: Path, epochs: int, batch: int, workers: int, lr: fl
             y = {k: v.to(device, non_blocking=True) for k, v in y.items()} if isinstance(y, dict) else y.to(device)
             if task == "dice":
                 x, y = x.flatten(0, 1), y.flatten()
-            x = paint(x, True).to(memory_format=torch.channels_last)
+            x = paint(x, True)
             with torch.autocast(device, torch.float16, enabled=device == "cuda"):
                 z = net(x)
             if task == "locator":

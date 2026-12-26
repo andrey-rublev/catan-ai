@@ -145,7 +145,8 @@ def read_island(data: bytes) -> dict:
     except read.Missing as error:
         raise HTTPException(503, str(error))
     if reading is None:
-        raise HTTPException(422, "I cannot find a whole island in that photo. Try from higher up, with every tile in the picture.")
+        return dict(refused=dict(status="impossible", field="", options=[], reason=(
+            "I cannot find a whole island in that photo. Try from higher up, with every tile in the picture.")))
     guess = read.island(reading)
     colors = read.colors_seen(reading)
     seats = [c for c, _ in colors[:4]]
