@@ -60,6 +60,7 @@ def _open(path: Path) -> ctypes.CDLL | None:
     i, at = ctypes.c_int, ctypes.c_void_p
     lib.rollouts.argtypes = [at, i, i, at, at, at, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, i, at, at, at]
     lib.dealt_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, at, at, ctypes.c_char_p, i, i, i, at, at, at]
+    lib.scripted_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, i, i, at, at]
     lib.reach.argtypes = [at, i, i, at, at, at, at, i, i, i, at, at, at]
     return lib
 
@@ -157,15 +158,40 @@ def rollouts(world: Game, arms: Sequence[Arm], steals: tuple, dice: tuple | list
     packed, steal_state = _pack_state(s), _stream(steals)
     scripted = isinstance(dice, list)
     if scripted:
-        last = end + (p - s.turn_player - end + s.turn) % 4  # p's first turn at or after ``end``
-        if len(dice) <= last - s.turn or min(dice) < 0 or max(dice) > 35:
-            raise ValueError("Too few dice, or not an index into the 36 rolls")
+        _check_script(s, dice, p, end)
     source = array("b", dice) if scripted else _stream(dice)
     x = _Arms(arms, seats=len(seats))
     rows = _LIB.rollouts(_at(packed), s.turn, s.max_turns, _at(island), land.ctypes.data, _at(steal_state),
                          None if scripted else _at(source), _at(source) if scripted else None, *x.lines(), p, end,
                          len(seats), _at(seats), merge, *x.answers())
     return x.same.tolist(), x.winners.tolist(), x.features[:rows]
+
+
+def _check_script(s: State, dice: Sequence[int], p: int, end: int) -> None:
+    last = end + (p - s.turn_player - end + s.turn) % 4  # p's first turn at or after ``end``
+    if len(dice) <= last - s.turn or min(dice) < 0 or max(dice) > 35:
+        raise ValueError("Too few dice, or not an index into the 36 rolls")
+
+
+def scripted(world: Game, seeds: Sequence[int], paths: Sequence[list[int]], p: int,
+             end: int) -> tuple[list[int], np.ndarray]:
+    """Finish one world after setup once per path, as ``SearchBot._advance`` would.
+
+    Each 128-bit seed restarts the world's generator, which then shuffles the deck. Returns the winner of each path, -2 for a
+    game still open, and one row of features for seat ``p`` per open game.
+    """
+    s, count, length = world.state, len(seeds), len(paths[0])
+    if len(paths) != count or any(len(path) != length for path in paths):
+        raise ValueError("Expected one equally long path per seed")
+    for path in paths:
+        _check_script(s, path, p, end)
+    island, land = _island(s.board)
+    packed, script = _pack_state(s), array("b", [x for path in paths for x in path])
+    keys = array("I", b"".join(seed.to_bytes(16, "little") for seed in seeds))
+    winners, features = array("i", bytes(4 * count)), np.empty((count, INPUT_SIZE), np.float32)
+    rows = _LIB.scripted_rollouts(_at(packed), s.turn, s.max_turns, _at(island), land.ctypes.data, count, _at(keys),
+                                  _at(script), length, p, end, _at(winners), features.ctypes.data)
+    return winners.tolist(), features[:rows]
 
 
 def sampled(view: PublicView, arms: Sequence[Arm], worlds: int, rng: Random, end: int, *,

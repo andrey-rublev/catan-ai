@@ -1,10 +1,11 @@
 """Vectorized opening forecasts over legal vertex pairs, independent of hidden state."""
-from typing import Sequence
+from functools import lru_cache
+from typing import NamedTuple, Sequence
 
 import numpy as np
 
-from catan.engine import PublicView
-from .search import _income
+from catan.engine import Board, PublicView
+from .search import _pips
 
 
 def _economy(total: np.ndarray, right: np.ndarray, generic: np.ndarray,
@@ -31,11 +32,23 @@ def opening(view: PublicView, moves: Sequence[int], prior: dict[int, float],
     return moves[int(scores.argmax())]
 
 
-def opening_scores(view: PublicView, moves: Sequence[int], prior: dict[int, float],
-                   *, economy: bool = False, connect: bool = False) -> np.ndarray:
-    vertices = np.asarray(moves) - 77
-    income = np.array([_income(view, i) for i in range(54)])
-    ports = np.array(view.board.vertex_harbor)
+class _Tables(NamedTuple):
+    """What every forecast on a board starts from, by vertex pair (first pick, return pick) or by vertex. Read only."""
+    total: np.ndarray
+    right: np.ndarray
+    generic: np.ndarray
+    match: np.ndarray
+    value: np.ndarray
+    allowed: np.ndarray
+    baseline: np.ndarray
+    first_score: np.ndarray
+    second: np.ndarray
+
+
+@lru_cache(maxsize=16)
+def _tables(board: Board) -> _Tables:
+    income = np.array([_pips(board, i) for i in range(54)])
+    ports = np.array(board.vertex_harbor)
     left, right = income[:, None], income[None]
     total = left + right
     generic = (ports[:, None] == 5) | (ports[None] == 5)
@@ -48,9 +61,32 @@ def opening_scores(view: PublicView, moves: Sequence[int], prior: dict[int, floa
     value += (match * np.maximum(total - 2, 0)).sum(-1) * .8 + 2.3 * generic
     value += .65 * ((right > 0) @ weights)
     value += .6 * np.minimum(total.min(-1), 2)
+
+    allowed = ~np.eye(54, dtype=bool)
+    for i, neighbors in enumerate(board.vertex_neighbors):
+        allowed[i, list(neighbors)] = False
+    baseline = (np.minimum(total, 5) + .45 * np.maximum(total - 5, 0)
+                + .5 * (right > 0)) @ [.78, .78, 1.05, 1.45, 1.55]
+    baseline += .65 * (match * np.maximum(total - 2, 0)).sum(-1) + 1.8 * generic
+    site = income @ [1., 1., .96, 1.24, 1.22] + .7 * (income > 0).sum(-1)
+    site += 2.4 * (ports == 5)
+    first_score = site + 2.2 * (income > 0).sum(-1) + .45 * (specific * income).sum(-1)
+    second = site + ((right > 0) * (2.2 / (1 + left))).sum(-1)
+    second += .45 * (specific[None] * total).sum(-1)
+    tables = _Tables(total, right, generic, match, value, allowed, baseline, first_score, second)
+    for table in tables:
+        table.setflags(write=False)
+    return tables
+
+
+def opening_scores(view: PublicView, moves: Sequence[int], prior: dict[int, float],
+                   *, economy: bool = False, connect: bool = False) -> np.ndarray:
+    vertices = np.asarray(moves) - 77
+    total, right, generic, match, value, allowed, baseline, first_score, second = _tables(view.board)
     if economy:
         value = .22 * value + .88 * _economy(total, right, generic, match)
     if connect:
+        value = value.copy()
         from .routes import distances
         # A pair producing both road inputs can race for expansion. The first
         # road is fixed by our return pick, so use its actual endpoint then.
@@ -72,17 +108,6 @@ def opening_scores(view: PublicView, moves: Sequence[int], prior: dict[int, floa
 
     available = np.zeros(54, bool)
     available[vertices] = True
-    allowed = ~np.eye(54, dtype=bool)
-    for i, neighbors in enumerate(view.board.vertex_neighbors):
-        allowed[i, list(neighbors)] = False
-    baseline = (np.minimum(total, 5) + .45 * np.maximum(total - 5, 0)
-                + .5 * (right > 0)) @ [.78, .78, 1.05, 1.45, 1.55]
-    baseline += .65 * (match * np.maximum(total - 2, 0)).sum(-1) + 1.8 * generic
-    site = income @ [1., 1., .96, 1.24, 1.22] + .7 * (income > 0).sum(-1)
-    site += 2.4 * (ports == 5)
-    first_score = site + 2.2 * (income > 0).sum(-1) + .45 * (specific * income).sum(-1)
-    second = site + ((right > 0) * (2.2 / (1 + left))).sum(-1)
-    second += .45 * (specific[None] * total).sum(-1)
     seats = range(view.player + 1, 4)
 
     def forecast(paired: bool) -> np.ndarray:

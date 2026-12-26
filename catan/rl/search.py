@@ -5,15 +5,18 @@ from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path
 from random import Random
-from typing import Literal, Sequence
+from typing import TYPE_CHECKING, Literal, Sequence
 
 import numpy as np
 
 from catan.bots import HeuristicBot
-from catan.engine import Game, Phase, PublicView, State, actions as A
+from catan.engine import Board, Game, Phase, PublicView, State, actions as A
 from .robber_pressure import MODES, PressureMode, redirect
 from .encode import TO_ENGINE, encode
 from .rollout import Weights, predict
+
+if TYPE_CHECKING:
+    from .forecast import Drafts
 
 
 @dataclass(frozen=True)
@@ -229,7 +232,10 @@ def determinize(view: PublicView, rng: Random, *, like: Game | None = None) -> G
 
 
 def _income(view: PublicView, vertex: int) -> tuple[int, ...]:
-    board = view.board
+    return _pips(view.board, vertex)
+
+
+def _pips(board: Board, vertex: int) -> tuple[int, ...]:
     pips = [0] * 5
     for tile in board.vertex_tiles[vertex]:
         r = board.resources[tile]
@@ -277,6 +283,7 @@ class SearchBot:
         # Judges where opening forecasts end, if not self.weights. The draft inside a forecast keeps self.weights.
         self.forecast_values: Weights | None = None
         self.opener: SearchBot | None = None
+        self.drafts: Drafts | None = None  # what forecasts of the current board remember
         if values is not None:
             self.use_values(values)
 

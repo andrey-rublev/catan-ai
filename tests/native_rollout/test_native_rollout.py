@@ -175,6 +175,7 @@ def test_openings_with_scripted_dice_match_python(monkeypatch):
             moves, estimates = game.legal_actions(), []
             for lib in (native._LIB, None):
                 kept.clear()
+                bot.drafts = None  # or the second pass would skip the forecasts inside a forecast
                 with monkeypatch.context() as patch:
                     patch.setattr(native, "_LIB", lib)
                     move = bot.act(game, moves)
