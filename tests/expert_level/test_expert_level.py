@@ -7,13 +7,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from catan.engine import Game
+from catan.engine import Game, actions as A
+from catan.rl import native
+from catan.rl.trading import room_moves
 from catan.server import policies
 from catan.server.policies import EXPERT, Policy
 from catan.server.room import Config, Room
 
 ROOT = Path(__file__).resolve().parents[2]
 CHAMPION = ROOT / "checkpoints" / "v11a-turns" / "hard.npz"
+HARD = ROOT / "checkpoints" / "v11a-both" / "hard.npz"
 installed = pytest.mark.skipif(not CHAMPION.exists(), reason="needs v11a-turns")
 
 
@@ -22,7 +25,6 @@ installed = pytest.mark.skipif(not CHAMPION.exists(), reason="needs v11a-turns")
 def test_plays_the_measured_moves(backend: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sys.path.insert(0, str(ROOT / "tools"))
     import deep_turns as deep
-    from catan.rl.trading import room_moves
 
     file = CHAMPION if backend == "portable" else CHAMPION.with_name("best.pt")
     if backend == "torch":
@@ -30,20 +32,57 @@ def test_plays_the_measured_moves(backend: str, monkeypatch: pytest.MonkeyPatch)
         if not file.exists():
             pytest.skip("needs best.pt")
     monkeypatch.setattr(policies, "candidates", lambda path=None: iter([file]))
-    expert, hard = Policy("expert", None, trades=True), Policy("neural", None, trades=True)
+    expert, hard = Policy("expert", None), Policy("neural", None)
     assert (expert.kind, expert.backend, expert.search) == ("expert", backend, True)
     plain, deeper = asdict(hard.bot.planner.config), asdict(expert.bot.planner.config)
     assert deeper == plain | EXPERT and plain != deeper
 
     measured, fast, checked = deep.trader("huge"), deep.trader("fast"), 0
     measured.cache.clear(), fast.cache.clear()
-    game = Game.new(4, seed=2_569_000_000_101, player_trades=True)
+    game = Game.new(4, seed=2_569_000_000_101)
     while checked < 12:
         moves = room_moves(game)
         if len(moves) > 1 and game.state.turn > 20:
             assert expert.choose(game) == measured.act(game, moves)
             checked += 1
         game.step(moves[0] if len(moves) == 1 else fast.act(game, moves))
+
+
+@pytest.mark.skipif(not HARD.exists() or native._LIB is None, reason="needs the Hard AI and the compiled library")
+@pytest.mark.parametrize("backend", ["torch", "portable"])
+def test_searches_its_own_offers_when_players_trade(backend: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bot that won the match in docs/offers.md, move for move."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import offers
+
+    file = HARD if backend == "portable" else HARD.with_name("best.pt")
+    if backend == "torch":
+        pytest.importorskip("torch")
+        if not file.exists():
+            pytest.skip("needs best.pt")
+    monkeypatch.setattr(policies, "candidates", lambda path=None: iter([file]))
+    expert, measured, checked = Policy("expert", None, trades=True), offers.trader("guesses"), 0
+    assert (expert.kind, expert.backend) == ("expert", backend)
+    measured.cache.clear(), offers.hard().cache.clear()
+    game = Game.new(4, seed=2_722_000_000_010, player_trades=True)
+    made = 0
+    while checked < 25 or not made:
+        moves = room_moves(game)
+        if len(moves) > 1 and game.state.turn > 12 and game.state.turn_player == 0 == game.current_player:
+            move = measured.act(game, moves)
+            assert expert.choose(game) == move
+            checked, made = checked + 1, made + (move >= A.OFFER)
+        else:
+            move = moves[0] if len(moves) == 1 else offers.hard().act(game, moves)
+        game.step(move)
+
+
+@installed
+def test_plays_as_hard_without_the_compiled_library(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(policies, "candidates", lambda path=None: iter([CHAMPION]))
+    monkeypatch.setattr(native, "_LIB", None)
+    assert Policy("expert", None, trades=True).kind == "neural"
+    assert Policy("expert", None).kind == "expert"
 
 
 def test_a_model_without_whole_turns_plays_as_hard(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -17,7 +17,8 @@ CHECKPOINTS = (Path(__file__).resolve().parents[2] / "checkpoints"
 Seat = Literal["human", "random", "heuristic", "neural", "expert", "city", "road", "army", "port", "raider"]
 
 TRAINED = ("neural", "expert")
-# Expert is Hard with a larger budget for comparing whole turns, too slow for Hard's 50 ms (docs/deep_turns.md).
+# With player trades, Expert is Hard with a search for its own offers, too slow for Hard's 50 ms (docs/offers.md).
+# Without them it is Hard with a larger budget for comparing whole turns (docs/deep_turns.md).
 EXPERT = dict(plan_limit=400, plan_keep=16, plan_worlds=16, plan_final=64)
 
 
@@ -120,10 +121,18 @@ class Policy:
     def _deepen(self) -> None:
         from catan.rl.search import TurnSearch
         planner = getattr(self.bot, "planner", None)
-        if planner is not None and isinstance(planner.config, TurnSearch):
-            planner.config = replace(planner.config, **EXPERT)
-        else:
+        trader = getattr(self.bot, "negotiating", None) or getattr(self.bot, "trader", None)
+        if planner is None or not isinstance(planner.config, TurnSearch):
             self.kind = "neural"  # This model compares no whole turns, so it plays as Hard.
+        elif self.trades and getattr(trader, "negotiator", None):
+            from catan.rl import native
+            from catan.rl.offers import search_offers
+            if native.ready(planner):
+                search_offers(trader)
+            else:
+                self.kind = "neural"  # Without the compiled library the search would be far too slow.
+        else:
+            planner.config = replace(planner.config, **EXPERT)
 
     def load_portable(self) -> None:
         self._load(p for p in candidates() if p.suffix == ".npz")

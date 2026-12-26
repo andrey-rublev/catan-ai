@@ -9,7 +9,8 @@ boards x 4 seats (seeds from 2,670,000,000,000, spent). The bar, fixed before th
 | `slow`: four times the rollouts, much more careful openings | 627/2,400 = 26.1% | 24.4-27.9% | 260 ms | 2.1 s |
 
 Neither passed. `slow` won 1.2 +- 1.7 points more than `today` on the same boards, which may be chance, so it did not replace Expert and is not to be rerun.
-The app now says that Expert won no more than Hard, and both count the same in the rating. Expert needs an advantage of another kind, not more time.
+More time was the wrong advantage. Later that day Expert got another one, a search for its own trade offers, and won 30.7% against three Hard AIs
+([offers.md](offers.md)). The budget on this page is now used only when player trades are off.
 The times are from three games on a laptop that was also doing other work.
 
 **Since 2026-12-26 Hard is v11a-both**, which compares whole turns on the `deep` budget (400, 12, 12, 48), close to `huge`. Everything below was measured
@@ -42,11 +43,11 @@ against three with `huge`. It won 615 of 2,400, 25.6% (23.9-27.4%), below the 26
 
 ## In the app
 
-- `Policy("expert")` in `catan/server/policies.py` loads the same model as Hard and applies `EXPERT`. The match reads its budget from there too.
+- `Policy("expert")` in `catan/server/policies.py` loads the same model as Hard. It applies `EXPERT` when player trades are off, and searches its own offers when they are on.
 - It follows `HARD_ORDER`, so a new Hard AI also changes Expert. The match above holds for v11a-turns only. Play it again after an install.
 - Expert needs four seats. Without a usable model it plays as Medium. A model that compares no whole turns plays as Hard. Players marks both as a fallback.
 - The coach and the game review still use Hard.
-- In the profile Expert counts the same as Hard: a win adds 24 points and a loss subtracts 8.
+- In the profile a win against Expert adds 28 points and a loss subtracts 8.
 
 | Lobby | On a phone | Bot guide |
 | --- | --- | --- |
