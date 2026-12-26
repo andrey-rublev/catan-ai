@@ -4,7 +4,9 @@ JSettlers (github.com/jdmonin/JSettlers2, GPL-3.0) is not part of this repositor
 among its robots. At each decision the public position and our own cards are rebuilt in our engine, our AI answers there and the
 move goes back. Our legal roads and settlements must equal the server's list, or the game stops with an error.
 
-House rules of that server, the same for every seat: the bank never runs out, and player trades are switched off here.
+House rules of that server, the same for every seat: the bank never runs out. Player trades are off unless --trades is given. Then
+an offer goes to whoever accepts first. We answer offers of one or two cards of one kind for the same, the only ones our AI knows,
+and decline the rest.
 
     python tools/rivals/jsettlers_match.py --java java --jar jsettlers-2.6.10-full.jar --classes bridge --games 400 --out runs/rivals
 """
@@ -26,6 +28,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "rivals")]
 
 from catan.engine import Game, Phase, State, actions as A
 from catan.engine.board import GENERIC
+from catan.engine.state import Exchange
+from catan.rl.trade_search_value import paired
 from common import MAX_TURNS, Island, brain, wilson
 
 CORNERS = ((0, -2), (1, -1), (1, 1), (0, 2), (-1, 1), (-1, -1))  # clockwise from the top, as theirs
@@ -62,10 +66,10 @@ class Layout(Island):
         self.road = {i: e for e, i in self.edge.items()}
 
 
-def position(q, island: Layout) -> Game:
+def position(q, island: Layout, trades: bool = False) -> Game:
     """Seats are counted from the first player, as in our engine. Rivals' cards are placeholders that only their number is read from."""
     seat = lambda pn: (pn - q["first"]) % 4 if pn >= 0 else None
-    s = State(island.board, 4, random.Random(0), MAX_TURNS)
+    s = State(island.board, 4, random.Random(0), MAX_TURNS, player_trades=trades)
     me = seat(q["us"])
     s.current_player, s.turn_player = me, seat(q["current"])
     s.bank = [19 - q["held"][THEIRS[r] - 1] for r in range(5)]
@@ -94,9 +98,12 @@ def position(q, island: Layout) -> Game:
             s.setup_vertex = island.vertex[q["last"]]
         return Game(s)
     s.setup_index, s.turn = 8, min(MAX_TURNS - 1, max(1, q["turn"] - q["setup_turns"]))
-    s.bought_this_turn = list(q["fresh"]) + [0]  # new point cards matter to nobody
+    s.bought_this_turn = [*q["fresh"], 0] if q["us"] == q["current"] else [0] * 5  # new point cards matter to nobody
     s.dev_played = q["played"]
-    s.dice_roll = 7 if q["rolled"] or state == DISCARDS else 0
+    s.dice_roll = 7 if q["rolled"] or state == DISCARDS or s.turn_player != me else 0
+    s.offers = tuple(q.get("offers", ()))
+    if q.get("dealt"):
+        s.last_trade = Exchange(s.turn, me, (me + 1) % 4, s.offers[-1])  # only the turn is read from it
     if state == ROLL:
         s.phase = Phase.PRE_ROLL
     elif state == PLAY:
@@ -119,8 +126,53 @@ def counts(cards) -> str:
     return " ".join(map(str, out))
 
 
-def answer(q, island: Layout, bot) -> str:
-    game = position(q, island)
+def bundle(cards) -> int | None:
+    """Our number for these cards, or None if they are not one or two of one kind."""
+    kinds = [(OURS[i + 1], n) for i, n in enumerate(cards) if n]
+    return kinds[0][0] + 5 * (kinds[0][1] - 1) if len(kinds) == 1 and kinds[0][1] <= 2 else None
+
+
+def weigh(q, island: Layout, bot, tally: dict) -> str:
+    """Take or leave the offers of others: one in a rival's turn, or their answers to our own offer."""
+    ours = "counters" in q
+    proposals = q["counters"] if ours else [[q["current"], *q["offer"]]]
+    best, choice = 0., "decline"
+    for pn, give, get in proposals:
+        name = "counter" if ours else "asked"
+        tally[name] = tally.get(name, 0) + 1
+        give, get = bundle(give), bundle(get)
+        if give is None or get is None or give % 5 == get % 5:
+            tally["unknown"] = tally.get("unknown", 0) + 1
+            continue
+        game = position(q, island, trades=True)
+        s = game.state
+        me, seat = s.current_player, (pn - q["first"]) % 4
+        (r, n), (t, m) = A.bundle(give), A.bundle(get)
+        if s.resources[me][t] < m or 19 - s.bank[r] - s.resources[me][r] < n:
+            continue
+        # In our own turn a rival's proposal is our offer of the reverse, which that rival has accepted.
+        s.pending_offer = A.encode(A.Action(A.ActionType.OFFER, *((get, give) if ours else (give, get))))
+        if not ours:
+            if bot.act(game, game.legal_actions()) == A.ACCEPT:
+                choice = f"accept {pn}"
+        elif hasattr(bot, "trader"):
+            s.accepted = (seat,)
+            c, view = bot.trader.negotiator.policy, s.public_view(me)
+            if view.visible_vp[seat] < c.limit:  # as strict as with any other offer that is not ours
+                gain, rival = paired(bot.planner, view, c.worlds)[seat]
+                score = gain - c.margin - (c.risk + c.danger * max(0, view.visible_vp[seat] - view.my_vp)) * max(0., rival)
+                if score > best:
+                    best, choice = score, f"accept {pn}"
+    if choice != "decline":
+        tally["took"] = tally.get("took", 0) + 1
+    return choice
+
+
+def answer(q, island: Layout, bot, trades: bool = False, tally: dict | None = None) -> str:
+    tally = {} if tally is None else tally
+    if "offer" in q or "counters" in q:
+        return weigh(q, island, bot, tally)
+    game = position(q, island, trades)
     s, K = game.state, A.ActionType
     choose = lambda moves: moves[0] if len(moves) == 1 else bot.act(game, moves)
     if s.phase == Phase.DISCARD:
@@ -145,7 +197,10 @@ def answer(q, island: Layout, bot) -> str:
                 full = len(pieces["roads"]) == 15 if first == A.ROAD else len(pieces["settlements"]) == 5
                 if ours or not full:
                     raise ValueError(f"Different sites in state {q['state']}: ours {sorted(ours)}, theirs {sorted(theirs)}")
-    kind, a, b = A.decode(choose(moves))
+    if s.turn <= 12:  # as in our app, offers start after three rounds
+        moves = [m for m in moves if m < A.OFFER]
+    move = choose(moves)
+    kind, a, b = A.decode(move)
     pn = lambda i: -1 if i == -1 else (i + q["first"]) % 4
     if kind == K.BUILD_ROAD:
         return f"road {island.road[a]}"
@@ -155,6 +210,11 @@ def answer(q, island: Layout, bot) -> str:
         return f"city {island.node[a]}"
     if kind == K.MOVE_ROBBER:
         return f"robber {island.name[a]} {pn(b)}"
+    if kind == K.OFFER:
+        q["made"] = move
+        tally["offered"] = tally.get("offered", 0) + 1
+        (r, n), (t, m) = A.bundle(a), A.bundle(b)
+        return f"offer {n} {THEIRS[r]} {m} {THEIRS[t]}"
     if kind == K.TRADE:
         return f"trade {s.trade_rates[s.current_player][a]} {THEIRS[a]} {THEIRS[b]}"
     if kind == K.PLAY_MONOPOLY:
@@ -166,11 +226,12 @@ def answer(q, island: Layout, bot) -> str:
 
 def series(job) -> list[dict]:
     """One server, one game after another."""
-    command, games, level, log = job
-    bot, rows, times, island, setup, moves = brain(level), [], [], None, 0, 0
+    command, games, level, log, trades = job
+    bot, rows, times, island, setup, moves = brain(level, trades), [], [], None, 0, 0
+    turn, offers, tally = None, [], {}
     start = perf_counter()
     with open(log, "w", encoding="utf-8", buffering=1) as noise:
-        server = subprocess.Popen([*command, str(games)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=noise, text=True,
+        server = subprocess.Popen([*command, str(games), *["trades"] * trades], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=noise, text=True,
                                   encoding="utf-8")
         try:
             for line in server.stdout:
@@ -181,20 +242,28 @@ def series(job) -> list[dict]:
                     if q["state"] < ROLL:
                         setup = q["turn"]
                     q["setup_turns"] = setup
+                    if q["turn"] != turn:
+                        turn, offers = q["turn"], []
+                    q["offers"] = offers
                     now = perf_counter()
-                    reply = answer(q, island, bot)
+                    reply = answer(q, island, bot, trades, tally)
                     times.append(perf_counter() - now)
                     moves += 1
+                    if "made" in q:
+                        offers.append(q["made"])
                     server.stdin.write(reply + "\n")
                     server.stdin.flush()
                     noise.write(f"{q['state']} {reply}\n")
+                elif line.startswith("@deal"):
+                    tally["deal"] = tally.get("deal", 0) + 1
                 elif line.startswith("@over "):
                     r = json.loads(line[6:])
                     times.sort()
                     rows.append(dict(won=r["winner"] == r["us"], finished=r["winner"] >= 0, seat=(r["us"] - r["first"]) % 4,
                                      points=r["points"], knights=r["knights"], us=r["us"], turns=r["turns"], decisions=moves, ours=sum(times),
-                                     p95=times[int(.95 * len(times))], most=times[-1], seconds=perf_counter() - start))
+                                     p95=times[int(.95 * len(times))], most=times[-1], seconds=perf_counter() - start, trades=tally))
                     times, island, moves, start = [], None, 0, perf_counter()
+                    turn, offers, tally = None, [], {}
                 elif line.startswith("@fail"):
                     raise RuntimeError(line.strip())
                 else:
@@ -214,20 +283,22 @@ def main() -> None:
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--classes", type=Path, required=True)
     parser.add_argument("--level", choices=("expert", "hard", "medium"), default="expert")
+    parser.add_argument("--trades", action="store_true", help="players may trade with each other")
     parser.add_argument("--games", type=int, default=400)
     parser.add_argument("--batch", type=int, default=5, help="games before a server is replaced")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{args.level}-vs-smart.jsonl"
+    name = f"{args.level}-{'trades' if args.trades else 'smart'}"
+    path = args.out / f"{args.level}-vs-smart{'-trades' * args.trades}.jsonl"
     rows = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
     command = [args.java, "-Djava.awt.headless=true", "-Xmx300m", "-cp", os.pathsep.join(map(str, (args.jar, args.classes))),
                "rivals.RivalServer"]
     left, jobs = args.games - len(rows), []
     while left > 0:
         n = min(args.batch, left)
-        jobs.append((command, n, args.level, str(args.out / f"{args.level}-smart-{len(rows)}-{len(jobs)}.log")))
+        jobs.append((command, n, args.level, str(args.out / f"{name}-{len(rows)}-{len(jobs)}.log"), args.trades))
         left -= n
     failed = 0
     with get_context("spawn").Pool(args.workers, maxtasksperchild=1) as pool, ThreadPoolExecutor(args.workers) as threads:
@@ -244,7 +315,11 @@ def main() -> None:
             print(len(rows), sum(r["won"] for r in rows), flush=True)
     wins, games = sum(r["won"] for r in rows), len(rows)
     if games:
-        print(json.dumps(dict(level=args.level, bot="smart", wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
+        tally = {}
+        for r in rows:
+            for k, n in r.get("trades", {}).items():
+                tally[k] = tally.get(k, 0) + n
+        print(json.dumps(dict(level=args.level, bot="smart", trades=tally, wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
                               failed_servers=failed, unfinished=sum(not r["finished"] for r in rows),
                               seats=[[sum(r["won"] for r in rows if r["seat"] == i), sum(r["seat"] == i for r in rows)]
                                      for i in range(4)], decisions=sum(r["decisions"] for r in rows),

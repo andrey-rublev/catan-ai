@@ -70,10 +70,10 @@ class Island:
 
 
 @lru_cache(None)
-def brain(level: str):
+def brain(level: str, trades: bool = False):
     if level == "medium":
         return HeuristicBot()
-    bot = PortableBot(CHAMPION, trades=False)
+    bot = PortableBot(CHAMPION, trades=trades)
     if level == "expert":
         planner = bot.planner
         planner.config = planner.joint = replace(planner.config, **EXPERT)

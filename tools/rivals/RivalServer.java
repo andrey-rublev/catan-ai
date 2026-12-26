@@ -14,7 +14,10 @@ import soc.util.*;
  * the network. At our seat's decisions the referee's own game is read under its lock and written as one JSON line starting with
  * "@ask"; one line comes back with the move. Rivals' cards are never written, only how many they hold.
  *
- *   java -cp jsettlers.jar;classes rivals.RivalServer GAMES
+ * With trading on, our offers and our answers to theirs go through the same two lines. The server hands a trade to whoever accepts
+ * first. A rival may answer our offer with one of its own, which we may take or leave; we never make such counteroffers ourselves.
+ *
+ *   java -cp jsettlers.jar;classes rivals.RivalServer GAMES [trades]
  */
 public class RivalServer {
     static SOCServer server;
@@ -28,7 +31,7 @@ public class RivalServer {
         p.setProperty("jsettlers.bots.botgames.total", args[0]);
         p.setProperty("jsettlers.bots.botgames.parallel", "1");
         p.setProperty("jsettlers.bots.fast_pause_percent", "1");
-        p.setProperty("jsettlers.gameopt.NT", "y");  // no trading between players
+        p.setProperty("jsettlers.gameopt.NT", args.length > 1 ? "n" : "y");  // is trading between players off?
         SOCServer.ROBOT_PARAMS_DEFAULT = SOCServer.ROBOT_PARAMS_SMARTER;  // it would make one of the four a weaker FAST robot
         SOCServer.ROBOT_FORCE_ENDTURN_SECONDS = 120;
         server = new SOCServer("rivals", p) {
@@ -57,6 +60,9 @@ public class RivalServer {
         volatile boolean stop;
         int rolledTurn = -1, victim = -1, monopoly;
         SOCResourceSet plenty;
+        long offered, answered;  // when our open offer went out, and the time stamp of the last offer we answered
+        boolean open;  // the server has our offer
+        int dealTurn = -1;
 
         Brain(SOCRobotClient c, SOCRobotParameters r, SOCGame g, CappedQueue<SOCMessage> q) { super(c, r, g, q); queue = q; }
         @Override public void kill() { stop = true; super.kill(); }
@@ -73,19 +79,26 @@ public class RivalServer {
                     if (g != null && me == null && g.getGameState() >= SOCGame.START1A) me = g.getPlayer(client.getNickname());
                     if (me == null) { if (stop) return; Thread.sleep(2); continue; }
                     String ask = null;
+                    boolean reply = false;
                     g.takeMonitor();
                     try {
                         if (g.getGameState() >= SOCGame.OVER) return;  // reported by the server above
                         if (stop) { say("@fail stopped in state " + g.getGameState()); return; }
-                        if (before != null && before.equals(mark(g, me))) {
+                        boolean talking = offered > 0;
+                        if (talking && !settled(g, me)) { ask = counters(g, me); reply = true; }
+                        else if (!talking && before != null && before.equals(mark(g, me))) {
                             if (System.currentTimeMillis() - sent > 20000) { say("@fail refused in state " + g.getGameState()); return; }
                         } else {
                             before = null;
-                            if (ours(g, me)) { ask = describe(g, me); before = mark(g, me); }
+                            if (ours(g, me)) { ask = describe(g, me, ""); before = mark(g, me); }
+                            else if ((ask = incoming(g, me)) != null) reply = true;
                         }
                     } finally { g.releaseMonitor(); }
                     if (ask == null) { Thread.sleep(1); continue; }
-                    if (!follow(g)) {
+                    if (reply) {
+                        say("@ask " + ask);
+                        respond(in.nextLine().trim().split(" "));
+                    } else if (!follow(g)) {
                         say("@ask " + ask);
                         send(g, me, in.nextLine().trim().split(" "));
                     }
@@ -98,6 +111,71 @@ public class RivalServer {
             int s = g.getGameState();
             if (s == SOCGame.WAITING_FOR_DISCARDS) return me.getNeedToDiscard();
             return s >= SOCGame.START1A && g.getCurrentPlayerNumber() == me.getPlayerNumber();
+        }
+
+        /** Has our offer led to a trade, or been withdrawn after everyone answered? */
+        boolean settled(SOCGame g, SOCPlayer me) {
+            boolean there = me.getCurrentOffer() != null;
+            if (there) open = true;
+            else if (open) {  // only a trade or our own withdrawal takes it away
+                if (!withdrawn) { dealTurn = g.getTurnCount(); say("@deal ours"); }
+                offered = 0;
+                open = withdrawn = false;
+                return true;
+            }
+            return false;
+        }
+        boolean withdrawn;
+        long withdrawAt;
+
+        /** Wait for every answer, then ask about rivals' own proposals if there are any, and otherwise withdraw. */
+        String counters(SOCGame g, SOCPlayer me) {
+            long now = System.currentTimeMillis();
+            if (now - offered > 20000) throw new IllegalStateException("our offer was refused");
+            if (!open || withdrawn) return null;
+            if (withdrawAt > 0) {  // we took a counteroffer: a trade clears ours, or it had already gone
+                if (now > withdrawAt) { withdrawAt = 0; withdraw(); }
+                return null;
+            }
+            List<Object> found = new ArrayList<>();
+            SOCTradeOffer mine = me.getCurrentOffer();
+            boolean waiting = false;
+            for (int i = 0; i < 4; i++) {
+                if (i == me.getPlayerNumber()) continue;
+                SOCTradeOffer o = g.getPlayer(i).getCurrentOffer();
+                if (o != null && o.getTo()[me.getPlayerNumber()] && g.getPlayer(i).getCurrentOfferTime() >= offered)
+                    found.add(Arrays.asList(i, list(o.getGiveSet()), list(o.getGetSet())));
+                else if (mine.isWaitingReplyFrom(i)) waiting = true;
+            }
+            if (waiting && now - offered < 5000) return null;  // as long as their robots wait for each other
+            if (found.isEmpty()) { withdraw(); return null; }
+            return describe(g, me, ",\"counters\":" + found);
+        }
+
+        void withdraw() { withdrawn = true; client.rejectOffer(game); client.clearOffer(game); }
+
+        /** Another player's offer to us in its own turn that we have not answered yet. */
+        String incoming(SOCGame g, SOCPlayer me) {
+            if (g.getGameState() != SOCGame.PLAY1) return null;
+            SOCPlayer p = g.getPlayer(g.getCurrentPlayerNumber());
+            SOCTradeOffer o = p.getCurrentOffer();
+            if (o == null || p == me || !o.getTo()[me.getPlayerNumber()] || p.getCurrentOfferTime() == answered) return null;
+            answered = p.getCurrentOfferTime();
+            return describe(g, me, ",\"offer\":" + Arrays.asList(list(o.getGiveSet()), list(o.getGetSet())));
+        }
+
+        void respond(String[] m) {
+            if (m[0].equals("accept")) {
+                client.acceptOffer(game, Integer.parseInt(m[1]));
+                if (offered > 0) withdrawAt = System.currentTimeMillis() + 2000;
+            } else if (offered > 0) withdraw();
+            else client.rejectOffer(game);
+        }
+
+        static List<Integer> list(ResourceSet r) {
+            List<Integer> out = new ArrayList<>();
+            for (int i = 1; i <= 5; i++) out.add(r.getAmount(i));
+            return out;
         }
 
         /** The second half of a move that this game splits in two. */
@@ -134,6 +212,16 @@ public class RivalServer {
                 get.add(1, a[3]);
                 client.bankTrade(game, give, get);
                 break; }
+            case "offer": {
+                boolean[] to = {true, true, true, true};
+                to[me.getPlayerNumber()] = false;
+                SOCResourceSet give = new SOCResourceSet(), get = new SOCResourceSet();
+                give.add(a[1], a[2]);
+                get.add(a[3], a[4]);
+                offered = System.currentTimeMillis();
+                withdrawAt = 0;
+                client.offerTrade(game, new SOCTradeOffer(game.getName(), me.getPlayerNumber(), to, give, get));
+                break; }
             default: throw new IllegalArgumentException(String.join(" ", m));
             }
         }
@@ -165,7 +253,7 @@ public class RivalServer {
             return out;
         }
 
-        String describe(SOCGame g, SOCPlayer me) {
+        String describe(SOCGame g, SOCPlayer me, String more) {
             SOCBoard b = g.getBoard();
             List<Object> hexes = new ArrayList<>(), ports = new ArrayList<>(), players = new ArrayList<>(), roads = new ArrayList<>(),
                 sites = new ArrayList<>();
@@ -208,11 +296,12 @@ public class RivalServer {
             SOCPlayer lr = g.getPlayerWithLongestRoad(), la = g.getPlayerWithLargestArmy();
             return String.format("{\"us\":%d,\"first\":%d,\"current\":%d,\"state\":%d,\"turn\":%d,\"rolled\":%b,\"robber\":%d,"
                 + "\"hexes\":%s,\"edges\":%s,\"ports\":%s,\"players\":%s,\"hand\":%s,\"held\":%s,\"dev\":%s,\"fresh\":%s,\"deck\":%d,"
-                + "\"played\":%b,\"longest\":%d,\"largest\":%d,\"last\":%d,\"road_sites\":%s,\"sites\":%s}",
+                + "\"played\":%b,\"longest\":%d,\"largest\":%d,\"last\":%d,\"road_sites\":%s,\"sites\":%s,"
+                + "\"dealt\":%b%s}",
                 me.getPlayerNumber(), g.getFirstPlayer(), g.getCurrentPlayerNumber(), g.getGameState(), g.getTurnCount(),
                 rolledTurn == g.getTurnCount(), b.getRobberHex(), hexes, edges.values(), ports, players, hand(me),
-                Arrays.toString(held), dev, fresh, g.getNumDevCards(), me.hasPlayedDevCard(), lr == null ? -1 : lr.getPlayerNumber(),
-                la == null ? -1 : la.getPlayerNumber(), me.getLastSettlementCoord(), roads, sites);
+                Arrays.toString(held), dev, fresh, g.getNumDevCards(), g.getPlayer(g.getCurrentPlayerNumber()).hasPlayedDevCard(), lr == null ? -1 : lr.getPlayerNumber(),
+                la == null ? -1 : la.getPlayerNumber(), me.getLastSettlementCoord(), roads, sites, dealTurn == g.getTurnCount(), more);
         }
 
         static void say(String s) { synchronized (System.out) { System.out.println(s); System.out.flush(); } }

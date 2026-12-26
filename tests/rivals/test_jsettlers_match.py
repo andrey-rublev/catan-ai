@@ -102,3 +102,65 @@ def test_more_cards_out_than_a_real_bank_has():
         p["cards"] = n
     s = M.position(q, M.Layout(q)).state
     assert min(s.bank) >= 0 and sum(s.bank) + sum(map(sum, s.resources)) == 95
+
+
+class Spy:
+    """Takes every offer it may and remembers what it was shown."""
+
+    def act(self, game, moves):
+        self.game = game
+        return A.ACCEPT if A.ACCEPT in moves else moves[0]
+
+
+def offered(give, get, hand):
+    """Seat 2 is on turn and offers seat 0, who is player 1 at the table, the given cards."""
+    names = {k: dict(enumerate(range(100, 100 + n))) for k, n in (("node", 54), ("edge", 72), ("hex", 19))}
+    game = Game.new(seed=5)
+    bot = HeuristicBot()
+    while game.state.phase != Phase.MAIN:
+        game.step(bot.act(game, game.legal_actions()))
+    s = game.state
+    s.current_player, s.turn_player, s.turn = 0, 2, 20
+    s.resources, s.bank = [hand, [0] * 5, [2] * 5, [0] * 5], [17 - n for n in hand]
+    q = describe(game, 1, names)
+    q.update(offer=[give, get])
+    return q, M.Layout(q)
+
+
+def test_a_rivals_offer_reaches_our_ai_the_right_way_round():
+    # Two ore (their second kind) for one wood (their fifth), which are 4 and 0 in our order.
+    q, island = offered([0, 2, 0, 0, 0], [0, 0, 0, 0, 1], [1, 0, 0, 0, 0])
+    spy, tally = Spy(), {}
+    assert M.answer(q, island, spy, True, tally) == "accept 3"
+    s = spy.game.state
+    _, give, want = A.decode(s.pending_offer)
+    assert (s.current_player, s.turn_player, s.phase) == (0, 2, Phase.MAIN)
+    assert A.bundle(give) == (4, 2) and A.bundle(want) == (0, 1)
+    assert tally == {"asked": 1, "took": 1}
+
+
+@pytest.mark.parametrize("give, get, hand", [
+    ([0, 2, 0, 0, 0], [0, 0, 0, 0, 1], [0, 3, 0, 0, 0]),  # we lack the wood
+    ([1, 1, 0, 0, 0], [0, 0, 0, 0, 1], [1, 0, 0, 0, 0]),  # two kinds at once, which our AI has no words for
+    ([0, 3, 0, 0, 0], [0, 0, 0, 0, 1], [1, 0, 0, 0, 0]),  # three cards
+])
+def test_offers_that_are_declined_unseen(give, get, hand):
+    q, island = offered(give, get, hand)
+    assert M.answer(q, island, Spy(), True) == "decline"
+
+
+def test_our_own_offers_are_named_in_their_cards():
+    q, island = offered([0] * 5, [0] * 5, [2, 0, 0, 0, 0])
+    del q["offer"]
+    q.update(current=q["us"], offers=[])
+    move = A.encode(A.Action(A.ActionType.OFFER, 0 + 5, 4))  # two wood for one ore
+
+    class Offers:
+        def act(self, game, moves):
+            assert move in moves
+            return move
+
+    assert M.answer(q, island, Offers(), True) == "offer 2 5 1 2"
+    assert q["made"] == move
+    q["turn"] = 12  # the first three rounds are for building, as in our app
+    assert M.answer(q, island, Offers(), True) == "end"
