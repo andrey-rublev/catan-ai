@@ -2,7 +2,9 @@
 
 [Task 60](../tasks/60_terminal_plans.md) fixes the rules and records two budget reductions made on timing alone.
 The candidate is an opt-in wrapper in [next59_search.py](../tools/next59_search.py).
-**The 200-plan version showed a small positive effect in paired finishes. Its strength against Hard remains unknown.**
+**Missed, 2026-12-26.** Against three of the new Hard AI (v11a-both), with the finishes added to Hard's own `deep` budget, it won 1,196 of 4,800 games,
+24.92% (95% 23.71-26.16%, needed 1,272). It had passed both early checks: +1.47 wins per 100 games in paired finishes, and 313 of 1,200 in the screen.
+HeuristicBots judged those finishes as well as playing them, so the gain was theirs and not real. Seeds from 2,641, 2,642 and 2,650 billion are spent.
 
 ## Why this experiment
 
