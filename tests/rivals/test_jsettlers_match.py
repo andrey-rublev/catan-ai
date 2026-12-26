@@ -67,7 +67,7 @@ def test_whole_games_survive_the_round_trip(seed):
             continue
         q = describe(game, first, names)
         if island is None:
-            island = M.Island(q)
+            island = M.Layout(q)
             # The island may come back turned or mirrored, but always with the same neighbours.
             assert sorted(island.vertex.values()) == list(range(54)) and sorted(island.edge.values()) == list(range(72))
         theirs, s = M.position(q, island), game.state
@@ -92,3 +92,13 @@ def test_whole_games_survive_the_round_trip(seed):
         game.step(ours[0] if len(ours) == 1 else bot.act(game, ours))
     assert {Phase.SETUP_SETTLEMENT, Phase.SETUP_ROAD, Phase.PRE_ROLL, Phase.MAIN, Phase.ROBBER, Phase.DISCARD} <= seen
 
+
+def test_more_cards_out_than_a_real_bank_has():
+    names = {k: dict(enumerate(range(100, 100 + n))) for k, n in (("node", 54), ("edge", 72), ("hex", 19))}
+    game = Game.new(seed=3)
+    q = describe(game, 0, names)
+    q["held"], q["hand"] = [22, 3, 4, 0, 5], [6, 1, 0, 0, 0]
+    for p, n in zip(q["players"], (7, 9, 9, 9)):
+        p["cards"] = n
+    s = M.position(q, M.Layout(q)).state
+    assert min(s.bank) >= 0 and sum(s.bank) + sum(map(sum, s.resources)) == 95

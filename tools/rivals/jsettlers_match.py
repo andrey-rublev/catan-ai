@@ -10,9 +10,7 @@ House rules of that server, the same for every seat: the bank never runs out, an
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 import json
-from math import sqrt
 from multiprocessing import get_context
 import os
 from pathlib import Path
@@ -24,16 +22,12 @@ from time import perf_counter
 for _name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "rivals")]
 
-from catan.bots import HeuristicBot
-from catan.engine import Board, Game, Phase, State, actions as A
-from catan.engine.board import EDGE_VERTICES, GENERIC, HARBOR_EDGES, TILE_XY, VERTEX_XY
-from catan.rl.portable import PortableBot
-from catan.server.policies import EXPERT
+from catan.engine import Game, Phase, State, actions as A
+from catan.engine.board import GENERIC
+from common import MAX_TURNS, Island, brain, wilson
 
-MAX_TURNS = 500
-CHAMPION = ROOT / "checkpoints" / "v11a-both" / "hard.npz"
 CORNERS = ((0, -2), (1, -1), (1, 1), (0, 2), (-1, 1), (-1, -1))  # clockwise from the top, as theirs
 # Their resources are clay, ore, sheep, wheat, wood = 1..5; ours are wood, brick, sheep, wheat, ore = 0..4.
 OURS = {1: 1, 2: 4, 3: 2, 4: 3, 5: 0, 6: -1}
@@ -41,78 +35,43 @@ THEIRS = {v: k for k, v in OURS.items() if v >= 0}
 S1A, S1B, S2A, S2B, ROLL, PLAY, ROBBER, FREE1, FREE2, DISCARDS = 5, 6, 10, 11, 15, 20, 33, 40, 41, 50
 
 
-def _turned(point, k):
-    """One of the 12 symmetries of the hexagon, on our integer lattice."""
-    x, y = point
-    a, b, c = 3 * x - y, -3 * x - y, 2 * y
-    if k >= 6:
-        a, b = b, a
-    for _ in range(k % 6):
-        a, b, c = -c, -a, -b
-    return (a - b) // 6, c // 2
-
-
-class Island:
-    """Their coordinates in ours, laid out from shared corners and turned so that the harbours match."""
+class Layout(Island):
+    """Their hexes laid out from the corners they share."""
 
     def __init__(self, q):
         hexes = {h: nodes for h, _, _, nodes in q["hexes"]}
-        start = next(iter(hexes))
-        tiles, nodes = {start: (0, 0)}, {}
+        points, nodes = {next(iter(hexes)): (0, 0)}, {}
         while True:
-            for h, (x, y) in tiles.items():
+            for h, (x, y) in points.items():
                 for n, (dx, dy) in zip(hexes[h], CORNERS):
                     assert nodes.setdefault(n, (x + dx, y + dy)) == (x + dx, y + dy)
-            left = [h for h in hexes if h not in tiles and sum(n in nodes for n in hexes[h]) >= 2]
+            left = [h for h in hexes if h not in points and any(n in nodes for n in hexes[h])]
             if not left:
                 break
             i, n = next((i, n) for i, n in enumerate(hexes[left[0]]) if n in nodes)
-            tiles[left[0]] = nodes[n][0] - CORNERS[i][0], nodes[n][1] - CORNERS[i][1]
-        assert len(tiles) == 19 and len(nodes) == 54
-        ys = sorted({y for _, y in tiles.values()})
-        mid = ys[2]
-        middle = sorted(x for x, y in tiles.values() if y == mid)[2]
-        tiles = {h: (x - middle, y - mid) for h, (x, y) in tiles.items()}
-        nodes = {n: (x - middle, y - mid) for n, (x, y) in nodes.items()}
+            points[left[0]] = nodes[n][0] - CORNERS[i][0], nodes[n][1] - CORNERS[i][1]
+        assert len(points) == 19 and len(nodes) == 54
+        mid = sorted({y for _, y in points.values()})[2]
+        middle = sorted(x for x, y in points.values() if y == mid)[2]
         port = dict(q["ports"])
-        ports = {frozenset(e[1:]): GENERIC if port[e[1]] == 0 else OURS[port[e[1]]]
-                 for e in q["edges"] if e[1] in port and e[2] in port}
-        assert len(ports) == 9
-        ours = {frozenset(EDGE_VERTICES[e]) for e in HARBOR_EDGES}
-        for k in range(12):
-            self.vertex = {n: VERTEX_XY.index(_turned(p, k)) for n, p in nodes.items()}
-            if {frozenset(self.vertex[n] for n in pair) for pair in ports} == ours:
-                break
-        else:
-            raise ValueError("The harbours fit in no direction")
-        self.tile = {h: TILE_XY.index(_turned(p, k)) for h, p in tiles.items()}
-        edges = {frozenset(uv): e for e, uv in enumerate(EDGE_VERTICES)}
-        self.edge = {e: edges[frozenset((self.vertex[a], self.vertex[b]))] for e, a, b in q["edges"]}
-        self.node, self.road = ({v: k for k, v in m.items()} for m in (self.vertex, self.edge))
-        self.hex = {v: k for k, v in self.tile.items()}
-        kinds, numbers, rolls = [-1] * 19, [0] * 19, [[] for _ in range(13)]
-        for h, kind, number, _ in q["hexes"]:
-            if kind != 6:
-                kinds[self.tile[h]], numbers[self.tile[h]] = OURS[kind], number
-        for t, n in enumerate(numbers):
-            if n:
-                rolls[n].append(t)
-        by_edge = {frozenset(self.vertex[n] for n in pair): kind for pair, kind in ports.items()}
-        harbors = tuple(by_edge[frozenset(EDGE_VERTICES[e])] for e in HARBOR_EDGES)
-        corner = [-1] * 54
-        for e, kind in zip(HARBOR_EDGES, harbors):
-            for v in EDGE_VERTICES[e]:
-                corner[v] = kind
-        self.board = Board(tuple(kinds), tuple(numbers), harbors, tuple(corner), tuple(map(tuple, rolls)))
+        super().__init__(
+            {h: ((points[h][0] - middle, points[h][1] - mid), OURS[kind], number) for h, kind, number, _ in q["hexes"]},
+            {n: (x - middle, y - mid) for n, (x, y) in nodes.items()},
+            {frozenset(e[1:]): GENERIC if port[e[1]] == 0 else OURS[port[e[1]]] for e in q["edges"] if e[1] in port and e[2] in port})
+        self.edge = {e: self.edges[frozenset((self.vertex[a], self.vertex[b]))] for e, a, b in q["edges"]}
+        self.road = {i: e for e, i in self.edge.items()}
 
 
-def position(q, island: Island) -> Game:
+def position(q, island: Layout) -> Game:
     """Seats are counted from the first player, as in our engine. Rivals' cards are placeholders that only their number is read from."""
     seat = lambda pn: (pn - q["first"]) % 4 if pn >= 0 else None
     s = State(island.board, 4, random.Random(0), MAX_TURNS)
     me = seat(q["us"])
     s.current_player, s.turn_player = me, seat(q["current"])
-    s.bank = [max(0, 19 - q["held"][THEIRS[r] - 1]) for r in range(5)]
+    s.bank = [19 - q["held"][THEIRS[r] - 1] for r in range(5)]
+    while min(s.bank) < 0:  # more than 19 of a card are out, so count the surplus as the card the bank has most of
+        s.bank[s.bank.index(min(s.bank))] += 1
+        s.bank[s.bank.index(max(s.bank))] -= 1
     s.dev_deck = [0] * q["deck"]
     s.longest_road, s.largest_army = seat(q["longest"]), seat(q["largest"])
     s.robber = island.tile[q["robber"]]
@@ -123,13 +82,7 @@ def position(q, island: Island) -> Game:
         s.knights[i], s.road_lengths[i] = p["knights"], p["length"]
         for kind, count in (("settlements", 1), ("cities", 2)):
             for n in p[kind]:
-                v = island.vertex[n]
-                s.owners[v], s.buildings[v] = i, count
-                port = island.board.vertex_harbor[v]
-                if port == GENERIC:
-                    s.trade_rates[i] = [min(3, x) for x in s.trade_rates[i]]
-                elif port != -1:
-                    s.trade_rates[i][port] = 2
+                island.build(s, i, n, count)
         for e in p["roads"]:
             s.roads[island.edge[e]] = i
         s.pending_discards[i] = p["cards"] // 2 if p["discard"] else 0
@@ -166,7 +119,7 @@ def counts(cards) -> str:
     return " ".join(map(str, out))
 
 
-def answer(q, island: Island, bot) -> str:
+def answer(q, island: Layout, bot) -> str:
     game = position(q, island)
     s, K = game.state, A.ActionType
     choose = lambda moves: moves[0] if len(moves) == 1 else bot.act(game, moves)
@@ -201,7 +154,7 @@ def answer(q, island: Island, bot) -> str:
     if kind == K.BUILD_CITY:
         return f"city {island.node[a]}"
     if kind == K.MOVE_ROBBER:
-        return f"robber {island.hex[a]} {pn(b)}"
+        return f"robber {island.name[a]} {pn(b)}"
     if kind == K.TRADE:
         return f"trade {s.trade_rates[s.current_player][a]} {THEIRS[a]} {THEIRS[b]}"
     if kind == K.PLAY_MONOPOLY:
@@ -209,16 +162,6 @@ def answer(q, island: Island, bot) -> str:
     if kind == K.PLAY_YEAR_OF_PLENTY:
         return "plenty " + counts(r for r in (a, b) if r != -1)
     return {K.ROLL: "roll", K.END_TURN: "end", K.BUY_DEV: "buy", K.PLAY_KNIGHT: "knight", K.PLAY_ROAD_BUILDING: "roads"}[kind]
-
-
-def brain(level: str):
-    if level == "medium":
-        return HeuristicBot()
-    bot = PortableBot(CHAMPION, trades=False)
-    if level == "expert":
-        planner = bot.planner
-        planner.config = planner.joint = replace(planner.config, **EXPERT)
-    return bot
 
 
 def series(job) -> list[dict]:
@@ -234,7 +177,7 @@ def series(job) -> list[dict]:
                 if line.startswith("@ask "):
                     q = json.loads(line[5:])
                     if island is None:
-                        island = Island(q)
+                        island = Layout(q)
                     if q["state"] < ROLL:
                         setup = q["turn"]
                     q["setup_turns"] = setup
@@ -263,12 +206,6 @@ def series(job) -> list[dict]:
     if len(rows) < games:
         raise RuntimeError(f"Ended after {len(rows)} of {games} games, see {log}")
     return rows
-
-
-def wilson(wins: int, games: int) -> list[float]:
-    p, z = wins / games, 1.96
-    middle, reach = p + z * z / (2 * games), z * sqrt(p * (1 - p) / games + z * z / (4 * games * games))
-    return [(middle - reach) / (1 + z * z / games), (middle + reach) / (1 + z * z / games)]
 
 
 def main() -> None:
