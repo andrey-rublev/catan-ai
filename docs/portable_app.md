@@ -40,6 +40,8 @@ To play whole games against a build, run the command below with port 8000 free. 
 .venv\Scripts\python.exe packaging/play_check.py --app runs/release-2026-12-25-moves/dist/Tidehold
 ```
 
+On 2026-12-26 the v11a-both build (75.2 MiB, `runs/release-2026-12-26-both`), with the compiled library and **Your habits**, passed all six whole games, three against Hard and three against Expert, with all games saved and no tracebacks.
+
 On 2026-12-25 the build with [Expert](deep_turns.md) (75.1 MiB) started in about 1.7 seconds and passed 23 of 24 whole games, all 15 against Expert. In the other, a keyboard game against Hard, the server refused an out-of-date key press.
 
 The likely cause was found later that day: a second press before the server's answer sent the same move again, and the page showed "Move unavailable". The page now sends one move per position and accepts a new try after a refusal or a lost connection (`tests/double_move/`). The rebuilt app started in 1.3 and 1.7 seconds and passed all six whole games, three against Expert and three against Hard.

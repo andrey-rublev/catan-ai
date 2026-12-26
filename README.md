@@ -19,7 +19,7 @@ The first start builds the web app, then opens <http://127.0.0.1:8000>. Keep the
 New to it? Choose **Guided game** in the lobby.
 
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
-Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-turns/` and install PyTorch with
+Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-both/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
 With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast, with the same moves.
 
@@ -41,15 +41,15 @@ A build for Windows that needs neither Python nor Node, with Hard included, can 
 
 ## How strong is Hard?
 
-At a table of four equal players each wins 25%. The current Hard AI, `v11a-turns`, passed these matches on 2026-12-25:
+At a table of four equal players each wins 25%. The current Hard AI, `v11a-both`, passed these matches on 2026-12-26:
 
 | One Hard AI against | Games won | Rate | 95% interval |
 | --- | ---: | ---: | ---: |
-| three copies of the previous Hard AI | 1,343 of 4,800 | 28.0% | 26.7-29.3% |
-| three Medium bots | 1,429 of 2,400 | 59.5% | 57.6-61.5% |
+| three copies of the previous Hard AI | 1,323 of 4,800 | 27.6% | 26.3-28.8% |
+| three Medium bots | 1,506 of 2,400 | 62.8% | 60.8-64.7% |
 
-**Expert** is the same AI with more time to compare whole turns. One Expert won 1,950 of 7,200 games against three Hard AIs, in two matches
-together: 27.1%, 95% interval 26.1-28.1% ([how it was measured](docs/deep_turns.md)).
+**Expert** is the same AI with more time to compare whole turns. Hard has since been given most of that time, so the two are now close. Their
+difference has not been measured again since ([earlier matches](docs/deep_turns.md)).
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.

@@ -1,5 +1,8 @@
 # Expert: Hard with a longer whole-turn search
 
+**Since 2026-12-26 Hard is v11a-both**, which compares whole turns on the `deep` budget (400, 12, 12, 48), close to `huge`. Everything below was measured
+against v11a-turns on its small budget, so today's gap between Expert and Hard is unknown and probably small.
+
 Hard (`v11a-turns`) must decide within 50 ms at the 95th percentile, so it compares whole turns on a small budget. `tools/deep_turns.py` asked whether
 a larger budget makes it stronger. It does, so the app has a level above Hard. Hard and its limit are unchanged.
 

@@ -79,7 +79,7 @@ needed 1,259 wins), and 52.1 ms for builds. Against heuristics it won 59.88% and
 **`huge` missed by seven wins**, 2026-12-26 (`runs/huge-v11a` on the PC, seeds from 2,620,000,000,000, spent): 1,252 of 4,800, 26.08% (95% 24.86-27.34%).
 Against heuristics it won 64.21% and v11a-turns 62.46% on the same boards. Not installed, not to be rerun.
 
-**`deep` together with judged openings** is the last candidate of this kind, `runs/both-v11a` on the PC, started 2026-12-26 07:42 PC time, seeds from
-2,640,000,000,000. Judged openings missed their own gate by two wins ([opening_values.md](opening_values.md)) and change other decisions than the budget does.
+**`deep` together with judged openings passed**, 2026-12-26 (`runs/both-v11a` on the PC, seeds from 2,640,000,000,000): 1,323 of 4,800 against three
+v11a-turns, 27.56% (95% 26.32-28.84%). Against heuristics it won 62.75% and v11a-turns 62.38% on the same boards. **It is the Hard AI `v11a-both`.** Judged openings missed their own gate by two wins ([opening_values.md](opening_values.md)) and change other decisions than the budget does.
 `huge` with them took 52.6 ms on the laptop. `deep` with them took 39.8 and 37.9 ms (20 games each from 2,621,000,002,000 and 2,621,000,003,000), so `deep`
-was chosen, before any game. The usual rule decides. No result yet.
+was chosen, before any game. The gate on the PC measured 17.7 ms for trades and 20.7 ms for builds.
