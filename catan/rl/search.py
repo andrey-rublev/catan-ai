@@ -262,6 +262,8 @@ class SearchBot:
         self.rollout_steps = self.config.rollout_steps
         # Experiments may rank main-phase moves with other weights. Values always use self.weights.
         self.main_policy: Weights | None = None
+        # Experiments may judge where opening forecasts end with other weights. The draft itself keeps self.weights.
+        self.forecast_values: Weights | None = None
         self.opener: SearchBot | None = None
         if values is not None:
             self.use_values(values)

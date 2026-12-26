@@ -169,7 +169,7 @@ def _evaluate(bot: SearchBot, view: PublicView, moves: Sequence[int], rng: Rando
                     leaves.append(encode(sim.state.public_view(p)).flat())
     if leaves:
         mask = np.ones((len(leaves), ACTION_SPACE_SIZE), bool)
-        _, values = predict(bot.weights, np.stack(leaves), mask)
+        _, values = predict(bot.forecast_values or bot.weights, np.stack(leaves), mask)
         np.add.at(estimates, indices, values)
     draft_weight = .004 if balanced == "light_prior" else .008
     if bot.joint:
