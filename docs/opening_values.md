@@ -19,11 +19,18 @@ The better arm goes to the release gate if it gains at least 1.5 wins per 100 ga
   ([openings.md](openings.md)).
 - `deep` is slow: the slowest pick of a game took 3.9 s at p95 with seven games running at once (`values`: 0.4 s).
 
-## Release gate
+## Release gate: missed
 
-Running since 2026-12-26 as `runs/openings-v11a`, seeds from 2,590,000,000,000. The usual rule: at least 1,259 of 4,800 wins against three v11a-turns, at
-most 24 wins behind on 2,400 paired games against heuristics, p95 below 50 ms on one pinned core. The same command resumes it. Do not change `catan/rl`,
-`catan/engine` or `catan/bots` on the laptop until it ends, or it stops.
+`runs/openings-v11a`, 2026-12-26, seeds from 2,590,000,000,000 (spent): **1,257 of 4,800 games = 26.19%** against three v11a-turns (95% Wilson 24.96-27.45%).
+The rule needs 1,259 wins, so it missed by two. Not installed, and not to be run again.
+
+The gate was stopped after that. All three checks must pass, so the rest could not change the answer. Up to then, on 274 of the 600 paired boards against heuristics,
+it had won 663 games and v11a-turns 645 of 1,096. The time per decision was not measured.
+
+This is the second opening change that looked like +2 wins per 100 games in a screen and like +1 in its gate ([openings.md](openings.md)). An effect that
+small needs about 20,000 games to show, so it is only worth trying again together with something else.
+
+The command was:
 
 ```powershell
 $sha = "1c7844e0278aeca0f615ab6e7b8a3db5d993c407fbbd29862f088665e89da9e2"
