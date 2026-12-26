@@ -44,7 +44,10 @@ It goes on to be made faster and to a release gate only at 26.5%.
 currently wins no more than Hard. If `guesses` wins at least 26.5% with a 95% lower bound above 25%, the rule Expert has always had, Expert plays exactly
 this bot when player trades are on.
 
-**Result:** not finished yet.
+**Passed**, 2026-12-26: 736 of 2,400 = **30.7%** (28.9 to 32.5%). Both rules are met. It keeps about half of what `sees` gained over an even 25%.
+
+**Next:** bring it from 476 ms p95 (under load) to 50 ms on one idle core without losing the gain, then the release gate against v11a-both. Any faster
+version needs its own match, on new seeds.
 
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
