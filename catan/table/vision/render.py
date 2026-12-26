@@ -402,8 +402,11 @@ def _hand(rng: np.random.Generator, image: np.ndarray, mask: np.ndarray, target:
 
 def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None, size: tuple[int, int] | None = None,
            hands: int | None = None, camera: Camera | None = None, clean: bool = False,
-           film: int | None = None) -> Photo:
-    """One photo. Calls that share ``film`` show the same table, so only the scene, hands and sensor noise differ."""
+           film: int | None = None, throw: int | None = None) -> Photo:
+    """One photo. Calls that share ``film`` show the same table, so only the scene, hands and sensor noise differ.
+
+    The dice land elsewhere each time, unless ``throw`` names a throw.
+    """
     seed = int(rng.integers(1 << 62)) if film is None else film
 
     def part(*key: int) -> np.random.Generator:
@@ -485,7 +488,7 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
                                   rng.uniform(.3, .5) * np.array([np.cos(b := rng.uniform(0, 6.3)), np.sin(b)]))
     pawn(spot)
     dice = []
-    rng = moment  # Every throw lands elsewhere.
+    rng = toss = moment if throw is None else part(8, throw)
     tint = rng.permutation(len(style.die))
     cluster = None
     for i, value in enumerate(scene.dice):
@@ -508,7 +511,7 @@ def render(scene: Scene, rng: np.random.Generator, *, style: Style | None = None
         _shadow(shadows, camera, _prism(profile, size_, turn, at), light)
         things.append((-np.linalg.norm(np.array([*at, .2]) - camera.eye),
                        lambda at=at, size_=size_, turn=turn, value=value, color=color:
-                       _die(image, camera, at, size_, turn, value, color, light, moment)))
+                       _die(image, camera, at, size_, turn, value, color, light, toss)))
         middle = camera(np.array([[*at, size_ / 2]]))[0]
         width = np.linalg.norm(camera(np.array([[*at, 0], [*at, size_]])) - camera(np.array([[at[0] + size_, at[1], 0], [at[0], at[1] + size_, size_]])), axis=1).max()
         dice.append(((float(middle[0]), float(middle[1]), float(width), value), at))

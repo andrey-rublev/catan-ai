@@ -12,7 +12,7 @@ import numpy as np
 
 from catan.engine import Phase
 
-from ..events import Event
+from ..events import SURE, Event
 from ..tracker import Tracker
 from .geometry import VERTICES, project
 from .read import COLORS, Die, Reading, look
@@ -20,6 +20,8 @@ from .read import COLORS, Die, Reading, look
 KEEP = .75  # How much of the old evidence survives each new look.
 ENOUGH = 2.2  # Evidence (about three clear looks) before a change is reported.
 SEEN = .55  # Below this chance of being visible, a site is ignored.
+PATIENCE = 5  # Looks before a change that stays doubtful becomes a question.
+AGAIN = 12  # Looks before an unsettled change is reported again.
 MOVED = .25  # Dice that shifted less than this many tile sides were not rolled again.
 
 
@@ -54,7 +56,8 @@ class Watcher:
         self._dice: list[Die] = []  # Lying still since the last look.
         self._told: list[Die] | None = None  # The roll already reported.
         self._agree = 0
-        self._reported: dict[tuple, int] = {}  # Looks since a change was last reported.
+        self._waited: dict[tuple, int] = {}  # Looks since a change was first noticed.
+        self._reported: dict[tuple, tuple[int, bool]] = {}  # Looks since a change was last reported, and whether surely.
 
     # ---- One frame ---------------------------------------------------------------------------------------------
 
@@ -162,12 +165,15 @@ class Watcher:
         if tile != s.robber and self._robber[tile] > ENOUGH and self._robber[s.robber] < 0:
             found.append((("robber", tile), Event(kind="robber", tile=tile, source="camera",
                                                   confidence=round(sure(self._robber[tile]), 3))))
-        # Roads need a town of their own first, so report towns before roads.
+        # Wait until a change is clear enough to record. One that stays doubtful becomes a question.
         news = []
-        self._reported = {k: n + 1 for k, n in self._reported.items() if n < 12}
+        self._waited = {key: self._waited.get(key, 0) + 1 for key, _ in found}
+        self._reported = {k: (n + 1, clear) for k, (n, clear) in self._reported.items() if n < AGAIN}
         for key, event in found:
-            if key not in self._reported:
-                self._reported[key] = 0
+            clear = event.confidence >= SURE
+            told = self._reported.get(key)
+            if (clear and not (told and told[1])) or (told is None and self._waited[key] >= PATIENCE):
+                self._reported[key] = 0, clear
                 news.append(event)
         return self._order(news, s.phase)
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 RESOURCES = ("wood", "brick", "sheep", "wheat", "ore")
 CARDS = ("knight", "road building", "year of plenty", "monopoly", "victory point")
+SURE = .85  # Reports below this confidence ask first.
 Kind = Literal[
     "roll", "road", "settlement", "city", "buy", "knight", "road_building", "plenty", "monopoly", "robber",
     "discard", "trade", "bank", "offer", "accept", "decline", "end", "recount", "win",

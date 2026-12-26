@@ -206,13 +206,14 @@ def export(net: nn.Module, task: str, folder: Path = MODELS) -> Path:
     return path
 
 
-def train(task: str, folder: Path, epochs: int, batch: int, workers: int, lr: float, resume: Path | None) -> None:
+def train(task: str, folder: Path, epochs: int, batch: int, workers: int, lr: float, resume: Path | None,
+          limit: int | None = None) -> None:
     torch.backends.cudnn.benchmark = True
     device = "cuda" if torch.cuda.is_available() else "cpu"
     net = getattr(nets, task)().to(device, memory_format=torch.channels_last)
     if resume:
         net.load_state_dict(torch.load(resume, map_location=device, weights_only=True))
-    files = Photos(folder, task)
+    files = Photos(folder, task, limit=limit)
     loader = DataLoader(files, batch, shuffle=True, num_workers=workers, drop_last=True, persistent_workers=True, pin_memory=True)
     optimizer = torch.optim.AdamW(net.parameters(), lr, weight_decay=.01)
     schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, lr, total_steps=epochs * len(loader), pct_start=.15)
@@ -266,8 +267,9 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--limit", type=int, help="use only the first photos")
     args = parser.parse_args()
-    train(args.task, args.folder, args.epochs, args.batch, args.workers, args.lr, args.resume)
+    train(args.task, args.folder, args.epochs, args.batch, args.workers, args.lr, args.resume, args.limit)
 
 
 if __name__ == "__main__":

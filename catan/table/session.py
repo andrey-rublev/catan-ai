@@ -8,10 +8,9 @@ from typing import Any
 
 from catan.engine import Phase
 
-from .events import Event, Verdict
+from .events import SURE, Event, Verdict
 from .tracker import Rejected, Start, Tracker
 
-SURE = .85  # Reports below this confidence ask first.
 MATCH = 20.  # Seconds in which a second source confirms or contradicts the first.
 QUICK = 8.  # The same for dice. After that, other dice are the next player's roll.
 EXPIRE = 60.  # An unanswered question disappears.
@@ -62,6 +61,7 @@ class Session:
         self.tracker = tracker or Tracker(start)
         self.questions: list[Question] = []
         self.notes: list[dict] = []  # What was just seen or heard, and what became of it.
+        self._denied: list[Event] = []  # What people took back after a camera saw it. The camera would insist.
         self.rev = 0
         self._ids = count(1)
 
@@ -80,6 +80,7 @@ class Session:
         if question is None:
             raise KeyError("That question is no longer open")
         if not yes:
+            self._deny(question.event)
             self._drop(question)
             return []
         event = question.event
@@ -106,6 +107,8 @@ class Session:
 
     def undo(self) -> list[Event]:
         gone = self.tracker.undo()
+        for event in gone:
+            self._deny(event)
         self._review()
         return gone
 
@@ -115,9 +118,16 @@ class Session:
         return back
 
     def correct(self, index: int, event: Event | None) -> list[int]:
+        self._deny(self.tracker.log[index])
+        if event is not None:
+            event = event.model_copy(update=dict(time=self.tracker.log[index].time))
         review = self.tracker.correct(index, event)
         self._review()
         return review
+
+    def _deny(self, event: Event) -> None:
+        if "camera" in (event.source, *event.also) and event.kind in ("road", "settlement", "city", "robber"):
+            self._denied = [*self._denied[-20:], event.model_copy(update=dict(time=clock()))]
 
     # ---- Camera and microphone --------------------------------------------------------------------------------
 
@@ -133,6 +143,9 @@ class Session:
 
     def _weigh(self, event: Event) -> str:
         self._expire(event.time)
+        if event.source == "camera" and any(merge(no, event) for no in self._denied
+                                            if no.kind != "robber" or event.time - no.time < EXPIRE):
+            return "ignored"
         for question in list(self.questions):
             both = merge(question.event, event)
             if both is not None and question.replaces is None:
@@ -201,7 +214,10 @@ class Session:
 
     def _changed(self, entry: Event) -> None:
         """An entry can answer open questions, or make them pointless."""
-        self.questions = [q for q in self.questions if merge(q.event, entry) is None]
+        if entry.source == "manual":
+            self._denied = [no for no in self._denied if merge(no, entry) is None]
+        self.questions = [q for q in self.questions if merge(q.event, entry) is None
+                          and not (q.event.kind == entry.kind == "roll")]  # One throw has one result.
         self._review()
 
     def _review(self) -> None:
