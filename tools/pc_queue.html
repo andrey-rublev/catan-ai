@@ -114,15 +114,15 @@ dialog .row { justify-content: end; }
 </head>
 <body>
 <main>
-  <header>
-    <div><h1 id="title" role="status">Connecting to the PC…</h1><p id="about" class="soft"></p></div>
-    <div class="row"><button id="hold" class="main" hidden></button></div>
-  </header>
   <div class="tabs" id="tabs" role="tablist" aria-label="PC queue" hidden>
     <button role="tab" id="tab-queue" aria-controls="queue">Queue</button>
     <button role="tab" id="tab-details" aria-controls="details">Job details</button>
     <button role="tab" id="tab-usage" aria-controls="usage">Usage</button>
   </div>
+  <header id="status">
+    <div><h1 id="title" role="status">Connecting to the PC…</h1><p id="about" class="soft"></p></div>
+    <div class="row"><button id="hold" class="main" hidden></button></div>
+  </header>
   <div class="panel" id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
     <section>
       <ol id="jobs"></ol>
@@ -215,7 +215,7 @@ function limits(usage) {
 
 function why(job) {
   const paused = state.status.state !== "ok";
-  return job.running ? "Running" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
+  return job.running ? "Running" : !state.alive ? "Waiting until the queue is started again" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
 }
 function time(job) {
   const spent = (job.spent || 0) / 3600, left = job.hours - spent;
@@ -264,6 +264,7 @@ function choose(name, focus) {
     $("tab-" + t).setAttribute("aria-selected", t === name); $("tab-" + t).tabIndex = t === name ? 0 : -1;
     $(t).hidden = t !== name || $("tabs").hidden;
   }
+  $("status").hidden = name !== "queue" && !$("tabs").hidden;
   history.replaceState(null, "", "#" + name);
   if (focus) $("tab-" + name).focus();
 }
@@ -320,7 +321,7 @@ async function log(name) {
 }
 async function look() {
   try { draw(await fetch("/state").then(r => r.json())); open.forEach(log); }
-  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("tabs").hidden = $("queue").hidden = $("details").hidden = $("usage").hidden = true; }
+  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("tabs").hidden = $("queue").hidden = $("details").hidden = $("usage").hidden = true; $("status").hidden = false; }
 }
 async function send(action, name = "") {
   const waiting = state.jobs.filter(j => !j.running).length;
