@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Check, ChevronRight, Play, RotateCcw } from '
 import { percent } from './Coach'
 import { Announcer } from './Modal'
 import { Settings } from './Preferences'
+import { Mistakes, ReviewFeedback, type ReviewAnswer } from './Mistakes'
 import { Game } from './Table'
 import { usePlayback } from './playback'
 import { colors, names, type Frame, type Move } from './types'
@@ -17,7 +18,13 @@ type Progress = {
 }
 type Daily = { date: string; ids: string[]; progress: Progress }
 type Themes = Record<string, { name: string; ids: string[] }>
-type Position = { id: string; theme: string; difficulty: number; question: string; frame: Frame }
+type Position = {
+  id: string
+  theme: string
+  difficulty: number
+  question: string
+  frame: Frame
+}
 type Result = {
   correct: boolean
   best: number
@@ -26,7 +33,7 @@ type Result = {
   after: Frame
   progress: Progress
 }
-type Series = { ids: string[]; index: number; daily: boolean }
+type Series = { ids: string[]; index: number; daily: boolean; own?: boolean }
 
 async function request<T>(path: string, action?: number): Promise<T> {
   const response = await fetch(
@@ -51,6 +58,7 @@ function practice(theme: Themes[string], progress: Progress): Series {
 
 export function Puzzles({ initialTheme }: { initialTheme?: string }) {
   const requested = useRef(initialTheme)
+  const focusMistakes = useRef(initialTheme === 'mistakes')
   const [data, setData] = useState<Daily>()
   const [themes, setThemes] = useState<Themes>()
   const [series, setSeries] = useState<Series>()
@@ -58,12 +66,13 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
   const id = series?.ids[series.index]
+  const own = series?.own
   useEffect(() => {
     let active = true
     setError(false)
     setPosition(undefined)
     if (id)
-      request<Position>(id)
+      request<Position>((own ? 'mistakes/' : '') + id)
         .then((p) => {
           if (active) setPosition(p)
         })
@@ -83,11 +92,16 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
     return () => {
       active = false
     }
-  }, [id, retry])
+  }, [id, own, retry])
   if (error)
     return (
       <main className="waiting">
         <p role="alert">Couldn’t load the puzzles.</p>
+        {series && (
+          <button className="glass" onClick={() => setSeries(undefined)}>
+            All puzzles
+          </button>
+        )}
         <button className="glass" onClick={() => setRetry(retry + 1)}>
           Try again
         </button>
@@ -109,7 +123,7 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
         key={position.id}
         position={position}
         series={series}
-        title={themes[position.theme].name}
+        title={series.own ? 'Your mistakes' : themes[position.theme].name}
         back={back}
         next={() =>
           series.index + 1 === series.ids.length
@@ -128,34 +142,49 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
           <h1>Puzzles</h1>
           <b>{solved} solved</b>
         </div>
-        <div className="daily-card">
-          <div>
-            <CalendarDays size={20} /> Daily set <span>{data.date} UTC</span>
+        <div className="puzzle-pair">
+          <div className="daily-card">
+            <div>
+              <CalendarDays size={20} /> Daily set <span>{data.date} UTC</span>
+            </div>
+            <div className="puzzle-track" aria-label="Daily progress" role="group">
+              {data.ids.map((i, n) => (
+                <span
+                  key={i}
+                  aria-label={
+                    'Puzzle ' +
+                    (n + 1) +
+                    (i in attempts ? (attempts[i] ? ' correct' : ' missed') : ' pending')
+                  }
+                  role="img"
+                  className={i in attempts ? 'done' : ''}
+                >
+                  {attempts[i] ? <Check /> : i in attempts ? '×' : n + 1}
+                </span>
+              ))}
+            </div>
+            <button
+              autoFocus={!focusMistakes.current}
+              className="primary"
+              onClick={() =>
+                setSeries({
+                  ids: data.ids,
+                  index: Math.max(0, index),
+                  daily: true,
+                })
+              }
+            >
+              {index < 0 ? 'Replay daily set' : index ? 'Continue daily set' : 'Play daily set'}
+              <ArrowRight />
+            </button>
           </div>
-          <div className="puzzle-track" aria-label="Daily progress" role="group">
-            {data.ids.map((i, n) => (
-              <span
-                key={i}
-                aria-label={
-                  'Puzzle ' +
-                  (n + 1) +
-                  (i in attempts ? (attempts[i] ? ' correct' : ' missed') : ' pending')
-                }
-                role="img"
-                className={i in attempts ? 'done' : ''}
-              >
-                {attempts[i] ? <Check /> : i in attempts ? '×' : n + 1}
-              </span>
-            ))}
-          </div>
-          <button
-            autoFocus
-            className="primary"
-            onClick={() => setSeries({ ids: data.ids, index: Math.max(0, index), daily: true })}
-          >
-            {index < 0 ? 'Replay daily set' : index ? 'Continue daily set' : 'Play daily set'}
-            <ArrowRight />
-          </button>
+          <Mistakes
+            focus={focusMistakes.current}
+            start={(ids) => {
+              focusMistakes.current = true
+              setSeries({ ids, index: 0, daily: false, own: true })
+            }}
+          />
         </div>
         <div className="puzzle-record">
           <b>Rating {rating}</b>
@@ -201,7 +230,8 @@ function Round({
   next: () => void
   back: () => void
 }) {
-  const [result, setResult] = useState<Result>()
+  const [answerData, setResult] = useState<Result | ReviewAnswer>()
+  const result = answerData && 'progress' in answerData ? answerData : undefined
   const [choice, setChoice] = useState<number>()
   const [error, setError] = useState(false)
   const { state, receive } = usePlayback(useContext(Settings).motion, p.id)
@@ -211,25 +241,26 @@ function Round({
   const player = p.frame.current_player
   const shown = s.rev !== p.frame.rev
   const moves = p.frame.actions
-  const best = moves.find((m) => m.id === result?.best)
+  const best = moves.find((m) => m.id === answerData?.best)
   useLayoutEffect(() => {
     receive(p.frame)
   }, [p.id])
   useLayoutEffect(() => {
-    if (result) {
+    if (answerData) {
       reveal.current?.focus({ preventScroll: true })
       reveal.current?.scrollIntoView({ block: 'nearest' })
     } else {
       window.scrollTo(0, 0)
       prompt.current?.focus({ preventScroll: true })
     }
-  }, [result])
+  }, [answerData])
   async function answer(action: number) {
     if (choice !== undefined) return
     setChoice(action)
     setError(false)
     try {
-      setResult(await request<Result>(p.id + '/answer', action))
+      const path = (series.own ? 'mistakes/' : '') + p.id
+      setResult(await request<Result | ReviewAnswer>(path + '/answer', action))
     } catch {
       setChoice(undefined)
       setError(true)
@@ -243,8 +274,9 @@ function Round({
   const question = (
     <>
       <div className="puzzle-step">
-        {series.daily ? 'Daily' : 'Practice'} {series.index + 1} / {series.ids.length} · {title} ·{' '}
-        {p.difficulty < 60 ? 'Easy' : p.difficulty < 75 ? 'Medium' : 'Hard'}
+        {series.daily ? 'Daily' : 'Practice'} {series.index + 1} / {series.ids.length} · {title}
+        {!series.own &&
+          ' · ' + (p.difficulty < 60 ? 'Easy' : p.difficulty < 75 ? 'Medium' : 'Hard')}
       </div>
       <h1 ref={prompt} tabIndex={-1} className="puzzle-question" aria-live="polite">
         <i className="dot" style={{ background: colors[player] }} />
@@ -273,6 +305,15 @@ function Round({
         ))}
       </div>
     </div>
+  )
+  const personal = answerData && 'played' in answerData && (
+    <ReviewFeedback
+      result={answerData}
+      moves={moves}
+      choice={choice!}
+      next={next}
+      last={series.index + 1 === series.ids.length}
+    />
   )
   const feedback = result && best && (
     <section
@@ -322,8 +363,22 @@ function Round({
     <>
       <Announcer />
       <Game
-        s={choice === undefined ? s : { ...s, actions: [] }}
-        puzzle={{ heading: question, footer, reveal: feedback, best: shown ? undefined : best }}
+        s={
+          choice === undefined
+            ? s
+            : {
+                ...s,
+                actions: [],
+                offer: null,
+                phase: s.phase === 'DISCARD' ? 'MAIN' : s.phase,
+              }
+        }
+        puzzle={{
+          heading: question,
+          footer,
+          reveal: personal || feedback,
+          best: shown ? undefined : best,
+        }}
         send={(data) => {
           if ('action' in data && typeof data.action === 'number') void answer(data.action)
         }}

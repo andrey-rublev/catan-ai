@@ -95,8 +95,8 @@ export function Habits({ practice }: { practice: (theme: string) => void }) {
             {3 - count} more {count === 2 ? 'review' : 'reviews'} needed
           </strong>
           <p>
-            After a four-seat solo game, let <b>Your decisions</b> finish in the recap. Reviews
-            need the Hard model.
+            After a four-seat solo game, let <b>Your decisions</b> finish in the recap. Reviews need
+            the Hard model.
           </p>
         </div>
       ) : (
@@ -166,8 +166,8 @@ export function Habits({ practice }: { practice: (theme: string) => void }) {
       {confirm && (
         <Modal title="Delete habit records?" close={deleting ? undefined : () => setConfirm(false)}>
           <p>
-            This permanently removes all solo review records for this browser. Your rating, replays
-            and puzzle progress stay intact.
+            This permanently removes all solo review records and saved mistakes for this browser.
+            Your rating, replays and daily puzzle progress stay intact.
           </p>
           {error && <p role="alert">Couldn’t delete your records. Try again.</p>}
           <div className="flex gap-3 mt-4">

@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { ArrowRight, ChevronRight, UsersRound } from 'lucide-react'
 import { Board } from './Board'
 import { percent } from './Coach'
 import type { Archive } from './History'
+import { OpenMistakes } from './Mistakes'
 import { Modal } from './Modal'
 import { colors, names, type Move, type Session } from './types'
 
 type Item = { index: number; gap: number; reason: string; moves: (Move & { chance: number })[] }
 type Review =
   | { status: 'screen' | 'verify'; done: number; total: number }
-  | { status: 'done'; compared: number; matched: number; items: Item[] }
+  | { status: 'done'; compared: number; matched: number; items: Item[]; practice?: boolean }
   | { status: 'medium' | 'timeout' | 'error' }
 
 export function Handoff({
@@ -82,6 +83,7 @@ function Comparison({ game, item, close }: { game: Archive; item: Item; close: (
 const unavailable = 'Decision review needs four seats and a working Hard model.'
 
 function Decisions({ game, token }: { game: Archive; token: string }) {
+  const practice = useContext(OpenMistakes)
   const [data, update] = useState<Review>()
   const [item, inspect] = useState<Item>()
   useEffect(() => {
@@ -140,6 +142,11 @@ function Decisions({ game, token }: { game: Archive; token: string }) {
                 </button>
               ))}
             </>
+          )}
+          {data.practice && (
+            <button className="secondary" onClick={practice}>
+              Practice your mistakes <ArrowRight size={16} />
+            </button>
           )}
           {item && <Comparison game={game} item={item} close={() => inspect(undefined)} />}
         </>

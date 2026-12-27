@@ -1,0 +1,73 @@
+.mistakes-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: #e1eeea;
+  border: 1px solid var(--edge);
+}
+.mistakes-line,
+.mistakes-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mistakes-line {
+  justify-content: space-between;
+}
+.puzzle-menu .mistakes-card h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+.mistakes-card h2:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.mistakes-line > b {
+  color: #075653;
+}
+.mistakes-card p + .mistakes-line,
+.mistakes-list,
+.mistakes-result p + figure {
+  margin-top: 12px;
+}
+.mistakes-card .primary,
+.mistakes-card .secondary {
+  width: auto;
+  padding-inline: 12px;
+  flex: auto;
+}
+.mistakes-list li {
+  padding-block: 8px;
+  border-top: 1px solid var(--edge);
+}
+.mistakes-list small {
+  display: block;
+}
+.mistakes-list .secondary {
+  flex: none;
+}
+
+.puzzle-pair {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.puzzle-pair > .daily-card {
+  margin: 0;
+}
+@media (min-width: 740px) {
+  .puzzle-menu > .paper:has(.puzzle-pair) {
+    width: min(100%, 800px);
+  }
+  .puzzle-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+  .puzzle-pair > * {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .puzzle-track {
+    width: 100%;
+  }
+}
