@@ -40,7 +40,9 @@ To play whole games against a build, run the command below with port 8000 free. 
 .venv\Scripts\python.exe packaging/play_check.py --app runs/release-2026-12-25-moves/dist/Tidehold
 ```
 
-On 2026-12-27 it was built again with the reworded bot guide (`runs/release-2026-12-27`, 75.8 MiB) and passed all six whole games.
+On 2026-12-27 it was built with **Your mistakes** (`runs/release-2026-12-27-mistakes`) and passed all six whole games, three against Hard and three against Expert.
+
+Earlier that day it was built again with the reworded bot guide (`runs/release-2026-12-27`, 75.8 MiB) and passed all six whole games.
 
 On 2026-12-26 the v11a-offers build (75.8 MiB, `runs/release-2026-12-26-adaptive-r2`) started in 1.7 seconds and passed all six whole games, three against Hard and three against Expert. A first try was 430 MiB, because PyInstaller also packed the table mode's camera and Whisper packages once they were installed in the venv. The build leaves out their model files, so `packaging/build.py` now excludes the packages, and a table in the Windows app has no camera. It does include the script for Windows speech recognition, which was missing before; that has not been tried with a microphone.
 
