@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from catan.engine import Board
 
-from . import game_review, habits, history, mistakes, puzzle_api, table_api
+from . import game_review, habits, history, mistakes, openings, puzzle_api, table_api
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
@@ -178,6 +178,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
 
     api.include_router(habits.routes(games))
     api.include_router(mistakes.routes(games))
+    api.include_router(openings.routes())
     api.include_router(puzzle_api.routes(games))
     api.include_router(history.routes(games, pending))
     api.include_router(table_api.routes(games.parent / "table", DIST))
