@@ -63,7 +63,15 @@ button.icon { width: 40px; padding: 0; font-size: 16px; }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { width: 13px; height: 13px; border-radius: 3px; background: var(--slot); }
 
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; margin-bottom: -1px; min-height: 44px; color: var(--soft); font: 600 17px/1 var(--display); font-stretch: 90%; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--ink); }
+.panel { display: grid; gap: 28px; }
 section { display: grid; gap: 12px; }
+.line { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px 14px 12px 18px; }
+.line .name { font: 600 19px/1.25 var(--display); font-stretch: 90%; padding: 4px 0; min-height: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.line .name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 40px; }
 ol { list-style: none; display: grid; gap: 10px; }
 .job { background: var(--panel); border-radius: 10px; padding: 18px 20px; display: grid; gap: 12px; border-left: 6px solid var(--slot); }
@@ -79,8 +87,8 @@ ol { list-style: none; display: grid; gap: 10px; }
 .time .bar { height: 8px; }
 .time .bar i { background: var(--c, var(--soft)); }
 details summary { cursor: pointer; font-size: 14px; color: var(--soft); width: fit-content; padding: 4px 0; }
-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; font-size: 13px; margin: 8px 0; }
-details dt { color: var(--soft); }
+.job dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; font-size: 13px; }
+.job dt { color: var(--soft); }
 code, pre { font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
 pre { margin: 0; background: var(--board); border-radius: 6px; padding: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .empty { background: var(--panel); border-radius: 10px; padding: 22px; max-width: none; }
@@ -99,6 +107,7 @@ dialog .row { justify-content: end; }
   .threads { gap: 4px; }
   .job { padding: 16px 14px; }
   header .row, header .row button { width: 100%; }
+  .tabs button { flex: 1; padding: 0 4px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -109,27 +118,40 @@ dialog .row { justify-content: end; }
     <div><h1 id="title" role="status">Connecting to the PC…</h1><p id="about" class="soft"></p></div>
     <div class="row"><button id="hold" class="main" hidden></button></div>
   </header>
-  <div class="pc" id="pc" hidden>
-    <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
-    <div class="part"><div><h2>Graphics card</h2><span id="gpu" class="soft"></span></div><div class="card" id="card"><span></span></div></div>
-    <div class="part wide"><div><h2>Memory</h2><span id="ram" class="soft"></span></div><div class="bar" id="memory" role="img"></div></div>
-    <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
-    <div class="key" id="key"></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="PC queue" hidden>
+    <button role="tab" id="tab-queue" aria-controls="queue">Queue</button>
+    <button role="tab" id="tab-details" aria-controls="details">Job details</button>
+    <button role="tab" id="tab-usage" aria-controls="usage">Usage</button>
   </div>
-  <div class="pc limits" id="limits" hidden></div>
-  <section id="queue" hidden>
-    <div class="head"><h2>In the queue</h2><button id="clear" class="danger">Clear waiting jobs</button></div>
-    <ol id="jobs"></ol>
-    <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
-  </section>
-  <section id="past" hidden><div class="head"><h2>Finished</h2></div><ol id="done" class="done"></ol></section>
+  <div class="panel" id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+    <section>
+      <ol id="jobs"></ol>
+      <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
+      <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
+    </section>
+  </div>
+  <div class="panel" id="details" role="tabpanel" aria-labelledby="tab-details" hidden>
+    <section><ol id="about-jobs"></ol><p id="no-details" class="empty">There are no jobs in the queue.</p></section>
+    <section id="past"><div class="head"><h2>Finished</h2></div><ol id="done" class="done"></ol></section>
+  </div>
+  <div class="panel" id="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
+    <div class="pc" id="pc">
+      <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
+      <div class="part"><div><h2>Graphics card</h2><span id="gpu" class="soft"></span></div><div class="card" id="card"><span></span></div></div>
+      <div class="part wide"><div><h2>Memory</h2><span id="ram" class="soft"></span></div><div class="bar" id="memory" role="img"></div></div>
+      <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
+      <div class="key" id="key"></div>
+    </div>
+    <div class="pc limits" id="limits"></div>
+    <p id="no-usage" class="empty">Usage shows up here once the queue is running again.</p>
+  </div>
 </main>
 <div id="undo" role="status" hidden><span></span><button>Undo</button></div>
 <dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title">Clear waiting jobs?</h2><p></p>
   <form method="dialog" class="row"><button value="no" autofocus>Keep them</button><button value="yes" class="danger">Clear waiting jobs</button></form></dialog>
 <script>
 const $ = id => document.getElementById(id), open = new Set(), logs = {}, colours = {};
-let last = "", state, undoTimer;
+let last = "", state, undoTimer, tab = ["queue", "details", "usage"].find(t => "#" + t === location.hash) || "queue";
 function make(tag, attrs = {}, ...inside) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : v === false || v == null ? 0 : e.setAttribute(k, v === true ? "" : v);
@@ -191,32 +213,72 @@ function limits(usage) {
     }), u.problem && make("p", {class: "soft"}, u.problem))));
 }
 
-function row(job, i, all) {
-  const n = job.needs, on = job.running, left = job.hours ? job.hours - (job.spent || 0) / 3600 : null, waits = all.filter(j => !j.running).length;
-  const s = state.status, paused = state.held || s.state !== "ok";
-  const why = on ? "Running" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
-  const press = (action, label, sign, off) => make("button", {class: "icon", "aria-label": `${label} ${job.name}`, title: label, disabled: off, "data-key": action + job.name,
-    onclick: () => send(action, job.name)}, sign);
-  let time, bar;
-  if (left != null) {
-    const part = make("i"); part.style.flex = `0 0 ${Math.min(100, (job.spent || 0) / 36 / job.hours)}%`;
-    time = make("span", {}, !job.spent ? `Takes about ${span(job.hours)}` : left > .02 ? `About ${span(left)} left of ${span(job.hours)}` : `Taking longer than the ${span(job.hours)} expected`);
-    bar = make("div", {class: "time", "aria-hidden": "true"}, make("div", {class: "bar"}, part));
-  } else time = make("span", {class: "soft"}, job.spent ? `${span(job.spent / 3600)} so far, no estimate given` : "No time estimate given");
-  const more = make("details", {open: open.has(job.name), ontoggle: e => { e.target.open ? (open.add(job.name), log(job.name)) : open.delete(job.name); }},
-    make("summary", {"data-key": "more" + job.name}, "Details and latest output"),
-    make("dl", {}, ...[["Command", make("code", {}, job.command)], ["Folder", make("code", {}, job.folder || "catan-ai")], ["Added", job.added],
-      ["If the PC is needed", job.pauses === false ? "Cannot pause, runs to the end" : "Pauses, then goes on"]].flatMap(([k, v]) => [make("dt", {}, k), make("dd", {}, v)])),
-    make("pre", {id: "log-" + job.name, tabindex: 0, "aria-label": "Latest output"}, logs[job.name] || "No output yet."));
-  const e = make("li", {class: "job" + (on ? " on" : "")},
-    make("div", {class: "top"}, make("div", {}, make("h3", {}, job.name), job.note && make("p", {}, job.note)),
-      make("div", {class: "row"}, all.length > 1 && press("up", "Move up", "↑", i === 0), all.length > 1 && press("down", "Move down", "↓", i === all.length - 1), !on && press("drop", "Remove", "✕"))),
-    make("p", {class: "state"}, why),
-    make("div", {class: "facts"}, make("div", {class: "needs"}, ...(job.whole ? [make("span", {}, "Whole PC")] : [make("span", {}, plural(n.cpu, "processor thread")), n.gpu ? make("span", {}, "Graphics card") : null, make("span", {}, `${n.ram} GB memory`)])), time),
-    bar, more);
-  e.style.setProperty("--c", on ? colour(job.name) : "var(--soft)");
+function why(job) {
+  const paused = state.status.state !== "ok";
+  return job.running ? "Running" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
+}
+function time(job) {
+  const spent = (job.spent || 0) / 3600, left = job.hours - spent;
+  if (!job.hours) return spent ? `${span(spent)} so far, no estimate given` : "No time estimate given";
+  return !spent ? `Takes about ${span(job.hours)}` : left > .02 ? `About ${span(left)} left of ${span(job.hours)}` : `Taking longer than the ${span(job.hours)} expected`;
+}
+function item(job, ...inside) {
+  const e = make("li", {class: "job" + (job.running ? " on" : "")}, ...inside);
+  e.style.setProperty("--c", job.running ? colour(job.name) : "var(--soft)");
   return e;
 }
+
+function row(job, i, all) {
+  const press = (action, label, sign, off) => make("button", {class: "icon", "aria-label": `${label} ${job.name}`, title: label, disabled: off, "data-key": action + job.name,
+    onclick: () => send(action, job.name)}, sign);
+  const e = item(job,
+    make("div", {}, make("button", {class: "name", title: "Show details", "data-key": "name" + job.name, onclick: () => details(job.name)}, job.name),
+      make("p", {class: "state"}, why(job), make("span", {class: "soft", style: "font-weight: 400"}, ` · ${time(job)}`))),
+    make("div", {class: "row"}, all.length > 1 && press("up", "Move up", "↑", i === 0), all.length > 1 && press("down", "Move down", "↓", i === all.length - 1), !job.running && press("drop", "Remove", "✕")));
+  e.classList.add("line");
+  return e;
+}
+
+function sheet(job) {
+  const n = job.needs, part = make("i");
+  part.style.flex = `0 0 ${Math.min(100, (job.spent || 0) / 36 / job.hours)}%`;
+  const e = item(job,
+    make("div", {}, make("h3", {tabindex: -1, "data-key": "sheet" + job.name}, job.name), job.note && make("p", {}, job.note)),
+    make("p", {class: "state"}, why(job)),
+    make("div", {class: "facts"}, make("div", {class: "needs"}, ...(job.whole ? [make("span", {}, "Whole PC")] : [make("span", {}, plural(n.cpu, "processor thread")), n.gpu ? make("span", {}, "Graphics card") : null, make("span", {}, `${n.ram} GB memory`)])),
+      make("span", {class: job.hours ? "" : "soft"}, time(job))),
+    job.hours && make("div", {class: "time", "aria-hidden": "true"}, make("div", {class: "bar"}, part)),
+    make("dl", {}, ...[["Command", make("code", {}, job.command)], ["Folder", make("code", {}, job.folder || "catan-ai")], ["Added", job.added],
+      ["If the PC is needed", job.pauses === false ? "Cannot pause, runs to the end" : "Pauses, then goes on"]].flatMap(([k, v]) => [make("dt", {}, k), make("dd", {}, v)])),
+    make("details", {open: open.has(job.name), ontoggle: e => { e.target.open ? (open.add(job.name), log(job.name)) : open.delete(job.name); }},
+      make("summary", {"data-key": "more" + job.name}, "Latest output"),
+      make("pre", {id: "log-" + job.name, tabindex: 0, "aria-label": "Latest output"}, logs[job.name] || "No output yet.")));
+  e.id = "about-" + job.name;
+  return e;
+}
+
+const tabs = ["queue", "details", "usage"];
+function choose(name, focus) {
+  tab = name;
+  for (const t of tabs) {
+    $("tab-" + t).setAttribute("aria-selected", t === name); $("tab-" + t).tabIndex = t === name ? 0 : -1;
+    $(t).hidden = t !== name || $("tabs").hidden;
+  }
+  history.replaceState(null, "", "#" + name);
+  if (focus) $("tab-" + name).focus();
+}
+function details(name) {
+  open.add(name); choose("details");
+  const e = $("about-" + name); e.querySelector("details").open = true;
+  e.scrollIntoView({block: "start"}); e.querySelector("h3").focus({preventScroll: true});
+}
+tabs.forEach((t, i) => {
+  $("tab-" + t).onclick = () => choose(t);
+  $("tab-" + t).onkeydown = e => {
+    const to = {ArrowRight: i + 1, ArrowLeft: i + 2, Home: 0, End: 2}[e.key];
+    if (to !== undefined) { e.preventDefault(); choose(tabs[to % 3], true); }
+  };
+});
 
 function draw(next) {
   state = next;
@@ -233,14 +295,17 @@ function draw(next) {
     : ["The PC is free", jobs.length ? "The next job starts in a moment." : "Nothing is waiting."];
   $("title").textContent = title; $("about").textContent = about;
   $("hold").hidden = !next.alive; $("hold").textContent = next.held ? "Resume queue" : "Pause queue";
-  $("pc").hidden = !next.alive; $("queue").hidden = false;
+  $("tabs").hidden = false; choose(tab);
+  $("pc").hidden = !next.alive; $("no-usage").hidden = next.alive;
   if (next.alive) machine(s, on);
   const usage = next.usage || {};
   $("limits").hidden = !next.alive || !Object.keys(usage).length; limits(usage);
   const focus = document.activeElement?.dataset?.key;
-  $("jobs").replaceChildren(...jobs.map(row));
+  const places = [...open].map(n => $("log-" + n)).filter(Boolean).map(e => [e.id, e.scrollTop]);
+  $("jobs").replaceChildren(...jobs.map(row)); $("about-jobs").replaceChildren(...jobs.map(sheet));
+  for (const [id, top] of places) if ($(id)) $(id).scrollTop = top;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
-  $("none").hidden = jobs.length > 0; $("clear").hidden = !waiting;
+  $("none").hidden = $("no-details").hidden = jobs.length > 0; $("clear").hidden = !waiting;
   $("past").hidden = !next.done.length;
   $("done").replaceChildren(...next.done.map(j => make("li", {}, make("div", {}, make("strong", {}, j.name), j.note && make("div", {class: "soft"}, j.note)),
     make("div", {class: "soft"}, j.code ? make("span", {class: "bad"}, `Ended with code ${j.code}`) : "Finished", ` · ${j.at}` + (j.spent ? ` · took ${span(j.spent / 3600)}` : "")))));
@@ -255,7 +320,7 @@ async function log(name) {
 }
 async function look() {
   try { draw(await fetch("/state").then(r => r.json())); open.forEach(log); }
-  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("limits").hidden = $("pc").hidden = $("queue").hidden = $("past").hidden = true; }
+  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("tabs").hidden = $("queue").hidden = $("details").hidden = $("usage").hidden = true; }
 }
 async function send(action, name = "") {
   const waiting = state.jobs.filter(j => !j.running).length;
