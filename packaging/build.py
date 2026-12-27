@@ -13,7 +13,7 @@ WEB = ROOT / "web/dist"
 MODEL = Path("checkpoints") / HARD_ORDER[0] / "hard.npz"
 NEGOTIATION = ["catan.rl.trade_search", "catan.rl.trade_search_value", "catan.rl.offers"]
 SERVER_DATA = [Path("catan/server/puzzles.json"), Path("catan/rl/offer_replies.json"),
-               Path("catan/rl/offer_rank.npz")]
+               Path("catan/rl/offer_rank.npz"), Path("catan/rl/offer_mixed.json")]
 LIBRARY = Path("catan/rl/native_rollout.dll")  # Compiled rollouts. Without them the app plays more slowly and Expert plays as Hard.
 EXCLUDE = ["torch", "playwright", "catan.bridge", "catan.server.bridge", "catan.rl.model",
            "pytest", "tkinter"]

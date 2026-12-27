@@ -80,19 +80,26 @@ class TradeBot:
             from .trade_search import Negotiator
             if self.learned or self.planner is None:
                 raise ValueError("Trade search requires a legacy policy with a planner")
-            searched = trade_search == "offers"  # finds its own offers by search, where that is fast enough
+            searched = trade_search in ("offers", "offers2")
             self.negotiator = Negotiator(self.planner, "selective" if searched else trade_search, trade_settings)
             if searched:
                 from . import native
                 if native.ready(self.planner):
-                    from .offers import search_offers
-                    search_offers(self, fast=True)
+                    if trade_search == "offers2":
+                        from .offer_mixed import MixedOfferSearch
+                        self.negotiator = MixedOfferSearch(self.planner, self.negotiator.policy)
+                        self.planner.leaves, self.planner.ranker = self.negotiator.values, self.negotiator.rank
+                    else:
+                        from .offers import search_offers
+                        search_offers(self, fast=True)
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         return self.choose(game, legal_actions)[0]
 
     def choose(self, game: Game, moves: Sequence[int],
                rng: np.random.Generator | None = None) -> tuple[int, Experience | None]:
+        if observe := getattr(self.negotiator, "observe", None):
+            observe(game.state.public_view(game.current_player))
         if len(moves) == 1:
             return int(moves[0]), None
         p = game.current_player
