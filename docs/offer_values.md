@@ -31,3 +31,7 @@ on the laptop. The small network that ranks turns for Hard (`offer_rank.npz`) wa
 ## Checked
 
 `tests/offer_values`: a block of games repeats exactly, and the match plays the moves of the bot that the release gate would build.
+
+## Result: stopped at the five-hour check
+After 5 hours and 31,080 training games, the new values predicted the held-out games slightly better, but not clearly: a gain of 0.31 (95% -0.27 to 0.90) for the seat's own
+turns, where the whole interval had to be above 0. For the other seats' turns it was 1.14 (0.28 to 1.99), which the rule does not count. So there were no more games and no match.
