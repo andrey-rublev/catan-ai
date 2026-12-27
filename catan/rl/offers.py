@@ -201,7 +201,7 @@ class OfferSearch(Negotiator):
         chances = self.ask(view, list(gains)[:self.asked]) if gains else {}
         likely = {i: {q: x for q, x in rivals.items() if x >= self.unlikely} for i, rivals in chances.items()}
         some = {i: 1 - np.prod([1 - x for x in rivals.values()]) for i, rivals in likely.items() if rivals}
-        best, choice = 0., fallback
+        options = []
         for i in sorted(some, key=lambda i: some[i] * gains[i], reverse=True)[:self.tried]:
             # Everyone answers, then we pick the best partner. A deal must leave enough cards for all who might accept.
             _, _, t, m = terms(i)
@@ -212,9 +212,13 @@ class OfferSearch(Negotiator):
             for q in sorted(scores, key=scores.get, reverse=True):
                 total += left * likely[i][q] * scores[q]
                 left *= 1 - likely[i][q]
-            if total > best:
-                best, choice = total, i
-        return choice
+            if total > 0:
+                options.append((i, total, left))
+        return self.choose(view, options) if options else fallback
+
+    def choose(self, view: PublicView, options: list[tuple[int, float, float]]) -> int:
+        """Pick an offer from (offer, expected gain, chance of no deal), as if it were the last one this turn."""
+        return max(options, key=lambda x: x[1])[0]
 
     @staticmethod
     def _wins(view: PublicView, move: int) -> bool:
