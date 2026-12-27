@@ -23,9 +23,8 @@ def test_trader_room_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tra
 
     export(SOURCE, tmp_path / PORTABLE)
     model = load_model(SOURCE)
-    assert model.trade_search == "selective"
     weights, values = model.networks()
-    direct = TradeBot(weights, model.search, trade_search="selective", values=values)
+    direct = TradeBot(weights, model.search, trade_search=model.trade_search if trades else None, values=values)
     counts = Counter()
     samples = defaultdict(list)
 
@@ -44,7 +43,7 @@ def test_trader_room_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tra
             for backend, room in rooms.items():
                 policy = room.policies[i % 4]
                 assert policy.backend == backend and policy.search
-                assert policy.bot.model.trade_search == "selective"
+                assert policy.bot.model.trade_search == model.trade_search
             game = torch_room.game
             rival = HeuristicBot()
             while not game.is_over:

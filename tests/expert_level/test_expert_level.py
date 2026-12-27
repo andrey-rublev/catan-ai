@@ -9,6 +9,7 @@ import pytest
 
 from catan.engine import Game, actions as A
 from catan.rl import native
+from catan.rl.trader_install_config import HARD_ORDER
 from catan.rl.trading import room_moves
 from catan.server import policies
 from catan.server.policies import EXPERT, Policy
@@ -16,7 +17,7 @@ from catan.server.room import Config, Room
 
 ROOT = Path(__file__).resolve().parents[2]
 CHAMPION = ROOT / "checkpoints" / "v11a-turns" / "hard.npz"
-HARD = ROOT / "checkpoints" / "v11a-both" / "hard.npz"
+HARD = ROOT / "checkpoints" / HARD_ORDER[0] / "hard.npz"
 installed = pytest.mark.skipif(not CHAMPION.exists(), reason="needs v11a-turns")
 
 
