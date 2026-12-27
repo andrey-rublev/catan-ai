@@ -137,6 +137,14 @@ fitted again on 13,129 replies to a seeing bot. It had to win 27% of 2,400 games
 (23.2 to 26.6%), seeds from 2,810,000,000,000, spent. v11a-both had won 26.58% the same way. Seeing the hands gives more than counting could, so counting is closed for good.
 `sees` in section 1 won far more, but it knew the *answers*, not only the hands.
 
+## 9. Would planning all three offers of a turn help?
+Too little to test. Hard picks each offer as if it were its last, although a refusal usually leaves another. `tools/offer_order.py` compares that with the best
+order of all the offers still allowed, over 30 games of four v11a-offers (seeds 2,850,000,100,000 to 2,850,000,100,029). The first offer would change 6.7 times per
+player and game, but by the bot's own optimistic estimates that is worth only **0.65 +- 0.11 win points per game**. A match of 2,400 games has a standard error
+of 0.9 points and asks for 1.5, so none was played and no playing bot was kept.
+
+The same games show how rarely Hard agrees with itself: 28.6 offers and 2.6 deals per player and game.
+
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
 - It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.
