@@ -16,3 +16,10 @@ So `tools/student.py` trains a small network to give the same answers on the sam
 - **One match:** one frozen candidate against three v11a-offers, one bot per seat, trades on, 600 fresh boards x 4 seats, seeds from 2,871,000,000,000. One look, at the end.
   It goes on to the release gate only at 636 wins (26.5%). No second candidate on these boards.
 - Offline agreement with the big network has failed to predict wins here many times, so no such number counts as a success.
+
+## Result: not needed, no match played
+Two students (256 and 512 hidden units) learned from 2,000 games. On held-out games their win chances were 6.2 points off on average, within a list of offers they left
+22% of the differences unexplained, and they picked the same best position 46% of the time. A search led by them kept only 17-37% of Expert's lead over Hard by
+Expert's own measure (`tools/offer_judge.py`). Used only to choose which positions the big network sees, they did about as well as today's tiny ranker.
+Computing the big network in C made it 2 to 6 times faster with the same answers, which solved the problem without a copy: see `docs/wide_offers.md`.
+The match boards were not used here; `docs/wide_offers.md` uses them under the same rules.
