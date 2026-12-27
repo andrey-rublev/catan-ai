@@ -129,12 +129,6 @@ dialog .row { justify-content: end; }
       <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
       <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
     </section>
-  </div>
-  <div class="panel" id="details" role="tabpanel" aria-labelledby="tab-details" hidden>
-    <section><ol id="about-jobs"></ol><p id="no-details" class="empty">There are no jobs in the queue.</p></section>
-    <section id="past"><div class="head"><h2>Finished</h2></div><ol id="done" class="done"></ol></section>
-  </div>
-  <div class="panel" id="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
     <div class="pc" id="pc">
       <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
       <div class="part"><div><h2>Graphics card</h2><span id="gpu" class="soft"></span></div><div class="card" id="card"><span></span></div></div>
@@ -142,8 +136,14 @@ dialog .row { justify-content: end; }
       <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
       <div class="key" id="key"></div>
     </div>
+  </div>
+  <div class="panel" id="details" role="tabpanel" aria-labelledby="tab-details" hidden>
+    <section><ol id="about-jobs"></ol><p id="no-details" class="empty">There are no jobs in the queue.</p></section>
+    <section id="past"><div class="head"><h2>Finished</h2></div><ol id="done" class="done"></ol></section>
+  </div>
+  <div class="panel" id="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
     <div class="pc limits" id="limits"></div>
-    <p id="no-usage" class="empty">Usage shows up here once the queue is running again.</p>
+    <p id="no-usage" class="empty">The Claude and Codex limits show up here while the queue is running.</p>
   </div>
 </main>
 <div id="undo" role="status" hidden><span></span><button>Undo</button></div>
@@ -296,10 +296,10 @@ function draw(next) {
   $("title").textContent = title; $("about").textContent = about;
   $("hold").hidden = !next.alive; $("hold").textContent = next.held ? "Resume queue" : "Pause queue";
   $("tabs").hidden = false; choose(tab);
-  $("pc").hidden = !next.alive; $("no-usage").hidden = next.alive;
+  $("pc").hidden = !next.alive;
   if (next.alive) machine(s, on);
   const usage = next.usage || {};
-  $("limits").hidden = !next.alive || !Object.keys(usage).length; limits(usage);
+  $("limits").hidden = !next.alive || !Object.keys(usage).length; $("no-usage").hidden = !$("limits").hidden; limits(usage);
   const focus = document.activeElement?.dataset?.key;
   const places = [...open].map(n => $("log-" + n)).filter(Boolean).map(e => [e.id, e.scrollTop]);
   $("jobs").replaceChildren(...jobs.map(row)); $("about-jobs").replaceChildren(...jobs.map(sheet));
