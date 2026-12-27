@@ -85,6 +85,10 @@ def _inputs(candidate: Path, champion: Path, settings: Path | None, turns: Path 
         for path in sorted(p for kind in ("*.py", "*.c") for p in (package / folder).rglob(kind)):
             code.update(path.relative_to(package).as_posix().encode())
             code.update(path.read_text(encoding="utf-8").encode())
+    # A checkpoint can ask for these by itself, without --offers or --offers2.
+    for path in sorted(p for kind in ("*.json", "*.npz") for p in (package / "rl").glob(kind)):
+        code.update(path.name.encode())
+        code.update(_digest(path).encode())
     hashes = dict(candidate=_digest(candidate), champion=_digest(champion), code=code.hexdigest())
     if settings:
         hashes.update({name: _digest(settings / name) for name in ("summary.json", "selected.json")})
