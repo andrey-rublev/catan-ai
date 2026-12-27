@@ -24,3 +24,9 @@ Several agents may work in this repo at the same time, each on its own directori
 - `catan/rl/`      — encoding, network, self-play, training (task: rl)
 - `web/`           — browser UI to watch/play against bots (task: ui)
 - `tools/`         — orchestration scripts (do not edit)
+
+## Heavy jobs on the PC
+- Never start training, long self-play or other heavy work on the PC directly. Add it to the queue that all projects share, from the repo root:
+  `.venv\Scripts\python.exe tools\pc_queue.py --pc add NAME "COMMAND" --cpu 26 --ram 18 --hours 5 --note "what it does"` (on the PC itself, without `--pc`).
+- Add `--gpu` if it uses the graphics card. A job can be stopped at any time, so it must resume from its own files; if it cannot, add `--no-pause`.
+- See the queue with `show`. Never drop, hold or change another project's jobs. All commands are described at the top of `tools/pc_queue.py`.
