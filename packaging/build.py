@@ -54,7 +54,10 @@ def main() -> None:
         run("npm.cmd", "--prefix", "web", "ci")
     run("npm.cmd", "--prefix", "web", "run", "build")
     run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
-    run(sys.executable, "-m", "catan.rl.native")
+    # A library in use, by a running match for example, cannot be replaced. Keep it if it matches its source.
+    current = "from catan.rl import native; raise SystemExit(native._LIB is None)"
+    if subprocess.run([sys.executable, "-c", current], cwd=ROOT).returncode:
+        run(sys.executable, "-m", "catan.rl.native")
 
     options = []
     for path in [*files(), *SERVER_DATA, LIBRARY]:
