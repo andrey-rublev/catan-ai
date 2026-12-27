@@ -201,20 +201,23 @@ class OfferSearch(Negotiator):
         chances = self.ask(view, list(gains)[:self.asked]) if gains else {}
         likely = {i: {q: x for q, x in rivals.items() if x >= self.unlikely} for i, rivals in chances.items()}
         some = {i: 1 - np.prod([1 - x for x in rivals.values()]) for i, rivals in likely.items() if rivals}
-        options = []
-        for i in sorted(some, key=lambda i: some[i] * gains[i], reverse=True)[:self.tried]:
-            # Everyone answers, then we pick the best partner. A deal must leave enough cards for all who might accept.
-            _, _, t, m = terms(i)
-            room = (19 - view.bank[t] - view.resources[t]) // m
-            partners = sorted(likely[i], key=likely[i].get, reverse=True)[:room]
-            scores = self._scores(view, i, partners, self.offer_worlds)
-            total, left = 0., 1.
-            for q in sorted(scores, key=scores.get, reverse=True):
-                total += left * likely[i][q] * scores[q]
-                left *= 1 - likely[i][q]
-            if total > 0:
-                options.append((i, total, left))
+        self.likely = likely
+        options = [self._option(view, i, self.offer_worlds)
+                   for i in sorted(some, key=lambda i: some[i] * gains[i], reverse=True)[:self.tried]]
+        options = [x for x in options if x[1] > 0]
         return self.choose(view, options) if options else fallback
+
+    def _option(self, view: PublicView, offer: int, worlds: int) -> tuple[int, float, float]:
+        """The offer, what we expect from it, and the chance of no deal."""
+        # Everyone answers, then we pick the best partner. A deal must leave enough cards for all who might accept.
+        likely, (_, _, t, m) = self.likely[offer], terms(offer)
+        room = (19 - view.bank[t] - view.resources[t]) // m
+        scores = self._scores(view, offer, sorted(likely, key=likely.get, reverse=True)[:room], worlds)
+        total, left = 0., 1.
+        for q in sorted(scores, key=scores.get, reverse=True):
+            total += left * likely[q] * scores[q]
+            left *= 1 - likely[q]
+        return offer, total, left
 
     def choose(self, view: PublicView, options: list[tuple[int, float, float]]) -> int:
         """Pick an offer from (offer, expected gain, chance of no deal), as if it were the last one this turn."""
