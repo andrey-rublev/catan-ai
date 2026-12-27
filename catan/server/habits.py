@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 from statistics import mean, variance
 from threading import Lock
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, TypeVar
 
 from fastapi import APIRouter, Request, Response, WebSocket
 from pydantic import Field, OnErrorOmit, TypeAdapter, ValidationError
@@ -17,6 +17,10 @@ from .history import Record, _archive_io
 from .profile import LEVELS, opponent_level
 from .room import Room
 
+if TYPE_CHECKING:
+    from .mistakes import Position
+
+T = TypeVar("T", bound=Record)
 COOKIE = "tidehold_habits"
 FILE = "review-habits.json"
 _lock = Lock()
@@ -81,24 +85,32 @@ def summary(records: list[Review]) -> dict:
     return dict(games=len(recent), rows=sorted(rows, key=lambda row: -row["points"]))
 
 
-def _read(path: Path) -> dict[str, Review]:
+def read_records(path: Path, adapter: TypeAdapter[dict[str, T]]) -> dict[str, T]:
     try:
-        return _records.validate_json(_archive_io(path.read_bytes))
+        return adapter.validate_json(_archive_io(path.read_bytes))
     except (FileNotFoundError, ValidationError):
         return {}
 
 
-def _write(path: Path, records: dict[str, Review]) -> None:
+def write_records(path: Path, records: dict[str, T], adapter: TypeAdapter[dict[str, T]]) -> None:
     if not records:
         path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     try:
-        temp.write_bytes(_records.dump_json(records))
+        temp.write_bytes(adapter.dump_json(records))
         _archive_io(lambda: temp.replace(path))
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _read(path: Path) -> dict[str, Review]:
+    return read_records(path, _records)
+
+
+def _write(path: Path, records: dict[str, Review]) -> None:
+    write_records(path, records, _records)
 
 
 def _digest(key: str) -> str:
@@ -114,8 +126,16 @@ def owner(request: Request | WebSocket, response: Response) -> str:
     return _digest(key)
 
 
-def record(directory: Path, browser: str, room: Room, token: str, frame: dict) -> None:
-    if room.config.remote or room.config.seats.count("human") != 1:
+def eligible(room: Room) -> bool:
+    # Imported replays have no room or authenticated local review.
+    return not room.config.remote and room.config.seats.count("human") == 1
+
+
+def record(directory: Path, browser: str, room: Room, token: str, frame: dict,
+           positions: list[Position] | None = None) -> None:
+    from . import mistakes
+
+    if not eligible(room):
         return
     path = directory / FILE
     # The random solo seat token survives save/reload. Its fingerprint is unrelated
@@ -132,6 +152,8 @@ def record(directory: Path, browser: str, room: Room, token: str, frame: dict) -
             items=[Lesson(kind=item["kind"], loss=item["gap"]) for item in frame["items"]],
         )
         _write(path, records)
+        if positions:
+            mistakes.add(directory, browser, positions)
 
 
 def routes(directory: Path) -> APIRouter:
@@ -147,8 +169,11 @@ def routes(directory: Path) -> APIRouter:
 
     @api.delete("")
     def clear(request: Request, response: Response) -> dict:
+        from . import mistakes
+
         browser = owner(request, response)
         with _lock:
+            mistakes.clear(directory, browser)
             records = _read(path)
             remaining = {k: r for k, r in records.items() if r.owner != browser}
             if len(remaining) != len(records):

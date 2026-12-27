@@ -12,7 +12,7 @@ from fastapi import Response, WebSocket, WebSocketDisconnect
 import numpy as np
 
 from catan.engine import PublicView
-from . import coach, habits, history
+from . import coach, habits, history, mistakes
 from .policies import Policy
 from .puzzles import MARGIN
 from .room import Room
@@ -21,6 +21,10 @@ from .views import action_data
 LIMIT = 60
 WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="review")
 Decision = tuple[int, PublicView, list[int], int]
+
+
+def clear_gain(gaps: np.ndarray) -> bool:
+    return bool(gaps.mean() > max(MARGIN, 3 * gaps.std(ddof=1) / len(gaps)**.5))
 
 
 def decisions(room: Room, seat: int) -> list[Decision]:
@@ -55,7 +59,7 @@ def analyze(policy: Policy, choices: list[Decision], seed: int = 7301) -> Iterat
         scores = coach.paired(policy, view, [played, better], rng, 20)
         gaps = scores[:, 1] - scores[:, 0]
         gap = float(gaps.mean())
-        if gap > max(MARGIN, 3 * gaps.std(ddof=1) / len(gaps)**.5):
+        if clear_gain(gaps):
             moves = [dict(**action_data(m, view), chance=float(value))
                      for m, value in zip([played, better], scores.mean(axis=0))]
             items.append(dict(index=index, gap=gap, moves=moves, reason=coach.reason(view, better),
@@ -71,7 +75,14 @@ def review(room: Room, seat: int) -> Iterator[dict]:
     if policy.kind != "neural":
         yield dict(status="medium")
         return
-    yield from analyze(policy, decisions(room, seat))
+    choices = decisions(room, seat)
+    for frame in analyze(policy, choices):
+        if frame["status"] == "done" and habits.eligible(room):
+            by_index = {i: (view, legal) for i, view, legal, _ in choices}
+            frame["_positions"] = [
+                mistakes.position(*by_index[item["index"]], item) for item in frame["items"]
+            ]
+        yield frame
 
 
 async def stream(ws: WebSocket, room: Room, seat: int, rooms: dict[str, Room],
@@ -86,11 +97,16 @@ async def stream(ws: WebSocket, room: Room, seat: int, rooms: dict[str, Room],
         while any(r.thinking for r in rooms.values()):
             await asyncio.sleep(.05)
         frame = await loop.run_in_executor(WORKER, next, steps)
+        # Strip practice data even if a second stream just finished this review.
+        positions = frame.pop("_positions", [])
         if frame["status"] == "done" and seat not in room.reviews:
             room.reviews[seat] = frame
             if directory is not None:
                 try:
-                    await asyncio.to_thread(habits.record, directory, browser, room, token, frame)
+                    await asyncio.to_thread(habits.record, directory, browser, room, token, frame,
+                                            positions)
+                    if positions:
+                        frame["practice"] = True
                 except (OSError, ValueError):
                     logging.warning("Could not save review habits")
         await ws.send_json(frame)
