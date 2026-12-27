@@ -9,7 +9,7 @@ import pytest
 from catan.bots import HeuristicBot
 from catan.engine import Game, actions as A
 from catan.rl import native, release_gate
-from catan.rl.offer_mixed import Beliefs, MIXED, MixedOfferSearch
+from catan.rl.offer_mixed import Beliefs, MIXED, MixedOfferSearch, SlowMixedSearch, slow_offers
 from catan.rl.offers import OfferSearch, search_offers
 from catan.rl.portable import PortableBot
 from catan.rl.trade_search import Negotiator
@@ -157,3 +157,27 @@ def test_loaders_and_gate_use_same_history(tmp_path: Path) -> None:
     assert offers and not cached.cache
     history = torch.negotiating.negotiator.replies.beliefs.hard
     assert history and history == cached.negotiator.replies.beliefs.hard
+
+
+@compiled
+def test_slow_search_adapts_and_forgets_the_last_position() -> None:
+    trader, reference = build(), build()
+    slow_offers(trader)
+    slow_offers(reference)
+    search = trader.negotiator
+    assert isinstance(search, SlowMixedSearch) and trader.planner.leaves is None
+    medium, game = HeuristicBot(), Game.new(seed=BASE + 3, player_trades=True)
+    offers = learned = 0
+    while not game.is_over and (offers < 4 or not learned):
+        moves = room_moves(game)
+        if game.current_player:
+            game.step(medium.act(game, moves))
+            continue
+        # A negotiator that knows nothing from earlier positions, only the same beliefs, must agree.
+        reference.negotiator.replies.forget()
+        move = trader.act(game, moves)
+        assert move == reference.act(game, moves)
+        offers += A.OFFER <= move < A.DECLINE
+        learned += bool(search.replies.beliefs.hard)
+        game.step(move)
+    assert offers and learned
