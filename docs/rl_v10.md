@@ -66,3 +66,8 @@ Smoke cannot promote. A synthetic pass loaded in Torch and portable.
 The full pytest run passed 337 and skipped 5. Windows denied access to pytest's shared temp folder.
 All 115 setup errors passed on a targeted retry with a fresh temp directory.
 The PC launcher, production performance and playing strength remain unverified.
+
+## Result of v10b (2026-12-27)
+
+Twenty hours on the PC with v11a-both as the champion: 467 generations. The selected settings won 1,160 of 4,800 = 24.17%
+against three v11a-both (95% interval 22.98% to 25.40%); a pass needed 1,259. **Missed**, so nothing was written or installed.

@@ -128,6 +128,9 @@ These are the network's own estimates and assume that every accepted offer is ca
 ([side_moves.md](side_moves.md)). `FairReplySearch` is the third row. Its replies take 32 ms p95 on the laptop. The match rule is in `tools/fair_replies.py`, committed
 before the first game: at least 26.5% of 2,400 games against three v11a-offers, seeds from 2,800,000,000,000, then the release gate.
 
+**Missed**, 2026-12-27: 577 of 2,400 = 24.04% (Wilson 22.37% to 25.79%). Accepting more did not help, although the network expected almost twice the gain from it.
+So a gain of the network's own estimate is not a reason to change the replies. Hard keeps its rule, and `FairReplySearch` stays opt-in. Not to be rerun.
+
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
 - It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.
