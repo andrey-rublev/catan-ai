@@ -1,5 +1,7 @@
 # Task 63 • Predict the winner from the draft
 
+**Missed its screen, 2026-12-27:** 583 of 2,400 = 24.29% (Wilson 22.62% to 26.05%) against three v11a-both, 612 needed. It stopped there, as planned. Not to be rerun.
+
 The [brief](../tasks/63_draft_winners.md) fixes the design and decision before implementation. The [opening model](../catan/rl/next63.py) predicts which of four seats will win from the public board between the last setup road and the first roll. It learns from the winners of games played entirely by v11a-both with player trades.
 
 ## PC command
