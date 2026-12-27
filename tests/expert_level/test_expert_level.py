@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CHAMPION = ROOT / "checkpoints" / "v11a-turns" / "hard.npz"
 HARD = ROOT / "checkpoints" / HARD_ORDER[0] / "hard.npz"
 installed = pytest.mark.skipif(not CHAMPION.exists(), reason="needs v11a-turns")
+compiled = pytest.mark.skipif(not HARD.exists() or native._LIB is None,
+                              reason="needs the Hard AI and the compiled library")
 
 
 @installed
@@ -49,7 +51,7 @@ def test_plays_the_measured_moves(backend: str, monkeypatch: pytest.MonkeyPatch)
         game.step(moves[0] if len(moves) == 1 else fast.act(game, moves))
 
 
-@pytest.mark.skipif(not HARD.exists() or native._LIB is None, reason="needs the Hard AI and the compiled library")
+@compiled
 @pytest.mark.parametrize("backend", ["torch", "portable"])
 def test_searches_its_own_offers_when_players_trade(backend: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """The bot that won the match in docs/offers.md, move for move."""
@@ -105,7 +107,7 @@ def test_missing_model_or_small_table_falls_back(monkeypatch: pytest.MonkeyPatch
     assert room.message(0)["seats"][1] == "heuristic" and room.message(0)["backends"][1] is None
 
 
-@installed
+@compiled
 def test_room_saves_and_reloads(tmp_path: Path) -> None:
     room = Room(Config(seats=["expert", "random", "random", "random"], seed=4), "TEST", 4)
     for _ in range(40):
