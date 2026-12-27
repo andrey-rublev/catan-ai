@@ -75,7 +75,31 @@ the mode trades as Hard did before.
 2,730,000,000,000), which asks for a 95% lower bound above 25%, at most 24 fewer wins than v11a-both against heuristics on the same 600 boards, and both times
 under 50 ms. One look, at the end. If it passes, it becomes Hard and Expert keeps the slower search.
 
-**Result:** not finished yet.
+**Missed**, 2026-12-26. It won clearly more against v11a-both, but failed both other conditions, so Hard stays v11a-both. Not to be rerun, timing included.
+
+| | result | rule |
+|---|---|---|
+| against three v11a-both | 1,405 of 4,800 = **29.3%** (28.0 to 30.6%) | lower bound above 25%: met |
+| against heuristics | 1,495 of 2,400, v11a-both 1,532 on the same boards: **37 fewer** | at most 24 fewer: not met |
+| decisions with offers, p95 | 51.7 ms | under 50 ms: not met |
+| builds, p95 | 60.7 ms | under 50 ms: not met |
+
+- The 37 fewer wins have a 95% margin of 51 (by board), so this does not show that it is really worse against heuristics. It does not show that it is as good either.
+- Another session ran tests on the laptop during the timing, so the times are probably too high. That does not change the verdict.
+
+## 5. Does the reply model fit other rivals?
+It was fitted on Hard's replies. `tools/offer_medium.py` asked three Medium bots instead, in 64 games of their own (29,021 replies, the last 16 games held out:
+7,256 replies, 5.8% accepted).
+
+| log loss on Medium's held-out replies | |
+|---|---|
+| the average rate | 0.223 |
+| the chance of holding the cards | 0.202 |
+| the model as released, fitted on Hard | 0.191 |
+| the same model fitted on Medium | **0.178** |
+
+The released model expects too much of Medium: where it says 48% and 72%, Medium accepts 27% and 40% (130 and 75 replies). That may cost wins against
+heuristics, but no match has tested it. Expert uses the same model.
 
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
