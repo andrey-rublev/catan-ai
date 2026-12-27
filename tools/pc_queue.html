@@ -54,6 +54,7 @@ button.icon { width: 40px; padding: 0; font-size: 16px; }
 .card.outside { color: var(--ink) !important; }
 .card.outside span { background: var(--panel); padding: 3px 9px; border-radius: 4px; }
 .wide { grid-column: 1; }
+#disk i { background: var(--soft); }
 .key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { width: 13px; height: 13px; border-radius: 3px; background: var(--slot); }
@@ -108,6 +109,7 @@ dialog .row { justify-content: end; }
     <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
     <div class="part"><div><h2>Graphics card</h2><span id="gpu" class="soft"></span></div><div class="card" id="card"><span></span></div></div>
     <div class="part wide"><div><h2>Memory</h2><span id="ram" class="soft"></span></div><div class="bar" id="memory" role="img"></div></div>
+    <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
     <div class="key" id="key"></div>
   </div>
   <section id="queue" hidden>
@@ -135,6 +137,7 @@ function span(hours) {
   return m < 60 ? `${m} min` : m < 600 && m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.round(m / 60)} h`;
 }
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const size = gb => gb < 1024 ? `${Math.round(gb)} GB` : `${(gb / 1024).toFixed(2)} TB`;
 function colour(name) {
   if (!(name in colours)) {
     const taken = state.jobs.map(j => colours[j.name]);
@@ -158,6 +161,10 @@ function machine(s, on) {
   if (!on.length) { const e = make("i", {class: "outside"}); e.style.flex = `0 0 ${used / total * 100}%`; $("memory").append(e); }
   $("memory").setAttribute("aria-label", `${used.toFixed(0)} of ${total.toFixed(0)} GB in use`);
   $("ram").textContent = `${used.toFixed(0)} of ${total.toFixed(0)} GB in use`;
+  const disk = state.disk;
+  $("disk").firstElementChild.style.flex = `0 0 ${(1 - disk.free / disk.total) * 100}%`;
+  $("free").textContent = `${size(disk.free)} free of ${size(disk.total)}`;
+  $("disk").setAttribute("aria-label", `${$("free").textContent} on drive ${disk.drive}`);
   const owner = on.find(j => j.needs.gpu), card = $("card"), theirs = !owner && outside && s.gpu?.load > 20;
   card.className = "card" + (owner ? " used" : theirs ? " outside" : "");
   card.style.background = owner ? colour(owner.name) : "";

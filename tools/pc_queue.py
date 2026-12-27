@@ -185,6 +185,12 @@ def memory() -> tuple[float, float]:
     return (s.n0 - s.n1) / 2**30, s.n0 / 2**30
 
 
+def storage() -> dict:
+    """Gigabytes free and in all on the drive that holds the queue."""
+    disk = shutil.disk_usage(ROOT)
+    return dict(drive=ROOT.drive, free=round(disk.free / 2**30, 1), total=round(disk.total / 2**30, 1))
+
+
 def graphics() -> dict | None:
     try:
         ask = lambda *what: subprocess.run(["nvidia-smi", *what], capture_output=True, text=True, timeout=30, **HIDDEN).stdout
@@ -299,7 +305,7 @@ def snapshot() -> dict:
     jobs = [job | dict(needs=needs(job, have), whole=not job.get("cpu"), running=alive and job["name"] in status.get("running", []),
                        why=status.get("why", {}).get(job["name"], "")) for job in read("jobs.json", [])]
     held = (QUEUE / "hold").exists()
-    return dict(alive=alive, held=held, status=status, jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
+    return dict(alive=alive, held=held, status=status, disk=storage(), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
 
 
 def change(action: str, name: str = "") -> None:
@@ -419,6 +425,7 @@ def show() -> None:
     if s["alive"] and s["jobs"]:
         print({"hold": "  paused by hand, until: go", "busy": f"  paused, other work: {', '.join(status['other'])}",
                "quiet": f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
+    print(f"  {s['disk']['free']:.0f} of {s['disk']['total']:.0f} GB free on {s['disk']['drive']}")
     for i, job in enumerate(s["jobs"], 1):
         n, left = job["needs"], job.get("hours", 0) - job.get("spent", 0) / 3600
         want = "whole PC" if job["whole"] else f"{n['cpu']} threads, {n['ram']} GB" + (", GPU" if n["gpu"] else "")

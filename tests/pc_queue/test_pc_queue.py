@@ -95,6 +95,14 @@ def test_jobs_keep_their_order(tmp_path, monkeypatch, capsys):
         queue.change("drop", "c")
 
 
+def test_free_space_is_shown(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+    monkeypatch.setattr(queue.shutil, "disk_usage", lambda path: type("Disk", (), dict(total=2000 * 2**30, free=500 * 2**30)))
+    assert queue.snapshot()["disk"] == dict(drive=queue.ROOT.drive, free=500., total=2000.)
+    queue.show()
+    assert "500 of 2000 GB free" in capsys.readouterr().out
+
+
 def test_other_websites_cannot_use_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr(queue, "QUEUE", tmp_path)
     server = queue.ThreadingHTTPServer(("127.0.0.1", 0), queue.Page)
