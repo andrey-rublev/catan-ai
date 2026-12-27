@@ -10,10 +10,11 @@ import numpy as np
 
 from catan.bots.heuristic import _Position, _leader, _value
 from catan.engine import PublicView
-from .offers import Chances, FastOfferSearch, FastReplies
+from .offers import Chances, FastOfferSearch, FastReplies, OfferSearch, settled
 from .search import SearchBot
 from .trade_search import NegotiationSettings
 from .trade_search_value import terms
+from .trading import TradeBot
 
 MIXED = Path(__file__).with_name("offer_mixed.json")
 _value_of = lru_cache(32768)(_value)
@@ -97,13 +98,12 @@ class MixedReplies(MixedFeatures):
         return out
 
 
-class MixedOfferSearch(FastOfferSearch):
-    limit, ranked, asked, tried = 24, 40, 8, 3
+class _Adaptive:
+    """Offer search that learns from each rival's public replies. Goes before the search it extends."""
     unlikely = .025
+    position: PublicView | None = None
 
-    def __init__(self, bot: SearchBot, policy: NegotiationSettings):
-        self.replies = MixedReplies(bot, policy)
-        super().__init__(bot, "selective", None, self.replies)
+    def _setup(self, policy: NegotiationSettings) -> None:
         self.policy = policy
         self.previous: PublicView | None = None
         self.pending: tuple[int, ...] = ()
@@ -134,3 +134,33 @@ class MixedOfferSearch(FastOfferSearch):
         self.pending = (*view.offers, choice) if choice != fallback else ()
         return choice
 
+
+class MixedOfferSearch(_Adaptive, FastOfferSearch):
+    limit, ranked, asked, tried = 24, 40, 8, 3
+
+    def __init__(self, bot: SearchBot, policy: NegotiationSettings):
+        self.replies = MixedReplies(bot, policy)
+        super().__init__(bot, "selective", None, self.replies)
+        self._setup(policy)
+
+
+class SlowMixedSearch(_Adaptive, OfferSearch):
+    """Expert's slower and wider offer search with the same reply model. Opt-in (tools/expert_mixed.py)."""
+
+    def __init__(self, bot: SearchBot, policy: NegotiationSettings):
+        self.replies = MixedReplies(bot, policy)
+        super().__init__(bot, "selective", None, self.replies)
+        self._setup(policy)
+
+    def propose(self, view: PublicView, moves: Sequence[int], fallback: int) -> int:
+        plain = replace(settled(view), offers=())
+        if plain != self.position:  # The reply features are kept until the position changes.
+            self.position = plain
+            self.replies.forget()
+        return super().propose(view, moves, fallback)
+
+
+def slow_offers(trader: TradeBot) -> None:
+    """Let ``trader`` search slowly, as the app's Expert does, and adapt to each rival."""
+    trader.negotiator = SlowMixedSearch(trader.planner, trader.negotiator.policy)
+    trader.planner.leaves = trader.planner.ranker = None  # Hard's shortcuts
