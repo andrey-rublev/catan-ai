@@ -4,6 +4,8 @@
  * with four seats, and of determinize() in catan/rl/search.py. Every tie, rounding step and random draw must match the
  * Python code: tests/native_rollout compares them. Python calls the functions marked API. Nothing global changes after `setup`.
  */
+#include <immintrin.h>
+#include <intrin.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -861,4 +863,117 @@ done:
     free(slots);
     free(nodes);
     return found;
+}
+
+/* ---- The value network ---- */
+#define ROWS 6
+#define WIDE 16
+
+API int fast_net(void) { /* whether this computer has AVX2 and FMA, and Windows saves their registers */
+    int r[4];
+    __cpuid(r, 0);
+    if (r[0] < 7) return 0;
+    __cpuid(r, 1);
+    if (!(r[2] & 1 << 12) || !(r[2] & 1 << 27) || (_xgetbv(0) & 6) != 6) return 0;
+    __cpuidex(r, 7, 0);
+    return r[1] >> 5 & 1;
+}
+
+static void add_scaled(float *y, const float *x, float a, int n) {
+    __m256 s = _mm256_set1_ps(a);
+    for (int i = 0; i < n; i += 8) _mm256_storeu_ps(y + i, _mm256_fmadd_ps(s, _mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i)));
+}
+
+static float total(__m256 v) {
+    __m128 x = _mm_add_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1));
+    x = _mm_add_ps(x, _mm_movehl_ps(x, x));
+    return _mm_cvtss_f32(_mm_add_ss(x, _mm_movehdup_ps(x)));
+}
+
+static void normalize(const float *x, const float *weight, const float *bias, int n, float *out) {
+    __m256 sum = _mm256_setzero_ps(), squares = sum;
+    for (int i = 0; i < n; i += 8) sum = _mm256_add_ps(sum, _mm256_loadu_ps(x + i));
+    __m256 mean = _mm256_set1_ps(total(sum) / n);
+    for (int i = 0; i < n; i += 8) {
+        __m256 d = _mm256_sub_ps(_mm256_loadu_ps(x + i), mean);
+        squares = _mm256_fmadd_ps(d, d, squares);
+    }
+    __m256 scale = _mm256_set1_ps(1 / sqrtf(total(squares) / n + 1e-5f));
+    for (int i = 0; i < n; i += 8)
+        _mm256_storeu_ps(out + i, _mm256_fmadd_ps(_mm256_mul_ps(_mm256_sub_ps(_mm256_loadu_ps(x + i), mean), scale),
+                                                 _mm256_loadu_ps(weight + i), _mm256_loadu_ps(bias + i)));
+}
+
+/* y = x w + bias for ROWS rows at once, or y += when adding. w holds WIDE outputs together. Inputs that are zero in every row are skipped. */
+static void layer(const float *w, const float *bias, int in, int out, const float *x, float *y, int add) {
+    int used[1024], n = 0;
+    for (int k = 0; k < in; k++) {
+        int any = 0;
+        for (int r = 0; r < ROWS; r++) any |= x[r * in + k] != 0;
+        used[n] = k;
+        n += any;
+    }
+    for (int o = 0; o < out; o += WIDE, w += (size_t)in * WIDE) {
+        __m256 b0 = _mm256_loadu_ps(bias + o), b1 = _mm256_loadu_ps(bias + o + 8);
+#define START(r) __m256 a##r = b0, c##r = b1; \
+        if (add) a##r = _mm256_add_ps(a##r, _mm256_loadu_ps(y + r * out + o)), c##r = _mm256_add_ps(c##r, _mm256_loadu_ps(y + r * out + o + 8));
+        START(0) START(1) START(2) START(3) START(4) START(5)
+        for (int i = 0; i < n; i++) {
+            const float *at = x + used[i], *from = w + (size_t)used[i] * WIDE;
+            __m256 u = _mm256_loadu_ps(from), v = _mm256_loadu_ps(from + 8), s;
+#define STEP(r) s = _mm256_broadcast_ss(at + r * in); a##r = _mm256_fmadd_ps(s, u, a##r); c##r = _mm256_fmadd_ps(s, v, c##r);
+            STEP(0) STEP(1) STEP(2) STEP(3) STEP(4) STEP(5)
+        }
+#define END(r) _mm256_storeu_ps(y + r * out + o, a##r); _mm256_storeu_ps(y + r * out + o + 8, c##r);
+        END(0) END(1) END(2) END(3) END(4) END(5)
+    }
+}
+
+/* rollout._value(_trunk()) for n positions of one island. net is native.Net's packed copy, work has room for ROWS * (2 * hidden + middle). */
+API void net_values(const float *net, int inputs, int hidden, int middle, int blocks, const float *x, int n, float *out, float *work) {
+    const float *first = net, *bias = first + (size_t)inputs * hidden, *production = bias + hidden, *rest = production + 20 * (size_t)hidden;
+    float *h = work, *z = h + ROWS * (size_t)hidden, *m = z + ROWS * (size_t)hidden, start[1024];
+    memcpy(start, bias, hidden * sizeof *start);
+    for (int k = 0; k < inputs; k++) if (x[k] != 0) add_scaled(start, first + (size_t)k * hidden, x[k], hidden);
+    for (int at = 0; at < n; at += ROWS) {
+        int rows = n - at < ROWS ? n - at : ROWS;
+        for (int r = 0; r < ROWS; r++) {
+            float *to = h + r * hidden, income[20] = {0};
+            if (r >= rows) { /* The kernel always takes ROWS rows. */
+                memcpy(to, h, hidden * sizeof *to);
+                continue;
+            }
+            const float *row = x + (size_t)(at + r) * inputs, *vertex = row + 19 * 9;
+            memcpy(to, start, hidden * sizeof *to);
+            for (int k = 0; k + 8 <= inputs; k += 8) {
+                __m256 same = _mm256_cmp_ps(_mm256_loadu_ps(row + k), _mm256_loadu_ps(x + k), _CMP_NEQ_UQ);
+                for (int bits = _mm256_movemask_ps(same), i = 0; bits; bits >>= 1, i++)
+                    if (bits & 1) add_scaled(to, first + (size_t)(k + i) * hidden, row[k + i] - x[k + i], hidden);
+            }
+            for (int k = inputs & ~7; k < inputs; k++)
+                if (row[k] != x[k]) add_scaled(to, first + (size_t)k * hidden, row[k] - x[k], hidden);
+            for (int v = 0; v < 54; v++, vertex += 21)
+                for (int p = 0; p < 4; p++) {
+                    float level = vertex[p] + 2 * vertex[p + 4];
+                    if (level != 0) for (int k = 0; k < 5; k++) income[p * 5 + k] += level * vertex[16 + k];
+                }
+            for (int k = 0; k < 20; k++) if (income[k] != 0) add_scaled(to, production + (size_t)k * hidden, income[k], hidden);
+        }
+        const float *w = rest;
+        for (int b = 0; b < blocks; b++) {
+            const float *scale = w, *shift = scale + hidden, *down = shift + hidden, *down_bias = down + (size_t)hidden * middle;
+            const float *up = down_bias + middle, *up_bias = up + (size_t)hidden * middle;
+            for (int r = 0; r < ROWS; r++) normalize(h + r * hidden, scale, shift, hidden, z + r * hidden);
+            layer(down, down_bias, hidden, middle, z, m, 0);
+            for (int i = 0; i < ROWS * middle; i += 8) _mm256_storeu_ps(m + i, _mm256_max_ps(_mm256_loadu_ps(m + i), _mm256_setzero_ps()));
+            layer(up, up_bias, middle, hidden, m, h, 1);
+            w = up_bias + hidden;
+        }
+        for (int r = 0; r < rows; r++) {
+            __m256 sum = _mm256_setzero_ps();
+            normalize(h + r * hidden, w, w + hidden, hidden, z);
+            for (int i = 0; i < hidden; i += 8) sum = _mm256_fmadd_ps(_mm256_loadu_ps(z + i), _mm256_loadu_ps(w + 2 * hidden + i), sum);
+            out[at + r] = 1 / (1 + expf(-(total(sum) + w[3 * hidden])));
+        }
+    }
 }

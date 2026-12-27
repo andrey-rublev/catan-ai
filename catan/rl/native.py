@@ -65,6 +65,8 @@ def _open(path: Path) -> ctypes.CDLL | None:
     lib.scripted_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, i, i, at, at]
     lib.traded_rollouts.argtypes = [at, i, i, at, at, i, at, at, i, i, i, at, i, at, at, at, ctypes.c_char_p, at, at]
     lib.reach.argtypes = [at, i, i, at, at, at, at, i, i, i, at, at, at]
+    lib.net_values.argtypes = [at, i, i, i, i, at, i, at, at]
+    lib.net_values.restype = None
     return lib
 
 
@@ -281,6 +283,38 @@ def turns(view: PublicView, limit: int, depth: int) -> tuple[list[tuple[int, ...
     if found < 0:
         return None
     return [tuple(lines[MOST_MOVES * i:MOST_MOVES * i + sizes[i]]) for i in range(found)], features[:found]
+
+
+class Net:
+    """The win values of ``rollout.predict`` for positions of one island. The last bits of a value can differ."""
+
+    def __init__(self, weights: dict[str, np.ndarray]):
+        w = weights
+        self.hidden, self.inputs = w["first.weight"].shape
+        self.middle, self.blocks = w["blocks.0.1.weight"].shape[0], sum(k.endswith(".1.weight") for k in w)
+        parts = [w["first.weight"].T, w["first.bias"], w["production.weight"].T]
+        for b in range(self.blocks):
+            for layer in ("0", "1", "3"):
+                x = w[f"blocks.{b}.{layer}.weight"]
+                # Sixteen outputs of a layer lie together, for each input in turn.
+                parts += [x.reshape(-1, 16, x.shape[1]).swapaxes(1, 2) if x.ndim == 2 else x, w[f"blocks.{b}.{layer}.bias"]]
+        parts += [w["norm.weight"], w["norm.bias"], w["value.weight"][0], w["value.bias"]]
+        self.packed = np.concatenate([np.ascontiguousarray(x, np.float32).ravel() for x in parts])
+
+    @staticmethod
+    def fits(weights: dict[str, np.ndarray]) -> bool:
+        if _LIB is None or not _LIB.fast_net() or "norm.weight" not in weights or "blocks.0.1.weight" not in weights:
+            return False
+        middle, hidden = weights["blocks.0.1.weight"].shape
+        return weights["first.weight"].shape == (hidden, INPUT_SIZE) and max(middle, hidden) <= 1024 and not (middle % 16 or hidden % 16)
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        x, out = np.ascontiguousarray(x, np.float32), np.empty(len(x), np.float32)
+        if len(x):
+            work = np.empty(6 * (2 * self.hidden + self.middle), np.float32)  # Other threads can call this at the same time.
+            _LIB.net_values(self.packed.ctypes.data, self.inputs, self.hidden, self.middle, self.blocks, x.ctypes.data, len(x),
+                            out.ctypes.data, work.ctypes.data)
+        return out
 
 
 def build(destination: Path = LIBRARY) -> None:

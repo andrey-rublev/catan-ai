@@ -94,9 +94,13 @@ class Leaves:
     """``predict_values`` for leaves that differ in few inputs, as those of one search do. The last bits of a value can change."""
 
     def __init__(self, weights: Weights):
+        from . import native
         self.weights, self.rows = weights, np.ascontiguousarray(weights["first.weight"].T)
+        self.net = native.Net(weights) if native.Net.fits(weights) else None
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
+        if self.net:
+            return self.net(x)
         # Larger batches than this no longer fit in a core's cache.
         return np.concatenate([self._some(x[i:i + 64]) for i in range(0, len(x), 64)])
 
