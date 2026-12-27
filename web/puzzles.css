@@ -242,3 +242,29 @@
     margin-left: 6px;
   }
 }
+.fresh-card {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  padding: 16px;
+  margin-block: 16px;
+  border-radius: 16px;
+  background: #e1eeea;
+  border: 1px solid var(--edge);
+}
+.fresh-card > div {
+  flex: 1 1 260px;
+}
+.puzzle-menu .fresh-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.2rem;
+  margin: 0;
+}
+.fresh-card .secondary {
+  flex: 0 1 auto;
+  width: auto;
+  padding-inline: 16px;
+}

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, Check, ChevronRight, Play, RotateCcw } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, ChevronRight, Map, Play, RotateCcw } from 'lucide-react'
 import { percent } from './Coach'
 import { Announcer } from './Modal'
 import { Settings } from './Preferences'
@@ -20,8 +20,8 @@ type Daily = { date: string; ids: string[]; progress: Progress }
 type Themes = Record<string, { name: string; ids: string[] }>
 type Position = {
   id: string
-  theme: string
-  difficulty: number
+  theme?: string
+  difficulty?: number
   question: string
   frame: Frame
 }
@@ -31,9 +31,19 @@ type Result = {
   chances: Record<number, number>
   explanation: string
   after: Frame
-  progress: Progress
+  progress?: Progress
 }
-type Series = { ids: string[]; index: number; daily: boolean; own?: boolean }
+type Series = {
+  ids: string[]
+  index: number
+  daily: boolean
+  own?: boolean
+  // Openings are endless: each new island is added when the player asks for it.
+  openings?: boolean
+}
+
+const folder = (series?: Series) =>
+  series?.own ? 'mistakes/' : series?.openings ? 'openings/' : ''
 
 async function request<T>(path: string, action?: number): Promise<T> {
   const response = await fetch(
@@ -66,13 +76,13 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
   const id = series?.ids[series.index]
-  const own = series?.own
+  const path = folder(series)
   useEffect(() => {
     let active = true
     setError(false)
     setPosition(undefined)
     if (id)
-      request<Position>((own ? 'mistakes/' : '') + id)
+      request<Position>(path + id)
         .then((p) => {
           if (active) setPosition(p)
         })
@@ -92,7 +102,14 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
     return () => {
       active = false
     }
-  }, [id, own, retry])
+  }, [id, path, retry])
+  async function newIsland() {
+    const { id: fresh } = await request<{ id: string }>('openings/new')
+    setSeries((old) => {
+      const ids = old?.openings ? [...old.ids, fresh] : [fresh]
+      return { ids, index: ids.length - 1, daily: false, openings: true }
+    })
+  }
   if (error)
     return (
       <main className="waiting">
@@ -123,12 +140,20 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
         key={position.id}
         position={position}
         series={series}
-        title={series.own ? 'Your mistakes' : themes[position.theme].name}
+        title={
+          series.own
+            ? 'Your mistakes'
+            : series.openings
+              ? 'Fresh islands'
+              : themes[position.theme!].name
+        }
         back={back}
         next={() =>
-          series.index + 1 === series.ids.length
-            ? back()
-            : setSeries({ ...series, index: series.index + 1 })
+          series.openings
+            ? void newIsland().catch(() => setError(true))
+            : series.index + 1 === series.ids.length
+              ? back()
+              : setSeries({ ...series, index: series.index + 1 })
         }
       />
     )
@@ -193,6 +218,7 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
         <p>
           Finish all five to keep your streak. Only your first answer per puzzle each day counts.
         </p>
+        <FreshIslands start={newIsland} />
         <h2>Practice a theme</h2>
         {Object.entries(themes).map(([key, t]) => {
           const row = data.progress.themes[key]
@@ -217,6 +243,36 @@ export function Puzzles({ initialTheme }: { initialTheme?: string }) {
   )
 }
 
+function FreshIslands({ start }: { start: () => Promise<void> }) {
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
+  return (
+    <section className="fresh-card" aria-labelledby="fresh-title">
+      <div>
+        <h2 id="fresh-title">
+          <Map size={18} /> Fresh islands
+        </h2>
+        <p>
+          Practice starting settlements on a new island every time. Hard compares your site with the
+          best ones. No rating or streak changes.
+        </p>
+        {status === 'failed' && (
+          <p role="alert">Couldn’t start. This practice needs the Hard AI on this computer.</p>
+        )}
+      </div>
+      <button
+        className="secondary"
+        disabled={status === 'busy'}
+        onClick={() => {
+          setStatus('busy')
+          start().catch(() => setStatus('failed'))
+        }}
+      >
+        {status === 'busy' ? 'Starting…' : 'Start practice'} <ArrowRight size={17} />
+      </button>
+    </section>
+  )
+}
+
 function Round({
   position: p,
   series,
@@ -231,7 +287,7 @@ function Round({
   back: () => void
 }) {
   const [answerData, setResult] = useState<Result | ReviewAnswer>()
-  const result = answerData && 'progress' in answerData ? answerData : undefined
+  const result = answerData && !('played' in answerData) ? answerData : undefined
   const [choice, setChoice] = useState<number>()
   const [error, setError] = useState(false)
   const { state, receive } = usePlayback(useContext(Settings).motion, p.id)
@@ -259,8 +315,8 @@ function Round({
     setChoice(action)
     setError(false)
     try {
-      const path = (series.own ? 'mistakes/' : '') + p.id
-      setResult(await request<Result | ReviewAnswer>(path + '/answer', action))
+      const path = folder(series) + p.id + '/answer'
+      setResult(await request<Result | ReviewAnswer>(path, action))
     } catch {
       setChoice(undefined)
       setError(true)
@@ -274,15 +330,16 @@ function Round({
   const question = (
     <>
       <div className="puzzle-step">
-        {series.daily ? 'Daily' : 'Practice'} {series.index + 1} / {series.ids.length} · {title}
-        {!series.own &&
+        {series.daily ? 'Daily' : 'Practice'} {series.index + 1}
+        {!series.openings && ' / ' + series.ids.length} · {title}
+        {p.difficulty !== undefined &&
           ' · ' + (p.difficulty < 60 ? 'Easy' : p.difficulty < 75 ? 'Medium' : 'Hard')}
       </div>
       <h1 ref={prompt} tabIndex={-1} className="puzzle-question" aria-live="polite">
         <i className="dot" style={{ background: colors[player] }} />
         {names[player]} to move. {p.question}
       </h1>
-      {error && <p role="alert">Couldn’t save your answer. Choose a move to retry.</p>}
+      {error && <p role="alert">Couldn’t check your answer. Choose a move to retry.</p>}
     </>
   )
   const footer = (
@@ -324,8 +381,12 @@ function Round({
       aria-describedby="solution reason"
     >
       <h2 id="verdict">
-        {result.correct ? 'Correct!' : 'Not quite'}
-        <span>Rating {result.progress.rating}</span>
+        {!result.correct
+          ? 'Not quite'
+          : series.openings && choice !== result.best
+            ? 'Close enough'
+            : 'Correct!'}
+        {result.progress && <span>Rating {result.progress.rating}</span>}
       </h2>
       <strong id="solution">Best move · {moveLabel(best)}</strong>
       <p id="reason">{result.explanation}</p>
@@ -354,7 +415,11 @@ function Round({
         </button>
       </div>
       <button className="primary" onClick={next}>
-        {series.index + 1 === series.ids.length ? 'Finish set' : 'Next puzzle'}
+        {series.openings
+          ? 'Next island'
+          : series.index + 1 === series.ids.length
+            ? 'Finish set'
+            : 'Next puzzle'}
         <ArrowRight />
       </button>
     </section>
@@ -398,7 +463,7 @@ function moveLabel(m: Move) {
 
 function Chart({ moves, choice, result }: { moves: Move[]; choice: number; result: Result }) {
   const { best, chances } = result
-  const top = [...moves].sort((a, b) => chances[b.id] - chances[a.id])
+  const top = moves.filter((m) => m.id in chances).sort((a, b) => chances[b.id] - chances[a.id])
   const rows = top.slice(0, 3)
   if (!rows.some((m) => m.id === choice)) rows[2] = moves.find((m) => m.id === choice)!
   return (
