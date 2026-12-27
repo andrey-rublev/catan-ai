@@ -143,6 +143,11 @@ class MixedOfferSearch(_Adaptive, FastOfferSearch):
         self._setup(policy)
 
 
+class WideOfferSearch(MixedOfferSearch):
+    """More turns, exchanges and offers, within Hard's time now that the value network is compiled (docs/wide_offers.md)."""
+    limit, ranked, asked, tried, offer_worlds = 60, 160, 16, 5, 6
+
+
 class SlowMixedSearch(_Adaptive, OfferSearch):
     """Expert's slower and wider offer search with the same reply model. Opt-in (tools/expert_mixed.py)."""
 

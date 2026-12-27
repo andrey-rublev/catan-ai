@@ -80,14 +80,15 @@ class TradeBot:
             from .trade_search import Negotiator
             if self.learned or self.planner is None:
                 raise ValueError("Trade search requires a legacy policy with a planner")
-            searched = trade_search in ("offers", "offers2")
+            searched = trade_search in ("offers", "offers2", "offers3")
             self.negotiator = Negotiator(self.planner, "selective" if searched else trade_search, trade_settings)
             if searched:
                 from . import native
                 if native.ready(self.planner):
-                    if trade_search == "offers2":
-                        from .offer_mixed import MixedOfferSearch
-                        self.negotiator = MixedOfferSearch(self.planner, self.negotiator.policy)
+                    if trade_search != "offers":
+                        from .offer_mixed import MixedOfferSearch, WideOfferSearch
+                        kind = WideOfferSearch if trade_search == "offers3" else MixedOfferSearch
+                        self.negotiator = kind(self.planner, self.negotiator.policy)
                         self.planner.leaves, self.planner.ranker = self.negotiator.values, self.negotiator.rank
                     else:
                         from .offers import search_offers
