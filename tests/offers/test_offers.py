@@ -182,3 +182,17 @@ def test_offers_mode_needs_the_library_and_otherwise_trades_as_before(monkeypatc
     monkeypatch.setattr(native, "_LIB", None)
     assert type(build()) is Negotiator
     assert trade_mode("offers") == "offers"
+
+
+def test_the_slower_search_drops_the_shortcuts_of_the_fast_one(trader):
+    """Expert is made from Hard. It must play the bot of its match, also when Hard itself uses the fast search."""
+    model = PortableBot(MODEL).model
+    build = lambda mode: TradeBot(model.weights, model.search, trade_search=mode, values=model.values)
+    changed, plain = build("offers"), build("selective")
+    assert changed.planner.ranker and changed.planner.leaves
+    for bot in changed, plain:
+        search_offers(bot)
+    assert type(changed.negotiator) is OfferSearch
+    assert changed.planner.ranker is None and changed.planner.leaves is None
+    for game, moves in positions(trader, 2_722_000_000_008, 12):
+        assert changed.act(game, moves) == plain.act(game, moves)

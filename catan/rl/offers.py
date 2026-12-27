@@ -108,8 +108,8 @@ def search_offers(trader: TradeBot, ask: Ask | None = None, *, fast: bool = Fals
     search, replies = (FastOfferSearch, FastReplies) if fast else (OfferSearch, ReplyModel)
     trader.negotiator = search(trader.planner, "selective", None, ask or replies(trader.planner, policy))
     trader.negotiator.policy = policy
-    if fast:
-        trader.planner.leaves, trader.planner.ranker = trader.negotiator.values, trader.negotiator.rank
+    # A trader that searched the fast way before must also plan its turns as usual again.
+    trader.planner.leaves, trader.planner.ranker = (trader.negotiator.values, trader.negotiator.rank) if fast else (None, None)
 
 
 class OfferSearch(Negotiator):

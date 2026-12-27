@@ -133,6 +133,7 @@ class Policy:
                 self.kind = "neural"  # Without the compiled library the search would be far too slow.
         else:
             planner.config = replace(planner.config, **EXPERT)
+            planner.leaves = planner.ranker = None  # Hard's shortcuts, if it has any
 
     def load_portable(self) -> None:
         self._load(p for p in candidates() if p.suffix == ".npz")
