@@ -9,11 +9,11 @@ from random import Random
 import numpy as np
 
 from catan.bots.heuristic import _Position, _leader, _value
-from catan.engine import PublicView
+from catan.engine import PublicView, actions as A
 from .offers import Chances, FastOfferSearch, FastReplies, OfferSearch, settled
 from .search import SearchBot
 from .trade_search import NegotiationSettings
-from .trade_search_value import terms
+from .trade_search_value import paired, terms
 from .trading import TradeBot
 
 MIXED = Path(__file__).with_name("offer_mixed.json")
@@ -128,7 +128,6 @@ class _Adaptive:
         # One-for-two requests crowd out feasible deals at the ranking cut.
         # Only include them once a rival probably uses rollout replies.
         if max(self.replies.beliefs.hard.values(), default=0.) < .5:
-            from catan.engine import actions as A
             moves = [i for i in moves if i < A.OFFER or terms(i)[1] >= terms(i)[3]]
         choice = super().propose(view, moves, fallback)
         self.pending = (*view.offers, choice) if choice != fallback else ()
@@ -164,3 +163,26 @@ def slow_offers(trader: TradeBot) -> None:
     """Let ``trader`` search slowly, as the app's Expert does, and adapt to each rival."""
     trader.negotiator = SlowMixedSearch(trader.planner, trader.negotiator.policy)
     trader.planner.leaves = trader.planner.ranker = None  # Hard's shortcuts
+
+
+class FairReplySearch(MixedOfferSearch):
+    """Hard's offer search, but other players' offers are taken whenever they help us. Opt-in (tools/fair_replies.py).
+
+    Our own gain already counts what an exchange does for its owner, so there is no second charge for that.
+    """
+    reply_worlds, reply_margin = 24, .003
+
+    def respond(self, view: PublicView, moves: Sequence[int]) -> int:
+        owner = view.turn_player
+        if owner == view.player:
+            return super().respond(view, moves)
+        if A.ACCEPT not in moves or view.visible_vp[owner] >= self.policy.limit:
+            return A.DECLINE
+        gain, _ = paired(self.bot, view, self.reply_worlds)[owner]
+        return A.ACCEPT if gain > self.reply_margin else A.DECLINE
+
+
+def fair_replies(trader: TradeBot) -> None:
+    """Let ``trader``, which searches as Hard does, answer offers by ``FairReplySearch``."""
+    trader.negotiator = FairReplySearch(trader.planner, trader.negotiator.policy)
+    trader.planner.leaves, trader.planner.ranker = trader.negotiator.values, trader.negotiator.rank

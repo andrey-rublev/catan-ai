@@ -2,14 +2,15 @@
 from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from catan.bots import HeuristicBot
 from catan.engine import Game, actions as A
-from catan.rl import native, release_gate
-from catan.rl.offer_mixed import Beliefs, MIXED, MixedOfferSearch, SlowMixedSearch, slow_offers
+from catan.rl import native, offer_mixed, release_gate
+from catan.rl.offer_mixed import Beliefs, FairReplySearch, MIXED, MixedOfferSearch, SlowMixedSearch, fair_replies, slow_offers
 from catan.rl.offers import OfferSearch, search_offers
 from catan.rl.portable import PortableBot
 from catan.rl.trade_search import Negotiator
@@ -181,3 +182,25 @@ def test_slow_search_adapts_and_forgets_the_last_position() -> None:
         learned += bool(search.replies.beliefs.hard)
         game.step(move)
     assert offers and learned
+
+
+@compiled
+def test_fair_replies_take_what_helps_and_change_nothing_else(monkeypatch: pytest.MonkeyPatch) -> None:
+    fair, hard = build(), build()
+    fair_replies(fair)
+    assert type(fair.negotiator) is FairReplySearch and fair.negotiator.policy == hard.negotiator.policy
+    assert fair.planner.ranker == fair.negotiator.rank
+    view = SimpleNamespace(turn_player=1, player=0, visible_vp=(3, 5, 2, 2))
+    moves = [A.ACCEPT, A.DECLINE]
+    for gain, limit, expected in ((.004, 8, A.ACCEPT), (.002, 8, A.DECLINE), (.5, 5, A.DECLINE)):
+        # The owner's large gain must not matter by itself.
+        monkeypatch.setattr(offer_mixed, "paired", lambda bot, view, worlds, gain=gain: {1: (gain, .3)})
+        fair.negotiator.policy = replace(hard.negotiator.policy, limit=limit)
+        assert fair.negotiator.respond(view, moves) == expected
+    assert fair.negotiator.respond(view, [A.DECLINE]) == A.DECLINE
+    monkeypatch.undo()
+    fair.negotiator.policy = hard.negotiator.policy
+    for n, (game, legal) in enumerate(positions(BASE + 4)):
+        assert fair.act(game, legal) == hard.act(game, legal)
+        if n == 12:
+            break
