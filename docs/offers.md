@@ -103,6 +103,14 @@ heuristics, but no match has tested it. Expert uses the same model.
 
 **Followed up in [offers2.md](offers2.md):** a reply model that adapts to each rival passed the release gate and is now Hard.
 
+## 6. Is Expert still stronger than Hard?
+Yes. Hard is v11a-offers since 2026-12-26 and searches for its own offers too. One Expert, as the app plays it with trades on, against three of them won
+**679 of 2,400 = 28.3%** (26.5 to 30.1%) on 600 fresh boards (`tools/expert_adaptive.py`, 2026-12-27, seeds from 2,770,000,000,000, spent). The bar, fixed
+before the first game, was 26.5% with a lower bound above 25%.
+
+Next, `tools/expert_mixed.py` gives Expert's slow search the reply model that adapts to each rival. On one pinned idle core, over two games each, it took
+172 ms p95 and today's Expert 191 ms. It becomes Expert only if it also wins at least 26.5% with a lower bound above 25%, and a higher rate than 28.3%.
+
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
 - It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.

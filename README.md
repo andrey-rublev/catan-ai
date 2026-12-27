@@ -50,8 +50,8 @@ At a table of four equal players each wins 25%. The current Hard AI, `v11a-offer
 
 Both matches had player trades on. Its gain over the previous Hard comes from trading: it [searches for its own offers](docs/offers2.md) and learns during a game how each rival answers.
 
-**Expert** is the same AI with a slower and wider search for offers. One Expert against three copies of the previous Hard AI won 736 of 2,400 games, 30.7%
-(28.9-32.5%) ([the match](docs/offers.md)). It has not yet been measured against the current Hard. Without player trades it only compares whole turns for longer, which won no more than Hard.
+**Expert** is the same AI with a slower and wider search for offers. One Expert against three copies of the current Hard AI won 679 of 2,400 games, 28.3%
+(26.5-30.1%) ([the match](docs/offers.md)). Without player trades it only compares whole turns for longer, which won no more than Hard.
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.
