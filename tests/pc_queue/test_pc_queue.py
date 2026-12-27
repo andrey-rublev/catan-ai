@@ -110,6 +110,8 @@ def test_other_websites_cannot_use_the_page(tmp_path, monkeypatch):
     try:
         assert ask("GET", "/")[0] == 200 and json.loads(ask("GET", "/state")[1])["jobs"] == []
         assert ask("GET", "/state", Host="evil.example")[0] == 403
+        queue.write("hosts.json", ["my-pc"])
+        assert ask("GET", "/state", Host="my-pc")[0] == 200 and ask("GET", "/state", Host="evil.example")[0] == 403
         assert ask("POST", "/do", '{"action": "hold"}')[0] == 403 and not (tmp_path / "hold").exists()
         assert ask("POST", "/do", '{"action": "hold"}', **{"X-Queue": "1"})[0] == 200 and (tmp_path / "hold").exists()
         assert ask("POST", "/do", '{"action": "format"}', **{"X-Queue": "1"})[0] == 400

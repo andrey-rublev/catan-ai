@@ -230,7 +230,7 @@ async function log(name) {
 }
 async function look() {
   try { draw(await fetch("/state").then(r => r.json())); open.forEach(log); }
-  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Close this window and open PC queue again."; $("hold").hidden = $("pc").hidden = $("queue").hidden = $("past").hidden = true; }
+  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("pc").hidden = $("queue").hidden = $("past").hidden = true; }
 }
 async function send(action, name = "") {
   const waiting = state.jobs.filter(j => !j.running).length;

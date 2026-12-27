@@ -341,7 +341,8 @@ def tail(name: str, size: int = 6000) -> str:
 
 
 class Page(BaseHTTPRequestHandler):
-    """Only for this computer. Another website in the browser can neither read it nor press its buttons."""
+    """Only for this computer, and for the addresses in runs/queue/hosts.json, under which Tailscale shares it with the owner's other
+    devices (``tailscale serve --bg --http=80 8799``). Another website in the browser can neither read it nor press its buttons."""
 
     def answer(self, code: int, body: bytes, kind: str) -> None:
         self.send_response(code)
@@ -353,7 +354,7 @@ class Page(BaseHTTPRequestHandler):
 
     def known(self) -> bool:
         port = self.server.server_address[1]
-        if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"):
+        if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}", *read("hosts.json", [])):
             return True
         self.answer(403, b"", "text/plain")
         return False
