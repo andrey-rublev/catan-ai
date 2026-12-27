@@ -19,7 +19,8 @@ the scheduled prompt and the older advice to spare Claude. The laptop's processo
    It runs through Windows Task Scheduler (task `catan-astra-<name>`) and survives the session. To resume a dead or failed agent, add `-Resume <thread> [-Message <file>]`. An agent whose status log has no DONE and no running `astra.py` process has died: resume it. `astra.py` waits for Codex usage resets by itself.
 4. PC training:
    - **The user comes first (2026-12-27).** They run other work on the PC, and nothing heavy of ours may overlap with it. Start every heavy PC job through the queue, never directly:
-     `python tools/pc_queue.py --pc add NAME "COMMAND" --note "what it is"`, and look with `--pc show`. The queue runs one job at a time, stops it when other work starts,
+     `python tools/pc_queue.py --pc add NAME "COMMAND" --cpu 26 --ram 16 --hours 18 --note "what it is, in plain words"`, with `--gpu` if it uses the graphics card. Look with `--pc show` or
+     `--pc app`. Jobs run side by side when they fit in 30 threads, 26 GB and one graphics card, so use at most 26 workers. The queue stops them when other work starts,
      and goes on after 10 quiet minutes. So a job must resume from its own files. Other projects may put jobs there too: leave theirs alone, and never use `--first` for ours.
      After a PC reboot, or if it says the runner is not running: `python tools/pc_queue.py --pc start`. A run that forbids deploys while it runs also forbids them while it waits.
    - **Run finished** (summary.json exists):
