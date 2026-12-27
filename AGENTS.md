@@ -29,4 +29,5 @@ Several agents may work in this repo at the same time, each on its own directori
 - Never start training, long self-play or other heavy work on the PC directly. Add it to the queue that all projects share, from the repo root:
   `.venv\Scripts\python.exe tools\pc_queue.py --pc add NAME "COMMAND" --cpu 26 --ram 18 --hours 5 --note "what it does"` (on the PC itself, without `--pc`).
 - Add `--gpu` if it uses the graphics card. A job can be stopped at any time, so it must resume from its own files; if it cannot, add `--no-pause`.
+- Follow every job you add until it has finished: check its exit code with `show` and its log in `runs/queue/NAME.log` on the PC, and report and look into any failure.
 - See the queue with `show`. Never drop, hold or change another project's jobs. All commands are described at the top of `tools/pc_queue.py`.
