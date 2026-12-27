@@ -131,6 +131,12 @@ before the first game: at least 26.5% of 2,400 games against three v11a-offers, 
 **Missed**, 2026-12-27: 577 of 2,400 = 24.04% (Wilson 22.37% to 25.79%). Accepting more did not help, although the network expected almost twice the gain from it.
 So a gain of the network's own estimate is not a reason to change the replies. Hard keeps its rule, and `FairReplySearch` stays opt-in. Not to be rerun.
 
+## 8. Would counting cards help a Hard that trades this much?
+No. `tools/seen_trades.py` let one v11a-offers see its rivals' resource hands in its rollouts, its offers and its guesses about who accepts, with a reply model
+fitted again on 13,129 replies to a seeing bot. It had to win 27% of 2,400 games against three v11a-offers. **Missed**, 2026-12-27: 597 = 24.88%
+(23.2 to 26.6%), seeds from 2,810,000,000,000, spent. v11a-both had won 26.58% the same way. Seeing the hands gives more than counting could, so counting is closed for good.
+`sees` in section 1 won far more, but it knew the *answers*, not only the hands.
+
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
 - It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.
