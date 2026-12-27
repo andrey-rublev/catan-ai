@@ -1,8 +1,10 @@
 """The queue must notice other people's work and never its own."""
+import http.client
 import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -15,6 +17,10 @@ def row(i, p, n, t, c=""):
     return dict(i=i, p=p, n=n, t=t, c=c)
 
 
+def busy(before, after, seconds, ours, card):
+    return queue.others(after, queue.usage(before, after, seconds), ours, card)
+
+
 def test_only_other_work_counts():
     script = r"C:\Users\me\geoguessr-AI\.venv\Scripts\python.exe C:/tmp/embed3.py rounds"
     before = [row(1, 0, "python.exe", 0), row(2, 1, "python.exe", 0), row(3, 2, "python.exe", 0), row(4, 0, "python.exe", 0, script),
@@ -22,13 +28,43 @@ def test_only_other_work_counts():
     after = [dict(r, t=t) for r, t in zip(before, (0, 10, 10, 10, 30, 3))]
     ours = queue.tree(after, 1)
     assert ours == {1, 2, 3}
-    assert queue.others(before, after, 10., ours, set()) == ["python embed3.py (geoguessr-AI)"]
-    assert queue.others(before, before, 10., ours, {4, 6, 2}) == ["python embed3.py (geoguessr-AI)"]
-    assert queue.others(before, before, 10., ours, set()) == []
+    assert busy(before, after, 10., ours, set()) == ["python embed3.py (geoguessr-AI)"]
+    assert busy(before, before, 10., ours, {4, 6, 2}) == ["python embed3.py (geoguessr-AI)"]
+    assert busy(before, before, 10., ours, set()) == []
 
 
 def test_a_new_process_with_an_old_number_is_not_busy():
-    assert queue.others([row(4, 0, "a.exe", 5)], [row(4, 0, "b.exe", 90)], 10., set(), set()) == []
+    assert busy([row(4, 0, "a.exe", 5)], [row(4, 0, "b.exe", 90)], 10., set(), set()) == []
+
+
+HAVE = dict(cpu=30, ram=26, gpu=1)
+
+
+def job(name, cpu=None, ram=4, gpu=False, pauses=True):
+    return dict(name=name, cpu=cpu, ram=ram, gpu=gpu, pauses=pauses)
+
+
+def test_what_runs_together():
+    big, card, card2 = job("big", 26, 16), job("card", 4, 8, True), job("card2", 2, 2, True)
+    names, why = queue.plan([big, card, card2], set(), HAVE)
+    assert names == ["big", "card"] and "graphics card" in why["card2"]
+    # A job that says nothing gets the whole PC, and one that asks for more than there is can still run alone.
+    assert queue.plan([job("any"), card], set(), HAVE)[0] == ["any"]
+    assert queue.plan([job("huge", 99, 99)], set(), HAVE)[0] == ["huge"]
+    assert queue.plan([job("a", 8, 20), job("b", 8, 20)], set(), HAVE)[0] == ["a"]  # Memory counts too.
+
+
+def test_small_jobs_never_hold_up_a_big_one():
+    first, big, small, card = job("first", 20), job("big", 28), job("small", 4), job("card", 2, 4, True)
+    names, why = queue.plan([first, big, small, card], {"first"}, HAVE)
+    assert names == ["first", "card"]  # The card's job fits beside both.
+    assert "doesn't delay big" in why["small"]
+    assert queue.plan([big, small, card], {"card"}, HAVE)[0] == ["big", "card"]
+
+
+def test_a_job_put_in_front_takes_over_unless_the_other_cannot_pause():
+    assert queue.plan([job("urgent", 28), job("old", 28)], {"old"}, HAVE)[0] == ["urgent"]
+    assert queue.plan([job("urgent", 28), job("old", 28, pauses=False)], {"old"}, HAVE)[0] == ["old"]
 
 
 def test_jobs_keep_their_order(tmp_path, monkeypatch, capsys):
@@ -47,7 +83,39 @@ def test_jobs_keep_their_order(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "hold").exists()
     do("go")
     assert not (tmp_path / "hold").exists()
-    assert "2. waiting  a  first one" in capsys.readouterr().out
+    assert "2. waiting  a  [whole PC]  first one" in capsys.readouterr().out
+    do("add", "d", "z.exe", "--cpu", "4", "--gpu", "--hours", "2")
+    queue.write("status.json", dict(at=queue.now(), running=["c"], why={}, have=HAVE))
+    queue.change("up", "d")
+    queue.change("clear")
+    assert [j["name"] for j in queue.read("jobs.json", [])] == ["c"]  # The running job stays.
+    queue.change("undo")
+    assert [j["name"] for j in queue.read("jobs.json", [])] == ["c", "d", "a"]
+    with pytest.raises(SystemExit):
+        queue.change("drop", "c")
+
+
+def test_other_websites_cannot_use_the_page(tmp_path, monkeypatch):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+    server = queue.ThreadingHTTPServer(("127.0.0.1", 0), queue.Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    def ask(method, path, body=None, **headers):
+        line = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        line.request(method, path, body, {"Host": f"localhost:{port}"} | headers)
+        answer = line.getresponse()
+        return answer.status, answer.read()
+
+    try:
+        assert ask("GET", "/")[0] == 200 and json.loads(ask("GET", "/state")[1])["jobs"] == []
+        assert ask("GET", "/state", Host="evil.example")[0] == 403
+        assert ask("POST", "/do", '{"action": "hold"}')[0] == 403 and not (tmp_path / "hold").exists()
+        assert ask("POST", "/do", '{"action": "hold"}', **{"X-Queue": "1"})[0] == 200 and (tmp_path / "hold").exists()
+        assert ask("POST", "/do", '{"action": "format"}', **{"X-Queue": "1"})[0] == 400
+        assert ask("GET", "/log?name=../jobs")[1] == b""
+    finally:
+        server.shutdown()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the queue runs on Windows")
@@ -62,7 +130,7 @@ def test_a_job_makes_room_and_comes_back(tmp_path):
         queue.QUEUE = saved
     runner = (f"import sys, pathlib; sys.path.insert(0, {str(Path(queue.__file__).parent)!r}); import pc_queue as q\n"
               f"q.ROOT = q.QUEUE = pathlib.Path({str(tmp_path)!r}); q.EVERY, q.QUIET = .2, 0\n"
-              "q.on_graphics = set; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []\nq.run()")
+              "q.serve = lambda: None; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []\nq.run()")
     loop = subprocess.Popen([sys.executable, "-c", runner])
 
     def until(true):
@@ -75,12 +143,12 @@ def test_a_job_makes_room_and_comes_back(tmp_path):
         try:
             return json.loads((tmp_path / "status.json").read_text())
         except (OSError, ValueError):
-            return dict(running=None, why="")
+            return dict(running=None, other=[])
 
     try:
-        until(lambda: (tmp_path / "starts").exists() and status()["running"] == "count")
+        until(lambda: (tmp_path / "starts").exists() and status()["running"] == ["count"])
         (tmp_path / "busy").touch()
-        until(lambda: status()["running"] is None and "a game" in status()["why"])
+        until(lambda: status()["running"] == [] and status()["other"] == ["a game"])
         assert len(json.loads((tmp_path / "jobs.json").read_text())) == 1  # Still first in line.
         (tmp_path / "busy").unlink()
         until(lambda: (tmp_path / "done.json").exists())

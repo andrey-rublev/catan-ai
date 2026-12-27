@@ -1,64 +1,198 @@
 """A queue for heavy jobs on the training PC that stays out of the way of everything else running there.
 
-Jobs run one at a time, and only while nobody else is using the PC. When another program starts real work, the running job is
-stopped at once and goes back to the front. **So a queued job must resume from its own files.** One that cannot needs --no-pause:
-it still waits for its turn, but then runs to the end. Any project can use the queue, not only this one.
+Jobs run side by side while the processor, the memory and the graphics card have room for all of them, so a processor job and a
+graphics job can share the PC. When a program from outside the queue starts real work, the running jobs are stopped at once and go
+on later. **So a queued job must resume from its own files.** One that cannot needs --no-pause: it still waits for its turn, but
+then runs to the end. Any project can use the queue, not only this one.
 
-    python tools/pc_queue.py --pc show                                 # from the laptop: what runs and what waits
-    python tools/pc_queue.py --pc add NAME "COMMAND" --note "..."      # at the end; --first pauses the running job
-    python tools/pc_queue.py --pc add NAME "COMMAND" --folder "C:\\path\\to\\another\\project"
+    python tools/pc_queue.py --pc app                                  # from the laptop: the queue in a window
+    python tools/pc_queue.py --pc show                                 # or as text
+    python tools/pc_queue.py --pc add NAME "COMMAND" --cpu 28 --ram 16 --hours 18 --note "..."
+    python tools/pc_queue.py --pc add NAME "COMMAND" --cpu 4 --gpu --ram 8 --hours 2 --folder "C:\\path\\to\\another\\project"
+    python tools/pc_queue.py --pc set NAME --hours 12                  # change what is known about a job
     python tools/pc_queue.py --pc drop NAME                            # a waiting job
     python tools/pc_queue.py --pc hold                                 # pause everything until "go"
     python tools/pc_queue.py --pc go
     python tools/pc_queue.py --pc start                                # start the runner, after a reboot for example
 
+A job without --cpu gets the whole PC. New jobs go to the end; --first puts one in front and pauses what is in its way.
 Without ``--pc`` the same commands act on this computer. State is in ``runs/queue/``. A job's output goes to ``runs/queue/NAME.log``.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import contextmanager
+import ctypes
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
+from threading import Thread
 from time import monotonic, sleep
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / "runs" / "queue"
+PORT = 8799
 EVERY = 15  # seconds between looks
-CORES = 1.  # processor cores that one other program must use to count as real work
-LOOKS = 2  # busy looks in a row before a job is paused
-QUIET = 600  # seconds without other work before a job starts or goes on
+CORES = 1.  # processor threads that one other program must use to count as real work
+LOOKS = 2  # busy looks in a row before the jobs are paused
+QUIET = 600  # seconds without other work before jobs start or go on
+SPARE_CPU, SPARE_RAM = 2, 5  # threads and GB that jobs never get, so that the PC stays usable
 # Windows' own chores, which come and go by themselves.
 CHORES = {"idle", "system", "registry", "memory compression", "msmpeng", "tiworker", "trustedinstaller", "searchindexer", "dwm", "wmiprvse",
           "compattelrunner", "svchost", "nvidia-smi", "powershell", "sshd", "csrss", "mousocoreworker"}
 LIST = """$c=@{}; Get-Process | % { $c[$_.Id]=$_.CPU }
 Get-CimInstance Win32_Process | % { [pscustomobject]@{i=$_.ProcessId;p=$_.ParentProcessId;n=$_.Name;t=[double]$c[[int]$_.ProcessId];c="$($_.CommandLine)"} } |
 ConvertTo-Json -Compress"""
+HIDDEN = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def powershell(script: str) -> str:
     return subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=60, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+                          timeout=60, **HIDDEN).stdout
 
+
+def programs() -> list[dict]:
+    """Every process, with the processor time it has used."""
+    for tries in range(5):
+        try:
+            return json.loads(powershell(LIST), strict=False)  # Command lines can hold line breaks.
+        except (ValueError, subprocess.TimeoutExpired):
+            if tries == 4:
+                raise
+            sleep(2)
+
+
+# Files. The runner, its web page and the command line all change the list of jobs, so every change holds a lock.
 
 def read(name: str, default):
     path = QUEUE / name
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+    for _ in range(20):
+        try:
+            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+        except PermissionError:  # Windows, while another process replaces it.
+            sleep(.05)
+    return default
 
 
 def write(name: str, value) -> None:
     QUEUE.mkdir(parents=True, exist_ok=True)
-    part = QUEUE / (name + ".part")
+    part = QUEUE / f"{name}.{os.getpid()}.part"
     part.write_text(json.dumps(value, indent=1), encoding="utf-8")
-    part.replace(QUEUE / name)
+    for tries in range(20):
+        try:
+            part.replace(QUEUE / name)
+            return
+        except PermissionError:
+            if tries == 19:
+                raise
+            sleep(.05)
+
+
+@contextmanager
+def only_one(name: str, wait: bool = True):
+    import msvcrt
+
+    QUEUE.mkdir(parents=True, exist_ok=True)
+    with (QUEUE / name).open("a+") as file:
+        for tries in range(200):
+            try:
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if not wait or tries == 199:
+                    raise SystemExit("the queue is already running" if not wait else "the queue is busy, try again")
+                sleep(.05)
+        try:
+            yield
+        finally:
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+@contextmanager
+def editing():
+    """The list of jobs, saved at the end if it changed."""
+    with only_one("edit"):
+        jobs = read("jobs.json", [])
+        before = json.dumps(jobs)
+        yield jobs
+        if json.dumps(jobs) != before:
+            write("jobs.json", jobs)
 
 
 def now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+# Which jobs run
+
+def room() -> dict:
+    """What jobs may use together."""
+    return dict(cpu=max(1, (os.cpu_count() or 4) - SPARE_CPU), ram=max(1, round(memory()[1]) - SPARE_RAM), gpu=1)
+
+
+def needs(job: dict, have: dict) -> dict:
+    """A job that asks for nothing in particular gets everything."""
+    if not job.get("cpu"):
+        return dict(have)
+    return dict(cpu=min(job["cpu"], have["cpu"]), ram=min(job.get("ram") or 4, have["ram"]), gpu=int(bool(job.get("gpu"))))
+
+
+def plan(jobs: list[dict], running: set[str], have: dict) -> tuple[list[str], dict[str, str]]:
+    """The jobs that should run now, in order, and why each other one waits.
+
+    A job may overtake one that waits only if both could run together, so small jobs never keep a big one waiting."""
+    fits = lambda some: all(sum(needs(j, have)[k] for j in some) <= have[k] for k in have)
+    chosen = [j for j in jobs if j["name"] in running and not j.get("pauses", True)]
+    fixed, blocked, why = len(chosen), [], {}
+    for job in jobs:
+        if job in chosen[:fixed]:
+            continue
+        if not fits([*chosen, job]):
+            left = {k: have[k] - sum(needs(j, have)[k] for j in chosen) for k in have}
+            want = needs(job, have)
+            short = [k for k in ("gpu", "cpu", "ram") if want[k] > left[k]]
+            words = dict(gpu="the graphics card", cpu=f"{want['cpu']} processor threads", ram=f"{want['ram']} GB of memory")
+            users = [j["name"] for j in chosen if any(needs(j, have)[k] for k in short)]
+            why[job["name"]] = f"Waiting for {' and '.join(users) or 'room'} to free up {', '.join(words[k] for k in short) if job.get('cpu') else 'the whole PC'}"
+            blocked.append((job, len(chosen)))
+        elif job["name"] not in running and (late := next((b for b, n in blocked if not fits([b, *chosen[max(n, fixed):], job])), None)):
+            why[job["name"]] = f"Waiting so that it doesn't delay {late['name']}"
+            blocked.append((job, len(chosen)))
+        else:
+            chosen.append(job)
+    return [j["name"] for j in chosen], why
+
+
+# What the PC is doing
+
+def memory() -> tuple[float, float]:
+    """Gigabytes in use and in all."""
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(f"n{i}", ctypes.c_ulonglong) for i in range(7)]
+
+    s = Status(size=ctypes.sizeof(Status))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+    return (s.n0 - s.n1) / 2**30, s.n0 / 2**30
+
+
+def graphics() -> dict | None:
+    try:
+        ask = lambda *what: subprocess.run(["nvidia-smi", *what], capture_output=True, text=True, timeout=30, **HIDDEN).stdout
+        name, load, used, total = ask("--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits").splitlines()[0].split(", ")
+        pids = [int(x) for x in ask("--query-compute-apps=pid", "--format=csv,noheader").split() if x.isdigit()]
+        return dict(name=name.removeprefix("NVIDIA "), load=int(load), used=int(used) / 1024, total=int(total) / 1024, pids=pids)
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
 
 
 def tree(rows: list[dict], root: int) -> set[int]:
@@ -78,31 +212,26 @@ def label(row: dict) -> str:
     return " ".join(x for x in (row["n"].removesuffix(".exe"), script.split("/")[-1], f"({folder})" if folder else "") if x)
 
 
-def others(before: list[dict], after: list[dict], seconds: float, ours: set[int], graphics: set[int]) -> list[str]:
-    """Programs outside our own that do real work: a core or more, or Python on the graphics card."""
+def usage(before: list[dict], after: list[dict], seconds: float) -> dict[int, float]:
+    """Processor threads each process kept busy. A new process with an old number counts as idle."""
     was = {(r["i"], r["n"]): r["t"] or 0. for r in before}
+    return {r["i"]: max(0., (r["t"] or 0.) - was.get((r["i"], r["n"]), r["t"] or 0.)) / seconds for r in after}
+
+
+def others(rows: list[dict], used: dict[int, float], ours: set[int], on_card: set[int]) -> list[str]:
+    """Programs outside the queue that do real work: a whole thread or more, or Python on the graphics card."""
     found = set()
-    for r in after:
+    for r in rows:
         name = r["n"].removesuffix(".exe").lower()
-        if r["i"] in ours or name in CHORES:
-            continue
-        cores = ((r["t"] or 0.) - was.get((r["i"], r["n"]), r["t"] or 0.)) / seconds
-        if cores >= CORES or r["i"] in graphics and name.startswith("python"):
+        if r["i"] not in ours and name not in CHORES and (used[r["i"]] >= CORES or r["i"] in on_card and name.startswith("python")):
             found.add(label(r))
     return sorted(found)
 
 
-def on_graphics() -> set[int]:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"], capture_output=True, text=True, timeout=30,
-                             creationflags=subprocess.CREATE_NO_WINDOW).stdout
-    except OSError:
-        return set()
-    return {int(x) for x in out.split() if x.isdigit()}
-
+# The runner
 
 def stop(job: subprocess.Popen) -> None:
-    subprocess.run(["taskkill", "/PID", str(job.pid), "/T", "/F"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    subprocess.run(["taskkill", "/PID", str(job.pid), "/T", "/F"], capture_output=True, **HIDDEN)
     job.wait(60)
 
 
@@ -111,76 +240,213 @@ def launch(entry: dict) -> subprocess.Popen:
     env = {k: v for k, v in os.environ.items() if k != "__PYVENV_LAUNCHER__"}
     with (QUEUE / f"{entry['name']}.log").open("ab") as log:
         return subprocess.Popen(f'cmd /d /s /c "{entry["command"]}"', cwd=entry.get("folder") or ROOT, env=env, stdout=log, stderr=log,
-                                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+                                stdin=subprocess.DEVNULL, **HIDDEN)
 
 
 def run() -> None:
-    """The loop on the PC. Whoever holds the lock file open is the one runner."""
-    import msvcrt
+    with only_one("lock", wait=False):
+        Thread(target=serve, daemon=True).start()
+        loop()
 
-    QUEUE.mkdir(parents=True, exist_ok=True)
-    lock = (QUEUE / "lock").open("a+")
-    try:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:
-        raise SystemExit("the queue is already running")
-    job, name, pauses, looks, clear = None, "", True, 0, monotonic() - max(0, QUIET - 60)  # At the start one quiet minute is enough.
-    rows, at = json.loads(powershell(LIST)), monotonic()
+
+def loop() -> None:
+    running: dict[str, subprocess.Popen] = {}
+    looks, clear = 0, monotonic() - max(0, QUIET - 60)  # At the start one quiet minute is enough.
+    rows, at = programs(), monotonic()
     while True:
         sleep(EVERY)
-        try:
-            fresh = json.loads(powershell(LIST))
-        except (ValueError, subprocess.TimeoutExpired):
-            continue
-        ours = tree(fresh, os.getpid())
-        busy = others(rows, fresh, monotonic() - at, ours, on_graphics())
+        fresh = programs()
+        passed = monotonic() - at
+        used, card = usage(rows, fresh, passed), graphics()
         rows, at = fresh, monotonic()
+        busy = others(rows, used, tree(rows, os.getpid()), set(card["pids"]) if card else set())
         looks = looks + 1 if busy else 0
         if busy:
             clear = monotonic()
         held = (QUEUE / "hold").exists()
-        if job and job.poll() is not None:
-            write("done.json", read("done.json", []) + [dict(name=name, code=job.returncode, at=now())])
-            write("jobs.json", [j for j in read("jobs.json", []) if j["name"] != name])
-            job = None
-        waiting = read("jobs.json", [])
-        if job and pauses and (held or looks >= LOOKS or waiting and waiting[0]["name"] != name):
-            stop(job)
-            job = None
         rest = max(0, QUIET - (monotonic() - clear))
-        if not job and waiting and not held and not busy and not rest:
-            name, pauses = waiting[0]["name"], waiting[0].get("pauses", True)
-            job = launch(waiting[0])
-        why = ("" if job else "on hold" if held else f"other work: {', '.join(busy)}" if busy else
-               f"waiting for {rest / 60:.0f} more quiet minutes" if rest else "nothing to do")
-        write("status.json", dict(at=now(), running=name if job else None, why=why))
+        load = {name: sum(used.get(i, 0) for i in tree(rows, job.pid)) for name, job in running.items()}
+        with editing() as jobs:
+            for job in jobs:
+                if job["name"] in running:
+                    job["spent"] = job.get("spent", 0) + passed
+            for name in [n for n, job in running.items() if job.poll() is not None]:
+                entry = next((j for j in jobs if j["name"] == name), dict(name=name))
+                write("done.json", read("done.json", [])[-49:] + [entry | dict(code=running.pop(name).returncode, at=now())])
+                jobs[:] = [j for j in jobs if j["name"] != name]
+            wanted, why = plan(jobs, set(running), room())
+            keeps = {j["name"] for j in jobs if not j.get("pauses", True)}
+            for name in list(running):
+                if name not in keeps and (held or looks >= LOOKS or name not in wanted):
+                    stop(running.pop(name))
+            if not held and not busy and not rest:
+                for job in jobs:
+                    if job["name"] in wanted and job["name"] not in running:
+                        running[job["name"]] = launch(job)
+        state = "hold" if held else "busy" if busy else "quiet" if rest and jobs else "ok"
+        taken, total = memory()
+        write("status.json", dict(at=now(), every=EVERY, running=list(running), state=state, other=busy, rest=round(rest), why=why, load=load, have=room(),
+                                  threads=os.cpu_count(), cpu=min(os.cpu_count() or 1, sum(v for i, v in used.items() if i)), ram=[taken, total], gpu=card))
+
+
+# What people see and do
+
+def snapshot() -> dict:
+    """Everything the page and ``show`` need."""
+    status = read("status.json", {})
+    alive = bool(status) and (datetime.now() - datetime.strptime(status["at"], "%Y-%m-%d %H:%M")).total_seconds() < 180
+    have = status.get("have") or dict(cpu=1, ram=1, gpu=1)
+    jobs = [job | dict(needs=needs(job, have), whole=not job.get("cpu"), running=alive and job["name"] in status.get("running", []),
+                       why=status.get("why", {}).get(job["name"], "")) for job in read("jobs.json", [])]
+    held = (QUEUE / "hold").exists()
+    return dict(alive=alive, held=held, status=status, jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
+
+
+def change(action: str, name: str = "") -> None:
+    """What the page's buttons do."""
+    if action == "hold":
+        QUEUE.mkdir(parents=True, exist_ok=True)
+        (QUEUE / "hold").touch()
+    elif action == "go":
+        (QUEUE / "hold").unlink(missing_ok=True)
+    elif action in ("up", "down", "drop", "clear", "undo"):
+        with editing() as jobs:
+            running = read("status.json", {}).get("running", [])
+            at = next((i for i, j in enumerate(jobs) if j["name"] == name), None)
+            if action == "undo":
+                jobs += [j for j in read("cleared.json", []) if all(j["name"] != k["name"] for k in jobs)]
+                write("cleared.json", [])
+            elif action == "clear" or action == "drop" and at is not None:
+                gone = [j for j in jobs if j["name"] not in running and (action == "clear" or j["name"] == name)]
+                if action == "drop" and not gone:
+                    raise SystemExit("it is running; pause the queue first")
+                if gone:
+                    write("cleared.json", gone)
+                jobs[:] = [j for j in jobs if j not in gone]
+            elif at is not None:
+                to = at + (1 if action == "down" else -1)
+                if 0 <= to < len(jobs):
+                    jobs[at], jobs[to] = jobs[to], jobs[at]
+    else:
+        raise SystemExit(f"unknown action {action}")
+
+
+def tail(name: str, size: int = 6000) -> str:
+    path = QUEUE / f"{name}.log"
+    if not re.fullmatch(r"[\w.-]+", name) or not path.exists():
+        return ""
+    with path.open("rb") as file:
+        file.seek(max(0, path.stat().st_size - size))
+        return file.read().decode("utf-8", "replace")
+
+
+class Page(BaseHTTPRequestHandler):
+    """Only for this computer. Another website in the browser can neither read it nor press its buttons."""
+
+    def answer(self, code: int, body: bytes, kind: str) -> None:
+        self.send_response(code)
+        for key, value in {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": len(body), "Cache-Control": "no-store",
+                           "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"}.items():
+            self.send_header(key, str(value))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def known(self) -> bool:
+        port = self.server.server_address[1]
+        if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return True
+        self.answer(403, b"", "text/plain")
+        return False
+
+    def do_GET(self) -> None:
+        if not self.known():
+            return
+        url = urlsplit(self.path)
+        if url.path == "/":
+            self.answer(200, Path(__file__).with_name("pc_queue.html").read_bytes(), "text/html")
+        elif url.path == "/state":
+            self.answer(200, json.dumps(snapshot()).encode(), "application/json")
+        elif url.path == "/log":
+            self.answer(200, tail(parse_qs(url.query).get("name", [""])[0]).encode(), "text/plain")
+        else:
+            self.answer(404, b"", "text/plain")
+
+    def do_POST(self) -> None:
+        if not self.known():
+            return
+        if self.headers.get("X-Queue") != "1":  # A form on another site cannot send it.
+            return self.answer(403, b"", "text/plain")
+        try:
+            asked = json.loads(self.rfile.read(min(10_000, int(self.headers.get("Content-Length") or 0))))
+            change(str(asked["action"]), str(asked.get("name", "")))
+            self.answer(200, json.dumps(snapshot()).encode(), "application/json")
+        except (ValueError, KeyError, SystemExit) as error:
+            self.answer(400, str(error).encode(), "text/plain")
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+def serve() -> None:
+    ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever()
+
+
+def app(over_ssh: bool) -> None:
+    """The page in its own window. From the laptop it comes through SSH, so nothing is open to the network."""
+    line = subprocess.Popen(["ssh", "-N", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=20",
+                             "-L", f"{PORT}:127.0.0.1:{PORT}", "pc"]) if over_ssh else None
+    sleep(3 if line else 0)
+    address = f"http://localhost:{PORT}/"
+    if line and line.poll() is not None:
+        print("Another window already has the connection, or the PC did not answer.")
+    edge = shutil.which("msedge") or next((p for v in ("ProgramFiles(x86)", "ProgramFiles") if os.environ.get(v)
+                                           and (p := Path(os.environ[v], "Microsoft/Edge/Application/msedge.exe")).exists()), None)
+    if edge:
+        subprocess.Popen([str(edge), f"--app={address}", "--window-size=1180,860"])
+    else:
+        import webbrowser
+        webbrowser.open(address)
+    if line and line.poll() is None:
+        print("The queue is open. Close this window to disconnect.")
+        line.wait()
 
 
 def show() -> None:
-    status, jobs = read("status.json", {}), read("jobs.json", [])
-    alive = status and (datetime.now() - datetime.strptime(status["at"], "%Y-%m-%d %H:%M")).total_seconds() < 180
-    print(f"Queue at {now()}" + ("" if alive else ": THE RUNNER IS NOT RUNNING (start it with: start)"))
-    if alive and status["why"]:
-        print("  paused, " + status["why"] if jobs else "  " + status["why"])
-    for i, job in enumerate(jobs, 1):
-        state = "RUNNING" if alive and job["name"] == status["running"] else "waiting"
-        print(f"  {i}. {state}  {job['name']}  {job['note']}")
-    for job in read("done.json", [])[-3:]:
+    s = snapshot()
+    status = s["status"]
+    print(f"Queue at {now()}" + ("" if s["alive"] else ": THE RUNNER IS NOT RUNNING (start it with: start)"))
+    if s["alive"] and s["jobs"]:
+        print({"hold": "  paused by hand, until: go", "busy": f"  paused, other work: {', '.join(status['other'])}",
+               "quiet": f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
+    for i, job in enumerate(s["jobs"], 1):
+        n, left = job["needs"], job.get("hours", 0) - job.get("spent", 0) / 3600
+        want = "whole PC" if job["whole"] else f"{n['cpu']} threads, {n['ram']} GB" + (", GPU" if n["gpu"] else "")
+        print(f"  {i}. {'RUNNING' if job['running'] else 'waiting'}  {job['name']}  [{want}]  "
+              + (f"about {max(left, .1):.1f} h left  " if job.get("hours") else "") + job["note"])
+    if not s["jobs"]:
+        print("  no jobs")
+    for job in s["done"][:3]:
         print(f"  finished {job['at']}  {job['name']}  exit code {job['code']}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pc", action="store_true", help="act on the PC, over SSH")
-    parser.add_argument("do", choices=("show", "add", "drop", "hold", "go", "start", "run"))
+    parser.add_argument("do", choices=("app", "show", "add", "set", "drop", "hold", "go", "start", "run"))
     parser.add_argument("name", nargs="?")
     parser.add_argument("command", nargs="?")
-    parser.add_argument("--note", default="")
-    parser.add_argument("--first", action="store_true")
-    parser.add_argument("--folder", default="", help="where the command runs, if not in this project")
+    parser.add_argument("--note", help="what it is, in plain words")
+    parser.add_argument("--cpu", type=int, help="processor threads it uses; without this it gets the whole PC")
+    parser.add_argument("--ram", type=int, help="GB of memory it uses at most (4 if not given)")
+    parser.add_argument("--gpu", action="store_true", default=None, help="it uses the graphics card")
+    parser.add_argument("--hours", type=float, help="how long it takes in all")
+    parser.add_argument("--done", type=float, help="hours of those that are done already")
+    parser.add_argument("--folder", help="where the command runs, if not in this project")
     parser.add_argument("--no-pause", action="store_true", help="for a job that cannot resume")
+    parser.add_argument("--first", action="store_true")
     args = parser.parse_args()
+    if args.do == "app":
+        return app(args.pc)
     if args.pc:
         # Encoded, so that no shell on the way changes the quotes of a command.
         words = [a for a in sys.argv[1:] if a != "--pc"]
@@ -190,7 +456,10 @@ def main() -> None:
         encoded = base64.b64encode(script.encode("utf-16-le")).decode()
         sys.exit(subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "pc", f"powershell -NoProfile -EncodedCommand {encoded}"],
                                 timeout=90).returncode)
-    jobs = read("jobs.json", [])
+    given = {k: v for k, v in dict(note=args.note, cpu=args.cpu, ram=args.ram, gpu=args.gpu, hours=args.hours, folder=args.folder,
+                                   spent=args.done and args.done * 3600).items() if v is not None}
+    if args.folder and not Path(args.folder).is_dir():
+        raise SystemExit(f"no such folder on this computer: {args.folder}")
     if args.do == "run":
         run()
     elif args.do == "start":
@@ -198,23 +467,22 @@ def main() -> None:
         line = f'"{sys.executable}" "{Path(__file__).resolve()}" run'
         powershell("Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
                    f"@{{CommandLine='{line}'; CurrentDirectory='{ROOT}'}} | Out-Null")
-        sleep(EVERY + 10)
+        sleep(EVERY + 12)
     elif args.do == "add":
-        if not args.name or not args.command or any(j["name"] == args.name for j in jobs):
-            raise SystemExit("add needs a new NAME and a COMMAND")
-        if args.folder and not Path(args.folder).is_dir():
-            raise SystemExit(f"no such folder on this computer: {args.folder}")
-        entry = dict(name=args.name, command=args.command, note=args.note, folder=args.folder, pauses=not args.no_pause, added=now())
-        write("jobs.json", [entry, *jobs] if args.first else [*jobs, entry])
-    elif args.do == "drop":
-        if read("status.json", {}).get("running") == args.name:
-            raise SystemExit("it is running; hold the queue first")
-        write("jobs.json", [j for j in jobs if j["name"] != args.name])
-    elif args.do == "hold":
-        QUEUE.mkdir(parents=True, exist_ok=True)
-        (QUEUE / "hold").touch()
-    elif args.do == "go":
-        (QUEUE / "hold").unlink(missing_ok=True)
+        if not args.command or not re.fullmatch(r"[\w.-]+", args.name or ""):
+            raise SystemExit("add needs a NAME of letters, digits, - and _, and a COMMAND")
+        with editing() as jobs:
+            if any(j["name"] == args.name for j in jobs):
+                raise SystemExit(f"there is already a job called {args.name}")
+            jobs.insert(0 if args.first else len(jobs), dict(name=args.name, command=args.command, note="", pauses=not args.no_pause, added=now()) | given)
+    elif args.do == "set":
+        with editing() as jobs:
+            job = next((j for j in jobs if j["name"] == args.name), None)
+            if not job:
+                raise SystemExit(f"no job called {args.name}")
+            job.update(given)
+    elif args.do != "show":
+        change(args.do, args.name or "")
     show()
 
 
