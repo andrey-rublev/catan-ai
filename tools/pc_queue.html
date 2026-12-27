@@ -92,7 +92,9 @@ details summary { cursor: pointer; font-size: 14px; color: var(--soft); width: f
 code, pre { font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
 pre { margin: 0; background: var(--board); border-radius: 6px; padding: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .empty { background: var(--panel); border-radius: 10px; padding: 22px; max-width: none; }
-.done { background: var(--panel); border-radius: 10px; padding: 4px 20px; gap: 0; }
+.past { background: var(--panel); border-radius: 10px; }
+.past summary { width: auto; padding: 14px 20px; color: var(--ink); font: 600 17px/1.25 var(--display); font-stretch: 90%; }
+.done { border-top: 1px solid var(--line); padding: 4px 20px; gap: 0; }
 .done li { display: flex; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .done li:first-child { border-top: 0; }
 .bad { color: var(--alert); }
@@ -128,6 +130,7 @@ dialog .row { justify-content: end; }
       <ol id="jobs"></ol>
       <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
       <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
+      <details id="past" class="past"><summary>Finished jobs <span id="count" class="soft"></span></summary><ol id="done" class="done"></ol></details>
     </section>
     <div class="pc" id="pc">
       <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
@@ -139,7 +142,6 @@ dialog .row { justify-content: end; }
   </div>
   <div class="panel" id="details" role="tabpanel" aria-labelledby="tab-details" hidden>
     <section><ol id="about-jobs"></ol><p id="no-details" class="empty">There are no jobs in the queue.</p></section>
-    <section id="past"><div class="head"><h2>Finished</h2></div><ol id="done" class="done"></ol></section>
   </div>
   <div class="panel" id="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
     <div class="pc limits" id="limits"></div>
@@ -307,7 +309,7 @@ function draw(next) {
   for (const [id, top] of places) if ($(id)) $(id).scrollTop = top;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   $("none").hidden = $("no-details").hidden = jobs.length > 0; $("clear").hidden = !waiting;
-  $("past").hidden = !next.done.length;
+  $("past").hidden = !next.done.length; $("count").textContent = `(${next.done.length})`;
   $("done").replaceChildren(...next.done.map(j => make("li", {}, make("div", {}, make("strong", {}, j.name), j.note && make("div", {class: "soft"}, j.note)),
     make("div", {class: "soft"}, j.code ? make("span", {class: "bad"}, `Ended with code ${j.code}`) : "Finished", ` · ${j.at}` + (j.spent ? ` · took ${span(j.spent / 3600)}` : "")))));
 }
