@@ -17,6 +17,7 @@ then runs to the end. Any project can use the queue, not only this one.
     python tools/pc_queue.py --pc start                                # start the runner, after a reboot for example
 
 A job without --cpu gets the whole PC. New jobs go to the end; --first puts one in front and pauses what is in its way.
+A job further down uses room that the ones before it have to wait for anyway, so give --hours: a job that cannot pause needs it for that.
 Without ``--pc`` the same commands act on this computer. State is in ``runs/queue/``. A job's output goes to ``runs/queue/NAME.log``.
 """
 from __future__ import annotations
@@ -149,13 +150,31 @@ def needs(job: dict, have: dict) -> dict:
     return dict(cpu=min(job["cpu"], have["cpu"]), ram=min(job.get("ram") or 4, have["ram"]), gpu=int(bool(job.get("gpu"))))
 
 
+def hours_left(job: dict, over: float) -> float:
+    """By the job's own estimate, or ``over`` if it gave none or has already taken longer."""
+    left = (job.get("hours") or 0) - job.get("spent", 0) / 3600
+    return left if left > 0 else over
+
+
 def plan(jobs: list[dict], running: set[str], have: dict) -> tuple[list[str], dict[str, str]]:
     """The jobs that should run now, in order, and why each other one waits.
 
-    A job may overtake one that waits only if both could run together, so small jobs never keep a big one waiting."""
+    Room that a waiting job can't use yet goes to the jobs after it, as long as they don't make it wait longer: they can pause
+    when its turn comes, or should be done by then, or could run beside it."""
     fits = lambda some: all(sum(needs(j, have)[k] for j in some) <= have[k] for k in have)
     chosen = [j for j in jobs if j["name"] in running and not j.get("pauses", True)]
     fixed, blocked, why = len(chosen), [], {}
+
+    def delays(job: dict, waiting: dict, ahead: int) -> bool:
+        """Whether starting ``job`` could keep ``waiting`` from starting once the first ``ahead`` chosen jobs make room."""
+        if job.get("pauses", True):
+            return False
+        users, turn = sorted(chosen[:ahead], key=lambda j: hours_left(j, 0)), 0.
+        while users and not fits([*users, waiting]):
+            turn = hours_left(users.pop(0), 0)
+        stay = [j for j in [*chosen[ahead:], job] if not j.get("pauses", True) and hours_left(j, float("inf")) > turn]
+        return job in stay and not fits([waiting, *stay])
+
     for job in jobs:
         if job in chosen[:fixed]:
             continue
@@ -167,7 +186,7 @@ def plan(jobs: list[dict], running: set[str], have: dict) -> tuple[list[str], di
             users = [j["name"] for j in chosen if any(needs(j, have)[k] for k in short)]
             why[job["name"]] = f"Waiting for {' and '.join(users) or 'room'} to free up {', '.join(words[k] for k in short) if job.get('cpu') else 'the whole PC'}"
             blocked.append((job, len(chosen)))
-        elif job["name"] not in running and (late := next((b for b, n in blocked if not fits([b, *chosen[max(n, fixed):], job])), None)):
+        elif job["name"] not in running and (late := next((b for b, n in blocked if delays(job, b, n)), None)):
             why[job["name"]] = f"Waiting so that it doesn't delay {late['name']}"
             blocked.append((job, len(chosen)))
         else:

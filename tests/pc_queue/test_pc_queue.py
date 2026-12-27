@@ -40,8 +40,8 @@ def test_a_new_process_with_an_old_number_is_not_busy():
 HAVE = dict(cpu=30, ram=26, gpu=1)
 
 
-def job(name, cpu=None, ram=4, gpu=False, pauses=True):
-    return dict(name=name, cpu=cpu, ram=ram, gpu=gpu, pauses=pauses)
+def job(name, cpu=None, ram=4, gpu=False, pauses=True, hours=None, spent=0):
+    return dict(name=name, cpu=cpu, ram=ram, gpu=gpu, pauses=pauses, hours=hours, spent=spent * 3600)
 
 
 def test_what_runs_together():
@@ -55,11 +55,33 @@ def test_what_runs_together():
 
 
 def test_small_jobs_never_hold_up_a_big_one():
-    first, big, small, card = job("first", 20), job("big", 28), job("small", 4), job("card", 2, 4, True)
+    first, big, small, card = job("first", 20), job("big", 28), job("small", 4, pauses=False), job("card", 2, 4, True, pauses=False)
     names, why = queue.plan([first, big, small, card], {"first"}, HAVE)
     assert names == ["first", "card"]  # The card's job fits beside both.
     assert "doesn't delay big" in why["small"]
-    assert queue.plan([big, small, card], {"card"}, HAVE)[0] == ["big", "card"]
+    assert queue.plan([big, small, card], {"card"}, HAVE)[0] == ["card", "big"]
+
+
+def test_small_jobs_use_room_that_a_big_one_cannot_use_yet():
+    first, big = job("first", 22, hours=12, spent=2), job("big", 26, hours=15)
+    starts = lambda small, first=first: "small" in queue.plan([first, big, small], {"first"}, HAVE)[0]
+    # One that can pause always may, and makes room as soon as the big one's turn comes.
+    small = job("small", 6, hours=30)
+    assert starts(small)
+    assert queue.plan([first, big, small], {"first", "small"}, HAVE)[0] == ["first", "small"]
+    names, why = queue.plan([big, small], {"small"}, HAVE)
+    assert names == ["big"] and "Waiting for big" in why["small"]
+    # One that can't pause has to be done by then.
+    assert starts(job("small", 6, pauses=False, hours=9))
+    assert not starts(job("small", 6, pauses=False, hours=11))
+    assert not starts(job("small", 6, pauses=False))
+    assert not starts(job("small", 6, pauses=False, hours=1, spent=2))  # Its estimate was wrong.
+    assert not starts(job("small", 6, pauses=False, hours=1), job("first", 22))  # Nobody knows when the first one ends.
+    # The turn comes when enough jobs have ended, not when the last one has.
+    quick, slow = job("quick", 20, hours=1), job("slow", 4, hours=50)
+    late = job("small", 6, pauses=False, hours=3)
+    assert queue.plan([quick, slow, big, late], {"quick", "slow"}, HAVE)[0] == ["quick", "slow"]
+    assert queue.plan([quick, slow, big, dict(late, hours=.5)], {"quick", "slow"}, HAVE)[0] == ["quick", "slow", "small"]
 
 
 def test_a_job_put_in_front_takes_over_unless_the_other_cannot_pause():
