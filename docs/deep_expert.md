@@ -17,3 +17,12 @@ Both use the compiled value network, which gives the same values as Expert's own
 - It runs on the PC as the queue's job `catan-deep-expert`: 26 processor threads, no graphics card. Finished boards are kept, so it can be stopped at any time.
 
     .venv\Scripts\python.exe -u tools\deep_expert.py --workers 26
+
+## Result (2026-12-27): missed, so Expert stays as it is
+| | wins of 4,800 against three v11a-offers | rate | thinking a game |
+|---|---|---|---|
+| Expert today | 1,303 | 27.15% | 5.7 s |
+| deep | 1,363 | 28.40% | 14.9 s |
+
+The lead is 1.25 points, 95% interval -0.23 to 2.73. It includes 0, so by the rule above the deep version does not replace Expert. A small gain is possible but not shown,
+and it would cost 2.6 times the thinking. These boards are used up: any later version needs new ones.
