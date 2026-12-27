@@ -11,6 +11,7 @@ then runs to the end. Any project can use the queue, not only this one.
     python tools/pc_queue.py --pc add NAME "COMMAND" --cpu 4 --gpu --ram 8 --hours 2 --folder "C:\\path\\to\\another\\project"
     python tools/pc_queue.py --pc set NAME --hours 12                  # change what is known about a job
     python tools/pc_queue.py --pc drop NAME                            # a waiting job
+    python tools/pc_queue.py --pc now                                  # do not wait for the quiet minutes after other work
     python tools/pc_queue.py --pc hold                                 # pause everything until "go"
     python tools/pc_queue.py --pc go
     python tools/pc_queue.py --pc start                                # start the runner, after a reboot for example
@@ -358,6 +359,9 @@ def loop() -> None:
         if busy:
             clear = monotonic()
         held = (QUEUE / "hold").exists()
+        if not busy and (QUEUE / "now").exists():  # Someone asked not to wait for the quiet minutes. Other work still goes first.
+            clear = monotonic() - QUIET
+            (QUEUE / "now").unlink(missing_ok=True)
         rest = max(0, QUIET - (monotonic() - clear))
         load = {name: sum(used.get(i, 0) for i in tree(rows, job.pid)) for name, job in running.items()}
         with editing() as jobs:
@@ -403,7 +407,7 @@ def snapshot() -> dict:
             job["first"] = dict(starts=job["name"] in wanted, stops=[j["name"] for j in jobs if j["running"] and j["name"] not in wanted])
     jobs.sort(key=lambda j: not j["running"])
     held = (QUEUE / "hold").exists()
-    return dict(alive=alive, held=held, status=status, disk=storage(), usage=read("usage.json", {}), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
+    return dict(alive=alive, held=held, soon=(QUEUE / "now").exists(), status=status, disk=storage(), usage=read("usage.json", {}), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
 
 
 def move(jobs: list[dict], name: str, step: int, running: set[str], have: dict) -> None:
@@ -427,6 +431,10 @@ def change(action: str, name: str = "") -> None:
     if action == "hold":
         QUEUE.mkdir(parents=True, exist_ok=True)
         (QUEUE / "hold").touch()
+        (QUEUE / "now").unlink(missing_ok=True)
+    elif action == "now":
+        QUEUE.mkdir(parents=True, exist_ok=True)
+        (QUEUE / "now").touch()
     elif action == "go":
         (QUEUE / "hold").unlink(missing_ok=True)
     elif action in ("up", "down", "first", "drop", "clear", "undo"):
@@ -542,7 +550,7 @@ def show() -> None:
         print("  running" + (", the waiting jobs need the PC to be quiet for a while first" if waits else ""))
     elif s["alive"] and s["jobs"]:
         print({"hold": "  paused by hand, until: go", "busy": f"  paused, other work: {', '.join(status['other'])}",
-               "quiet": f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
+               "quiet": "  starting in a moment" if s["soon"] else f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
     print(f"  {s['disk']['free']:.0f} of {s['disk']['total']:.0f} GB free on {s['disk']['drive']}")
     for name, use in s["usage"].items():
         print(f"  {name}: " + "; ".join([*(f"{x['name']} {x['used']}% used, resets {x['resets'] or 'unknown'}" for x in use["limits"]), *filter(None, [use["problem"]])])
@@ -561,7 +569,7 @@ def show() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pc", action="store_true", help="act on the PC, over SSH")
-    parser.add_argument("do", choices=("app", "show", "add", "set", "drop", "hold", "go", "start", "run"))
+    parser.add_argument("do", choices=("app", "show", "add", "set", "drop", "hold", "go", "now", "start", "run"))
     parser.add_argument("name", nargs="?")
     parser.add_argument("command", nargs="?")
     parser.add_argument("--note", help="what it is, in plain words")

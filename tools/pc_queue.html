@@ -126,7 +126,7 @@ dialog .row { justify-content: end; }
   </div>
   <header id="status">
     <div><h1 id="title" role="status">Connecting to the PC…</h1><p id="about" class="soft"></p></div>
-    <div class="row"><button id="hold" class="main" hidden></button></div>
+    <div class="row"><button id="now" class="main" hidden>Start now</button><button id="hold" hidden></button></div>
   </header>
   <div class="panel" id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
     <section>
@@ -298,11 +298,13 @@ function draw(next) {
   const [title, about] = !next.alive ? ["The queue isn't running", "After a PC restart it comes back by itself within a few minutes. If it doesn't, ask a Claude chat to start it, or run “python tools/pc_queue.py --pc start” in the catan-ai folder."]
     : next.held ? [on.length ? "Pausing…" : "Paused by you", "Nothing starts until you resume the queue. Jobs keep their progress."]
     : on.length ? [`Running ${list(on.map(j => j.name))}`, !waiting ? "Nothing else is waiting." : `${plural(waiting, "job")} waiting${s.state === "ok" ? "" : " until the PC has been quiet for a while"}.`]
-    : s.state === "busy" ? ["Making room for your other work", `${list(s.other)} is using the PC. ${jobs.length ? "Jobs go on after 10 quiet minutes." : ""}`]
+    : s.state === "busy" ? ["Making room for your other work", `${list(s.other)} is using the PC. ${!jobs.length ? "" : next.soon ? "Jobs go on as soon as it is done." : "Jobs go on after 10 quiet minutes."}`]
+    : s.state === "quiet" && next.soon ? ["Starting in a moment", "This can take up to half a minute."]
     : s.state === "quiet" ? [`Starting in about ${span(s.rest / 3600)}`, "The PC has just become free. The queue waits a little in case you still need it."]
     : ["The PC is free", jobs.length ? "The next job starts in a moment." : "Nothing is waiting."];
   $("title").textContent = title; $("about").textContent = about;
   $("hold").hidden = !next.alive; $("hold").textContent = next.held ? "Resume queue" : "Pause queue";
+  $("now").hidden = !next.alive || next.held || next.soon || s.state !== "quiet" || !waiting; $("hold").className = $("now").hidden ? "main" : "";
   $("tabs").hidden = false; choose(tab);
   $("pc").hidden = !next.alive;
   if (next.alive) machine(s, on);
@@ -330,7 +332,7 @@ async function log(name) {
 }
 async function look() {
   try { draw(await fetch("/state").then(r => r.json())); open.forEach(log); }
-  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("tabs").hidden = $("queue").hidden = $("details").hidden = $("usage").hidden = true; $("status").hidden = false; }
+  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("now").hidden = $("tabs").hidden = $("queue").hidden = $("details").hidden = $("usage").hidden = true; $("status").hidden = false; }
 }
 async function send(action, name = "") {
   const waiting = state.jobs.filter(j => !j.running).length;
@@ -346,6 +348,7 @@ function note(text, undo) {
   clearTimeout(undoTimer); undoTimer = setTimeout(() => $("undo").hidden = true, 12000);
 }
 $("undo").lastElementChild.onclick = () => { $("undo").hidden = true; send("undo"); };
+$("now").onclick = () => send("now");
 $("hold").onclick = () => send(state.held ? "go" : "hold");
 let agreed;
 function ask(title, text, yes, act) {

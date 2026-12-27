@@ -242,3 +242,43 @@ def test_a_job_makes_room_and_comes_back(tmp_path):
     finally:
         subprocess.run(["taskkill", "/PID", str(loop.pid), "/T", "/F"], capture_output=True)
         loop.wait(30)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the queue runs on Windows")
+def test_the_quiet_minutes_can_be_skipped(tmp_path, monkeypatch):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+    queue.write("jobs.json", [dict(name="quick", command="echo hi", note="", folder=str(tmp_path))])
+    (tmp_path / "busy").touch()
+    loop = subprocess.Popen([sys.executable, "-c", f"import sys, pathlib; sys.path.insert(0, {str(Path(queue.__file__).parent)!r}); import pc_queue as q\n"
+        f"q.ROOT = q.QUEUE = pathlib.Path({str(tmp_path)!r}); q.EVERY, q.QUIET = .2, 3600\n"
+        "q.serve = q.watch_limits = lambda: None; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []\nq.run()"])
+
+    def until(state):
+        end = time.monotonic() + 40
+        while queue.read("status.json", {}).get("state") != state:
+            assert time.monotonic() < end and loop.poll() is None
+            time.sleep(.1)
+
+    try:
+        until("busy")
+        (tmp_path / "busy").unlink()
+        until("quiet")
+        assert not (tmp_path / "done.json").exists() and not queue.snapshot()["soon"]
+        (tmp_path / "busy").touch()
+        until("busy")
+        queue.change("now")
+        time.sleep(3)
+        assert queue.snapshot()["soon"] and not (tmp_path / "done.json").exists()  # Other work still goes first.
+        (tmp_path / "busy").unlink()
+        until("ok")
+        end = time.monotonic() + 30
+        while not (tmp_path / "done.json").exists():
+            assert time.monotonic() < end
+            time.sleep(.1)
+        assert not (tmp_path / "now").exists()
+        queue.change("now")
+        queue.change("hold")
+        assert not queue.snapshot()["soon"]
+    finally:
+        subprocess.run(["taskkill", "/PID", str(loop.pid), "/T", "/F"], capture_output=True)
+        loop.wait(30)
