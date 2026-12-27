@@ -103,6 +103,20 @@ def test_free_space_is_shown(tmp_path, monkeypatch, capsys):
     assert "500 of 2000 GB free" in capsys.readouterr().out
 
 
+def test_running_jobs_are_never_called_paused(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+
+    def said(running, state):
+        queue.write("jobs.json", [dict(name=n, command="x", note="", cpu=2) for n in ("a", "b")])
+        queue.write("status.json", dict(at=queue.now(), running=running, state=state, other=["a game"], rest=540, why={}, have=HAVE))
+        queue.show()
+        return capsys.readouterr().out.splitlines()[1].strip()
+
+    assert said(["a", "b"], "quiet") == said(["a", "b"], "busy") == said(["a"], "ok") == "running"
+    assert said(["a"], "quiet").startswith("running, the waiting jobs need")
+    assert said([], "quiet") == "paused, waiting for 9 more quiet minutes" and "a game" in said([], "busy")
+
+
 def test_claude_and_codex_limits(tmp_path, monkeypatch, capsys):
     text = ("You are using your subscription\n\nCurrent session: 20% used · 1h 19m of 5h · resets Dec 27, 2:30pm (America/New_York)\n"
             "Current week (all models): 46% used · day 6 of 7 · resets Dec 28, 11pm (America/New_York)\n\nLast 24h: 91% used")

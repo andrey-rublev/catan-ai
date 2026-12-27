@@ -292,9 +292,9 @@ function draw(next) {
   document.title = on.length ? `${plural(on.length, "job")} running · PC queue` : "PC queue";
   const [title, about] = !next.alive ? ["The queue isn't running", "After a PC restart it comes back by itself within a few minutes. If it doesn't, ask a Claude chat to start it, or run “python tools/pc_queue.py --pc start” in the catan-ai folder."]
     : next.held ? [on.length ? "Pausing…" : "Paused by you", "Nothing starts until you resume the queue. Jobs keep their progress."]
+    : on.length ? [`Running ${list(on.map(j => j.name))}`, !waiting ? "Nothing else is waiting." : `${plural(waiting, "job")} waiting${s.state === "ok" ? "" : " until the PC has been quiet for a while"}.`]
     : s.state === "busy" ? ["Making room for your other work", `${list(s.other)} is using the PC. ${jobs.length ? "Jobs go on after 10 quiet minutes." : ""}`]
     : s.state === "quiet" ? [`Starting in about ${span(s.rest / 3600)}`, "The PC has just become free. The queue waits a little in case you still need it."]
-    : on.length ? [`Running ${list(on.map(j => j.name))}`, waiting ? `${plural(waiting, "job")} waiting.` : "Nothing else is waiting."]
     : ["The PC is free", jobs.length ? "The next job starts in a moment." : "Nothing is waiting."];
   $("title").textContent = title; $("about").textContent = about;
   $("hold").hidden = !next.alive; $("hold").textContent = next.held ? "Resume queue" : "Pause queue";

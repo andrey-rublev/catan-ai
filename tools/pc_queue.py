@@ -510,7 +510,10 @@ def show() -> None:
     s = snapshot()
     status = s["status"]
     print(f"Queue at {now()}" + ("" if s["alive"] else ": THE RUNNER IS NOT RUNNING (start it with: start)"))
-    if s["alive"] and s["jobs"]:
+    if s["alive"] and not s["held"] and any(j["running"] for j in s["jobs"]):  # Other work that was too short to pause them changes the state too.
+        waits = status["state"] != "ok" and not all(j["running"] for j in s["jobs"])
+        print("  running" + (", the waiting jobs need the PC to be quiet for a while first" if waits else ""))
+    elif s["alive"] and s["jobs"]:
         print({"hold": "  paused by hand, until: go", "busy": f"  paused, other work: {', '.join(status['other'])}",
                "quiet": f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
     print(f"  {s['disk']['free']:.0f} of {s['disk']['total']:.0f} GB free on {s['disk']['drive']}")
