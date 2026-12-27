@@ -108,8 +108,25 @@ Yes. Hard is v11a-offers since 2026-12-26 and searches for its own offers too. O
 **679 of 2,400 = 28.3%** (26.5 to 30.1%) on 600 fresh boards (`tools/expert_adaptive.py`, 2026-12-27, seeds from 2,770,000,000,000, spent). The bar, fixed
 before the first game, was 26.5% with a lower bound above 25%.
 
-Next, `tools/expert_mixed.py` gives Expert's slow search the reply model that adapts to each rival. On one pinned idle core, over two games each, it took
-172 ms p95 and today's Expert 191 ms. It becomes Expert only if it also wins at least 26.5% with a lower bound above 25%, and a higher rate than 28.3%.
+**Adapting to each rival did not help Expert.** `tools/expert_mixed.py` gave its slow search Hard's reply model, which learns from each rival's answers. It had to
+win at least 26.5% with a lower bound above 25%, and more often than today's Expert. **Missed**, 2026-12-27: 639 of 2,400 = 26.6% (24.9 to 28.4%), seeds from
+2,780,000,000,000, spent. Expert stays as it is. `SlowMixedSearch` remains as an opt-in and the match is not to be rerun.
+
+## 7. Does Hard answer offers well?
+Hard judges an offer on 6 dealt worlds and asks for extra gain when the owner profits too. `tools/reply_probe.py` judged 1,319 replies from 28 games of four Hard AIs
+again on 192 other worlds, by Hard's own value network:
+
+| rule | accepts | estimated win points per player and game | accepted at a loss |
+|---|---|---|---|
+| as played | 8.6% | 8.0 | 14.0% |
+| 24 worlds, today's rule | 9.1% | 10.7 | 1.7% |
+| 24 worlds, any gain above 0.3 points | 21.8% | **14.9** | 8.7% |
+| 96 worlds, any gain above 0.3 points | 19.9% | 15.5 | 1.5% |
+| knowing the judge's answer | 26.4% | 16.1 | 0% |
+
+These are the network's own estimates and assume that every accepted offer is carried out, so the real gain must be smaller. Such estimates have been wrong here before
+([side_moves.md](side_moves.md)). `FairReplySearch` is the third row. Its replies take 32 ms p95 on the laptop. The match rule is in `tools/fair_replies.py`, committed
+before the first game: at least 26.5% of 2,400 games against three v11a-offers, seeds from 2,800,000,000,000, then the release gate.
 
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
