@@ -129,13 +129,6 @@ dialog .row { justify-content: end; }
     <div class="row"><button id="now" class="main" hidden>Start now</button><button id="hold" hidden></button></div>
   </header>
   <div class="panel" id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
-    <section>
-      <div class="group" id="running"><h2>Running</h2><ol id="on"></ol></div>
-      <div class="group" id="next"><h2>Up next</h2><ol id="jobs"></ol></div>
-      <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
-      <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
-      <details id="past" class="past"><summary>Finished jobs <span id="count" class="soft"></span></summary><ol id="done" class="done"></ol></details>
-    </section>
     <div class="pc" id="pc">
       <div class="part"><div><h2>Processor</h2><span id="cpu" class="soft"></span></div><div class="threads" id="threads" role="img"></div></div>
       <div class="part"><div><h2>Graphics card</h2><span id="gpu" class="soft"></span></div><div class="card" id="card"><span></span></div></div>
@@ -143,6 +136,13 @@ dialog .row { justify-content: end; }
       <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
       <div class="key" id="key"></div>
     </div>
+    <section>
+      <div class="group" id="running"><h2>Running</h2><ol id="on"></ol></div>
+      <div class="group" id="next"><h2>Up next</h2><ol id="jobs"></ol></div>
+      <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
+      <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
+      <details id="past" class="past"><summary>Finished jobs <span id="count" class="soft"></span></summary><ol id="done" class="done"></ol></details>
+    </section>
   </div>
   <div class="panel" id="details" role="tabpanel" aria-labelledby="tab-details" hidden>
     <section><ol id="about-jobs"></ol><p id="no-details" class="empty">There are no jobs in the queue.</p></section>
