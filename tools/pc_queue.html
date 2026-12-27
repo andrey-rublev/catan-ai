@@ -288,7 +288,7 @@ function draw(next) {
   last = text;
   const s = next.status, jobs = next.jobs, on = jobs.filter(j => j.running), waiting = jobs.length - on.length;
   document.title = on.length ? `${plural(on.length, "job")} running · PC queue` : "PC queue";
-  const [title, about] = !next.alive ? ["The queue isn't running", "It stops when the PC restarts. Ask a Claude chat to start it, or run “python tools/pc_queue.py --pc start” in the catan-ai folder."]
+  const [title, about] = !next.alive ? ["The queue isn't running", "After a PC restart it comes back by itself within a few minutes. If it doesn't, ask a Claude chat to start it, or run “python tools/pc_queue.py --pc start” in the catan-ai folder."]
     : next.held ? [on.length ? "Pausing…" : "Paused by you", "Nothing starts until you resume the queue. Jobs keep their progress."]
     : s.state === "busy" ? ["Making room for your other work", `${list(s.other)} is using the PC. ${jobs.length ? "Jobs go on after 10 quiet minutes." : ""}`]
     : s.state === "quiet" ? [`Starting in about ${span(s.rest / 3600)}`, "The PC has just become free. The queue waits a little in case you still need it."]
