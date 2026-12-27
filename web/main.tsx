@@ -418,7 +418,7 @@ function Lobby({
                 random: 'Picks legal moves at random.',
                 heuristic: 'Balances expansion, upgrades and trades.',
                 neural: 'The default Hard AI plans builds and negotiates trades with four seats.',
-                expert: 'Hard, but it searches for its own trade offers and trades more often. Stronger than Hard when player trades are on. Needs four seats.',
+                expert: 'Hard, but it thinks longer about its own trade offers. Stronger than Hard when player trades are on. Needs four seats.',
                 city: 'Saves wheat and ore for city upgrades.',
                 road: 'Extends routes to claim Longest Road.',
                 army: 'Buys cards to race for Largest Army.',
