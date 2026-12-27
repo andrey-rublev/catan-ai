@@ -32,7 +32,7 @@ A build for Windows that needs neither Python nor Node, with Hard included, can 
 - **Trading** with the bank, harbors and other players, including the AI.
 - **Coach:** suggested moves with estimated win chances while you play.
 - **Game recap:** a win-chance graph, the key moments and your own costliest decisions. Finished games can be replayed.
-- **Puzzles:** 153 positions in six themes, with a daily set of five.
+- **Puzzles:** 153 positions in six themes, with a daily set of five, and [endless practice](docs/openings_practice.md) for starting settlements.
 - **Access:** full keyboard play, screen-reader announcements, colour-blind and high-contrast palettes, larger text and a phone layout.
 
 | Puzzle answer | Game recap |
