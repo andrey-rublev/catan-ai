@@ -9,10 +9,11 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from catan.engine import Game
-from catan.rl import portable, release_gate as gate
+from catan.rl import native, portable, release_gate as gate
 from catan.rl.agent import NeuralBot
 from catan.rl.league import Player
 from catan.rl.next63 import DraftOpener, features
+from catan.rl.offer_mixed import MixedOfferSearch
 from catan.rl.search import JudgedOpeningSearch, SearchBot, load_config
 from catan.rl.trading import room_moves
 from tools import next63
@@ -160,3 +161,32 @@ def test_replacement_and_gate_lock(candidate: Player, tmp_path: Path, monkeypatc
     draft.write_bytes(draft.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="inputs changed"):
         gate.run_gate(**args)
+
+
+@pytest.mark.skipif(native._LIB is None, reason="needs the compiled library")
+def test_draft_on_a_champion_that_searches_offers(tmp_path: Path) -> None:
+    """The draft changes the settlements and keeps the adaptive trade offers, in every loader."""
+    source = Path("checkpoints/v11a-offers/best.pt")
+    if not source.exists():
+        pytest.skip("Requires v11a-offers")
+    player = gate._prepare(source, tmp_path / "best.pt", draft=COEFFICIENTS)
+    old = gate._prepare(source, tmp_path / "old.pt")
+    assert asdict(player.search) == asdict(old.search) | dict(draft_coefficients=tuple(COEFFICIENTS))
+    bots = [NeuralBot(tmp_path / "best.pt", trades=True).negotiating, portable.PortableBot(player.weights).trader,
+            gate._CachedTrader(player)]
+    for bot in bots:
+        assert isinstance(bot.planner.opener, DraftOpener)
+        assert isinstance(bot.negotiator, MixedOfferSearch)
+    game = Game.new(seed=SEED + 200, player_trades=True)
+    while game.state.turn < 12 and not game.is_over:
+        moves = room_moves(game)
+        picks = {bot.act(game, moves) for bot in bots}
+        assert len(picks) == 1
+        game.step(picks.pop())
+
+
+def test_gate_fingerprint_covers_data_files(hard: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = gate._inputs(hard, hard, None)["code"]
+    digest = gate._digest
+    monkeypatch.setattr(gate, "_digest", lambda p: "changed" if p.name == "offer_mixed.json" else digest(p))
+    assert gate._inputs(hard, hard, None)["code"] != before
