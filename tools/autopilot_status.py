@@ -36,6 +36,9 @@ for log in sorted((ROOT / "logs" / "agents").glob("*.status.log"), key=lambda p:
     lines.append(f"{log.stem}: " + " | ".join(tail))
 section("astra agents", (procs or "none running") + "\n" + "\n".join(lines))
 
+# Heavy PC jobs wait in line there, and pause while the user needs the PC.
+section("pc queue", run(["python", "tools/pc_queue.py", "--pc", "show"], timeout=95))
+
 # What the PC is doing now: this project's processes, the newest files in runs, and the last log lines.
 section("pc now", run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "pc",
                        "cd $HOME\\Downloads\\GitHub\\catan-ai; Get-Date -Format 'yyyy-MM-dd HH:mm'; "
