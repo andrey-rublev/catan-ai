@@ -315,7 +315,7 @@ def _trade(text: str, who: int | None, names: str, idle: bool) -> tuple[re.Match
         not re.search(r"\byour\b", text) and re.search(r"\b[234] for 1\b", text))
     trade_words = re.search(
         rf"\b(for|trade|trading|swap\w*|offer\w*|give|sell\w*|need|want|anyone|anybody|someone|somebody|who s got|who has|do you have|"
-        rf"looking for|can i (?:get|have)|could i (?:get|have)|give me|have any|got any|spare)\b", text)
+        rf"looking for|can i (?:get|have)|could i (?:get|have)|give me|have any|got any|spare|takers)\b", text)
     if bank and len(mentions) >= 2:
         plain = re.sub(r"\b[234] (to|for) 1\b", " ", text)
         give, take, _ = _sides(plain, names)
@@ -332,14 +332,14 @@ def _trade(text: str, who: int | None, names: str, idle: bool) -> tuple[re.Match
     if not trade_words or re.search(r"\b(that was|nobody|ever|forgot|stuck|if only|from that|need .* for a (city|settlement|road)|"
                                     r"how many|take my)\b", text):
         return None
-    if idle and not re.search(r"\b(anyone|anybody|someone|somebody|do you have|for)\b", text):
+    if idle and not re.search(r"\b(anyone|anybody|someone|somebody|do you have|for|takers)\b", text):
         return None
     if re.search(OTHERS, text):
         return None
     give, take, _ = _sides(text, names)
     if [g for g in give if g] and any(g and t for g, t in zip(give, take)):
         return None
-    if not any(take) and not re.search(r"\b(offer\w*|sell\w*|trade|trading|anyone want|who wants)\b", text):
+    if not any(take) and not re.search(r"\b(offer\w*|sell\w*|trade|trading|anyone want|who wants|takers)\b", text):
         return None
     both = any(give) and any(take)
     return _until(text, mentions), Fact("offer", .9 if both else .8, give=give, take=take, to=who)

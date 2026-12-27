@@ -45,3 +45,6 @@ i wish i had a six | 0 | |
 that was a bad roll | 1 | |
 he always rolls sevens | 2 | |
 who needs a drink | 3 | |
+i have extra ore, any takers? | 0 | | offer 1ore>
+any takers for a sheep | 2 | | offer 1sheep>
+i need brick, who wants to trade? | 1 | | offer ->1brick
