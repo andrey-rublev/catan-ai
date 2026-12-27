@@ -24,5 +24,8 @@ Expert's lead over Hard. This only guided the settings: such numbers have failed
 
     .venv\\Scripts\\python.exe tools/wide_offers.py match
 
-The release gate's own board player shares one bot between the three rivals, which makes `offers2` rivals forget what they learned about each other. That has to be fixed
-before the gate is run on a candidate like this one.
+## Result: missed
+**619 of 2,400 = 25.79%** (95% 24.1% to 27.6%), 17 wins short of 636. No bigger than luck allows for an equal player. Hard stays as it is, and `offers3` stays opt-in.
+Hard keeps the compiled network, which makes it faster without changing its play.
+
+The release gate's board player shared one bot between the three rivals, which made `offers2` rivals forget what they learned about each other. Fixed: each seat now has its own.
