@@ -103,6 +103,38 @@ def test_free_space_is_shown(tmp_path, monkeypatch, capsys):
     assert "500 of 2000 GB free" in capsys.readouterr().out
 
 
+def test_claude_and_codex_limits(tmp_path, monkeypatch, capsys):
+    text = ("You are using your subscription\n\nCurrent session: 20% used · 1h 19m of 5h · resets Dec 27, 2:30pm (America/New_York)\n"
+            "Current week (all models): 46% used · day 6 of 7 · resets Dec 28, 11pm (America/New_York)\n\nLast 24h: 91% used")
+    claude = queue.claude_limits(dict(result=text, num_turns=0, total_cost_usd=0))
+    assert claude == [dict(name="5-hour", used=20, resets="Dec 27, 2:30pm"), dict(name="Weekly", used=46, resets="Dec 28, 11pm")]
+    at = queue.datetime(2026, 12, 27, 0, 5).timestamp()
+    windows = dict(primary=dict(usedPercent=77, windowDurationMins=300, resetsAt=at), secondary=dict(usedPercent=13, windowDurationMins=10080, resetsAt=at))
+    assert queue.codex_limits(dict(rateLimits=windows))[0] == dict(name="5-hour", used=77, resets="Dec 27, 12:05am")
+    with pytest.raises(ValueError, match="free plan"):
+        queue.codex_limits(dict(rateLimits=dict(primary=dict(usedPercent=0, windowDurationMins=43200), secondary=None, planType="free")))
+
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+
+    def fail():
+        raise OSError("no such program")
+
+    queue.look_at_limits(dict(Claude=lambda: claude, Codex=fail))
+    queue.look_at_limits(dict(Claude=fail))
+    usage = queue.snapshot()["usage"]
+    assert usage["Claude"]["limits"] == claude and usage["Claude"]["at"] and "did not answer" in usage["Claude"]["problem"]  # The last numbers stay.
+    assert usage["Codex"]["limits"] == []
+    queue.show()
+    assert "Claude: 5-hour 20% used, resets Dec 27, 2:30pm; Weekly 46% used" in capsys.readouterr().out
+
+
+def test_limits_are_never_asked_of_a_model_twice(tmp_path, monkeypatch):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+    askers = dict(Claude=lambda: queue.claude_limits(dict(result="Hello", num_turns=1, total_cost_usd=.2)))
+    queue.look_at_limits(askers)
+    assert askers == {} and "stopped asking" in queue.read("usage.json", {})["Claude"]["problem"]
+
+
 def test_other_websites_cannot_use_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr(queue, "QUEUE", tmp_path)
     server = queue.ThreadingHTTPServer(("127.0.0.1", 0), queue.Page)
@@ -140,7 +172,7 @@ def test_a_job_makes_room_and_comes_back(tmp_path):
         queue.QUEUE = saved
     runner = (f"import sys, pathlib; sys.path.insert(0, {str(Path(queue.__file__).parent)!r}); import pc_queue as q\n"
               f"q.ROOT = q.QUEUE = pathlib.Path({str(tmp_path)!r}); q.EVERY, q.QUIET = .2, 0\n"
-              "q.serve = lambda: None; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []\nq.run()")
+              "q.serve = q.watch_limits = lambda: None; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []\nq.run()")
     loop = subprocess.Popen([sys.executable, "-c", runner])
 
     def until(true):

@@ -55,6 +55,10 @@ button.icon { width: 40px; padding: 0; font-size: 16px; }
 .card.outside span { background: var(--panel); padding: 3px 9px; border-radius: 4px; }
 .wide { grid-column: 1; }
 #disk i { background: var(--soft); }
+.limits { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.limits .part { gap: 14px; }
+.limits .time > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.limits .full { --c: var(--alert); }
 .key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { width: 13px; height: 13px; border-radius: 3px; background: var(--slot); }
@@ -112,6 +116,7 @@ dialog .row { justify-content: end; }
     <div class="part"><div><h2>Storage</h2><span id="free" class="soft"></span></div><div class="bar" id="disk" role="img"><i></i></div></div>
     <div class="key" id="key"></div>
   </div>
+  <div class="pc limits" id="limits" hidden></div>
   <section id="queue" hidden>
     <div class="head"><h2>In the queue</h2><button id="clear" class="danger">Clear waiting jobs</button></div>
     <ol id="jobs"></ol>
@@ -175,6 +180,17 @@ function machine(s, on) {
     ...(!on.length ? [key("In use outside the queue", i => i.className = "outside")] : []), key("Free", () => 0));
 }
 
+function limits(usage) {
+  $("limits").replaceChildren(...Object.entries(usage).map(([name, u]) => make("div", {class: "part"},
+    make("div", {}, make("h2", {}, name), u.problem && u.limits.length > 0 && make("span", {class: "soft"}, `Last read ${u.at}`)),
+    ...u.limits.map(x => {
+      const part = make("i"); part.style.flex = `0 0 ${Math.min(100, x.used)}%`;
+      return make("div", {class: "time" + (x.used >= 90 ? " full" : "")},
+        make("div", {}, make("span", {}, `${x.name} limit: ${x.used}% used`), x.resets && make("span", {class: "soft"}, `Resets ${x.resets}`)),
+        make("div", {class: "bar", "aria-hidden": "true"}, part));
+    }), u.problem && make("p", {class: "soft"}, u.problem))));
+}
+
 function row(job, i, all) {
   const n = job.needs, on = job.running, left = job.hours ? job.hours - (job.spent || 0) / 3600 : null, waits = all.filter(j => !j.running).length;
   const s = state.status, paused = state.held || s.state !== "ok";
@@ -219,6 +235,8 @@ function draw(next) {
   $("hold").hidden = !next.alive; $("hold").textContent = next.held ? "Resume queue" : "Pause queue";
   $("pc").hidden = !next.alive; $("queue").hidden = false;
   if (next.alive) machine(s, on);
+  const usage = next.usage || {};
+  $("limits").hidden = !next.alive || !Object.keys(usage).length; limits(usage);
   const focus = document.activeElement?.dataset?.key;
   $("jobs").replaceChildren(...jobs.map(row));
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
@@ -237,7 +255,7 @@ async function log(name) {
 }
 async function look() {
   try { draw(await fetch("/state").then(r => r.json())); open.forEach(log); }
-  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("pc").hidden = $("queue").hidden = $("past").hidden = true; }
+  catch { last = ""; $("title").textContent = "Can't reach the PC"; $("about").textContent = "The connection closed. Open PC queue again, or on a phone check that Tailscale is on."; $("hold").hidden = $("limits").hidden = $("pc").hidden = $("queue").hidden = $("past").hidden = true; }
 }
 async function send(action, name = "") {
   const waiting = state.jobs.filter(j => !j.running).length;

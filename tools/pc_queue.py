@@ -33,7 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
-from threading import Thread
+from threading import Thread, Timer
 from time import monotonic, sleep
 from urllib.parse import parse_qs, urlsplit
 
@@ -44,6 +44,7 @@ EVERY = 15  # seconds between looks
 CORES = 1.  # processor threads that one other program must use to count as real work
 LOOKS = 2  # busy looks in a row before the jobs are paused
 QUIET = 600  # seconds without other work before jobs start or go on
+ASK = 300  # seconds between looks at the Claude and Codex limits
 SPARE_CPU, SPARE_RAM = 2, 5  # threads and GB that jobs never get, so that the PC stays usable
 # Windows' own chores, which come and go by themselves.
 CHORES = {"idle", "system", "registry", "memory compression", "msmpeng", "tiworker", "trustedinstaller", "searchindexer", "dwm", "wmiprvse",
@@ -234,6 +235,92 @@ def others(rows: list[dict], used: dict[int, float], ours: set[int], on_card: se
     return sorted(found)
 
 
+# Claude and Codex limits. Their own programs are asked, with the accounts they are signed in to on this computer. Neither asks a model.
+
+def claude_limits(answer: dict) -> list[dict]:
+    """From what ``/usage`` prints, such as "Current session: 20% used · 1h 19m of 5h · resets Dec 27, 2:30pm (America/New_York)"."""
+    if answer.get("num_turns") or answer.get("total_cost_usd"):
+        raise RuntimeError("Claude answered /usage with a model, so the queue stopped asking.")
+    found = re.findall(r"^Current (session|week \(all models\)): (\d+)% used(?:.*resets ([^(\n]+))?", answer.get("result") or "", re.M)
+    if not found:
+        raise ValueError("Claude on the PC gave no limits. Check that it is signed in.")
+    return [dict(name="5-hour" if which == "session" else "Weekly", used=int(used), resets=resets.strip()) for which, used, resets in found]
+
+
+def codex_limits(answer: dict) -> list[dict]:
+    limits, names = answer["rateLimits"], {300: "5-hour", 10080: "Weekly"}
+    found = [dict(name=names[w["windowDurationMins"]], used=w["usedPercent"], resets=clock(w["resetsAt"]) if w.get("resetsAt") else "")
+             for w in (limits.get("primary"), limits.get("secondary")) if w and w.get("windowDurationMins") in names]
+    if not found:
+        raise ValueError(f"Codex on the PC is signed in to an account without 5-hour and weekly limits ({limits.get('planType') or 'unknown'} plan). Sign in to the right one in the Codex app there.")
+    return found
+
+
+def clock(seconds: float) -> str:
+    """Written the way Claude does."""
+    at = datetime.fromtimestamp(seconds)
+    return f"{at:%b} {at.day}, {at.hour % 12 or 12}{f':{at:%M}' if at.minute else ''}{'am' if at.hour < 12 else 'pm'}"
+
+
+def ask_claude() -> list[dict]:
+    program = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude.exe")
+    out = subprocess.run([program, "-p", "/usage", "--safe-mode", "--no-session-persistence", "--output-format", "json"], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=60, cwd=QUEUE, **HIDDEN).stdout
+    return claude_limits(json.loads(out))
+
+
+def ask_codex() -> list[dict]:
+    folder = powershell("(Get-AppxPackage OpenAI.Codex).InstallLocation").strip()
+    with subprocess.Popen([str(Path(folder, "app", "resources", "codex.exe")), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=QUEUE, **HIDDEN) as server:
+        limit = Timer(40, server.kill)
+        limit.start()
+
+        def say(**message) -> None:
+            server.stdin.write(json.dumps(message) + "\n")
+            server.stdin.flush()
+
+        try:
+            say(id=1, method="initialize", params=dict(clientInfo=dict(name="pc_queue", title="PC queue", version="1")))
+            for line in server.stdout:
+                message = json.loads(line)
+                if message.get("id") == 1:
+                    say(method="initialized")
+                    say(id=2, method="account/rateLimits/read")
+                elif message.get("id") == 2:
+                    if "result" not in message:
+                        break
+                    return codex_limits(message["result"])
+            raise ValueError("Codex on the PC gave no limits. Check that it is signed in.")
+        finally:
+            limit.cancel()
+            server.kill()
+
+
+def look_at_limits(askers: dict) -> None:
+    """Ask each program once. When one fails, its last numbers stay, with their time."""
+    usage = read("usage.json", {})
+    for name, ask in list(askers.items()):
+        try:
+            usage[name] = dict(limits=ask(), at=now(), problem="")
+        except Exception as error:  # Whatever goes wrong here must not matter to the jobs.
+            known = isinstance(error, (RuntimeError, ValueError)) and not isinstance(error, json.JSONDecodeError)
+            usage[name] = dict(limits=[], at="") | usage.get(name, {}) | dict(problem=str(error) if known else f"{name} on the PC did not answer.")
+            if isinstance(error, RuntimeError):
+                del askers[name]
+    write("usage.json", usage)
+
+
+def watch_limits() -> None:
+    askers = dict(Claude=ask_claude, Codex=ask_codex)
+    while True:
+        try:
+            look_at_limits(askers)
+        except OSError:
+            pass
+        sleep(ASK)
+
+
 # The runner
 
 def stop(job: subprocess.Popen) -> None:
@@ -252,6 +339,7 @@ def launch(entry: dict) -> subprocess.Popen:
 def run() -> None:
     with only_one("lock", wait=False):
         Thread(target=serve, daemon=True).start()
+        Thread(target=watch_limits, daemon=True).start()
         loop()
 
 
@@ -305,7 +393,7 @@ def snapshot() -> dict:
     jobs = [job | dict(needs=needs(job, have), whole=not job.get("cpu"), running=alive and job["name"] in status.get("running", []),
                        why=status.get("why", {}).get(job["name"], "")) for job in read("jobs.json", [])]
     held = (QUEUE / "hold").exists()
-    return dict(alive=alive, held=held, status=status, disk=storage(), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
+    return dict(alive=alive, held=held, status=status, disk=storage(), usage=read("usage.json", {}), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
 
 
 def change(action: str, name: str = "") -> None:
@@ -426,6 +514,9 @@ def show() -> None:
         print({"hold": "  paused by hand, until: go", "busy": f"  paused, other work: {', '.join(status['other'])}",
                "quiet": f"  paused, waiting for {status['rest'] / 60:.0f} more quiet minutes", "ok": "  running"}["hold" if s["held"] else status["state"]])
     print(f"  {s['disk']['free']:.0f} of {s['disk']['total']:.0f} GB free on {s['disk']['drive']}")
+    for name, use in s["usage"].items():
+        print(f"  {name}: " + "; ".join([*(f"{x['name']} {x['used']}% used, resets {x['resets'] or 'unknown'}" for x in use["limits"]), *filter(None, [use["problem"]])])
+              + (f" (at {use['at']})" if use["at"] else ""))
     for i, job in enumerate(s["jobs"], 1):
         n, left = job["needs"], job.get("hours", 0) - job.get("spent", 0) / 3600
         want = "whole PC" if job["whole"] else f"{n['cpu']} threads, {n['ram']} GB" + (", GPU" if n["gpu"] else "")
