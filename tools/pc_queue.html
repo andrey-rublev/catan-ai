@@ -69,6 +69,7 @@ button.icon { width: 40px; padding: 0; font-size: 16px; }
 .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--ink); }
 .panel { display: grid; gap: 28px; }
 section { display: grid; gap: 12px; }
+.group { display: grid; gap: 10px; margin-bottom: 10px; }
 .line { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px 14px 12px 18px; }
 .line .name { font: 600 19px/1.25 var(--display); font-stretch: 90%; padding: 4px 0; min-height: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .line .name:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -104,6 +105,8 @@ dialog::backdrop { background: rgb(10 18 24 / .55); }
 dialog p { margin: 8px 0 20px; }
 dialog .row { justify-content: end; }
 @media (max-width: 720px) {
+  .line { grid-template-columns: minmax(0, 1fr); }
+  .line .row:empty { display: none; }
   main { padding: 22px 14px 72px; gap: 22px; }
   .pc { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .threads { gap: 4px; }
@@ -127,7 +130,8 @@ dialog .row { justify-content: end; }
   </header>
   <div class="panel" id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
     <section>
-      <ol id="jobs"></ol>
+      <div class="group" id="running"><h2>Running</h2><ol id="on"></ol></div>
+      <div class="group" id="next"><h2>Up next</h2><ol id="jobs"></ol></div>
       <p id="none" class="empty">The queue is empty. Ask a chat to add a job, and it shows up here.</p>
       <div class="row"><button id="clear" class="danger">Clear waiting jobs</button></div>
       <details id="past" class="past"><summary>Finished jobs <span id="count" class="soft"></span></summary><ol id="done" class="done"></ol></details>
@@ -149,8 +153,8 @@ dialog .row { justify-content: end; }
   </div>
 </main>
 <div id="undo" role="status" hidden><span></span><button>Undo</button></div>
-<dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title">Clear waiting jobs?</h2><p></p>
-  <form method="dialog" class="row"><button value="no" autofocus>Keep them</button><button value="yes" class="danger">Clear waiting jobs</button></form></dialog>
+<dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title"></h2><p></p>
+  <form method="dialog" class="row"><button value="no" autofocus>Cancel</button><button value="yes" class="danger" id="ask-yes"></button></form></dialog>
 <script>
 const $ = id => document.getElementById(id), open = new Set(), logs = {}, colours = {};
 let last = "", state, undoTimer, tab = ["queue", "details", "usage"].find(t => "#" + t === location.hash) || "queue";
@@ -236,7 +240,8 @@ function row(job, i, all) {
   const e = item(job,
     make("div", {}, make("button", {class: "name", title: "Show details", "data-key": "name" + job.name, onclick: () => details(job.name)}, job.name),
       make("p", {class: "state"}, why(job), make("span", {class: "soft", style: "font-weight: 400"}, ` · ${time(job)}`))),
-    make("div", {class: "row"}, all.length > 1 && press("up", "Move up", "↑", i === 0), all.length > 1 && press("down", "Move down", "↓", i === all.length - 1), !job.running && press("drop", "Remove", "✕")));
+    make("div", {class: "row"}, !job.running && !state.held && state.alive && state.status.state === "ok" && make("button", {"data-key": "first" + job.name, "aria-label": `Run ${job.name} now`, onclick: () => runNow(job)}, "Run now"),
+      !job.running && all.length > 1 && press("up", "Move up", "↑", i === 0), !job.running && all.length > 1 && press("down", "Move down", "↓", i === all.length - 1), !job.running && press("drop", "Remove", "✕")));
   e.classList.add("line");
   return e;
 }
@@ -305,7 +310,9 @@ function draw(next) {
   $("limits").hidden = !next.alive || !Object.keys(usage).length; $("no-usage").hidden = !$("limits").hidden; limits(usage);
   const focus = document.activeElement?.dataset?.key;
   const places = [...open].map(n => $("log-" + n)).filter(Boolean).map(e => [e.id, e.scrollTop]);
-  $("jobs").replaceChildren(...jobs.map(row)); $("about-jobs").replaceChildren(...jobs.map(sheet));
+  const later = jobs.filter(j => !j.running);
+  $("running").hidden = !on.length; $("next").hidden = !waiting;
+  $("on").replaceChildren(...on.map(row)); $("jobs").replaceChildren(...later.map(row)); $("about-jobs").replaceChildren(...jobs.map(sheet));
   for (const [id, top] of places) if ($(id)) $(id).scrollTop = top;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   $("none").hidden = $("no-details").hidden = jobs.length > 0; $("clear").hidden = !waiting;
@@ -340,12 +347,23 @@ function note(text, undo) {
 }
 $("undo").lastElementChild.onclick = () => { $("undo").hidden = true; send("undo"); };
 $("hold").onclick = () => send(state.held ? "go" : "hold");
+let agreed;
+function ask(title, text, yes, act) {
+  $("ask-title").textContent = title; $("ask").querySelector("p").textContent = text; $("ask-yes").textContent = yes;
+  agreed = act; $("ask").returnValue = ""; $("ask").showModal();
+}
+$("ask").onclose = () => $("ask").returnValue === "yes" && agreed();
 $("clear").onclick = () => {
   const on = state.jobs.filter(j => j.running).length, n = state.jobs.length - on;
-  $("ask").querySelector("p").textContent = `This takes ${plural(n, "job")} out of the queue. ${on ? "Running jobs carry on. " : ""}Files they already saved stay on the PC.`;
-  $("ask").returnValue = ""; $("ask").showModal();
+  ask("Clear waiting jobs?", `This takes ${plural(n, "job")} out of the queue. ${on ? "Running jobs carry on. " : ""}Files they already saved stay on the PC.`, "Clear waiting jobs", () => send("clear"));
 };
-$("ask").onclose = () => $("ask").returnValue === "yes" && send("clear");
+function runNow(job) {
+  const {starts, stops} = job.first, go = () => send("first", job.name);
+  if (starts && !stops.length) return go();
+  const pause = stops.length ? `This pauses ${list(stops)}, which will go on later from the last saved progress. ` : "";
+  ask(starts ? `Run ${job.name} now?` : `Put ${job.name} first?`, pause + (starts ? "" : "It can't start yet, because a running job that can't be paused needs the room. It will be the first to start after that."),
+    starts ? "Run now" : "Put it first", go);
+}
 look(); setInterval(() => document.hidden || look(), 5000);
 document.addEventListener("visibilitychange", () => document.hidden || look());
 </script>

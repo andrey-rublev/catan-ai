@@ -385,15 +385,41 @@ def loop() -> None:
 
 # What people see and do
 
+def is_alive(status: dict) -> bool:
+    return bool(status) and (datetime.now() - datetime.strptime(status["at"], "%Y-%m-%d %H:%M")).total_seconds() < 180
+
+
 def snapshot() -> dict:
-    """Everything the page and ``show`` need."""
+    """Everything the page and ``show`` need. Running jobs come first, then the others in the order they have priority."""
     status = read("status.json", {})
-    alive = bool(status) and (datetime.now() - datetime.strptime(status["at"], "%Y-%m-%d %H:%M")).total_seconds() < 180
+    alive = is_alive(status)
     have = status.get("have") or dict(cpu=1, ram=1, gpu=1)
     jobs = [job | dict(needs=needs(job, have), whole=not job.get("cpu"), running=alive and job["name"] in status.get("running", []),
                        why=status.get("why", {}).get(job["name"], "")) for job in read("jobs.json", [])]
+    running = {j["name"] for j in jobs if j["running"]}
+    for job in jobs:
+        if not job["running"]:
+            wanted = plan([job, *(j for j in jobs if j is not job)], running, have)[0]
+            job["first"] = dict(starts=job["name"] in wanted, stops=[j["name"] for j in jobs if j["running"] and j["name"] not in wanted])
+    jobs.sort(key=lambda j: not j["running"])
     held = (QUEUE / "hold").exists()
     return dict(alive=alive, held=held, status=status, disk=storage(), usage=read("usage.json", {}), jobs=jobs, done=read("done.json", [])[::-1][:20], cleared=len(read("cleared.json", [])))
+
+
+def move(jobs: list[dict], name: str, step: int, running: set[str], have: dict) -> None:
+    """Swap a waiting job with the next waiting one, without pausing a running job for it."""
+    spots = [i for i, j in enumerate(jobs) if j["name"] not in running]
+    here = next((k for k, i in enumerate(spots) if jobs[i]["name"] == name), None)
+    if here is None or not 0 <= here + step < len(spots):
+        return
+    a, b = sorted((spots[here], spots[here + step]))
+    jobs[a], jobs[b] = jobs[b], jobs[a]
+    wanted = plan(jobs, running, have)[0]
+    kept = [j for j in jobs if j["name"] in running and j["name"] not in wanted]
+    if kept:
+        rest = [j for j in jobs if j not in kept]
+        at = rest.index(jobs[a])
+        jobs[:] = [*rest[:at], *kept, *rest[at:]]
 
 
 def change(action: str, name: str = "") -> None:
@@ -403,9 +429,10 @@ def change(action: str, name: str = "") -> None:
         (QUEUE / "hold").touch()
     elif action == "go":
         (QUEUE / "hold").unlink(missing_ok=True)
-    elif action in ("up", "down", "drop", "clear", "undo"):
+    elif action in ("up", "down", "first", "drop", "clear", "undo"):
         with editing() as jobs:
-            running = read("status.json", {}).get("running", [])
+            status = read("status.json", {})
+            running = status.get("running", [])
             at = next((i for i, j in enumerate(jobs) if j["name"] == name), None)
             if action == "undo":
                 jobs += [j for j in read("cleared.json", []) if all(j["name"] != k["name"] for k in jobs)]
@@ -417,10 +444,10 @@ def change(action: str, name: str = "") -> None:
                 if gone:
                     write("cleared.json", gone)
                 jobs[:] = [j for j in jobs if j not in gone]
-            elif at is not None:
-                to = at + (1 if action == "down" else -1)
-                if 0 <= to < len(jobs):
-                    jobs[at], jobs[to] = jobs[to], jobs[at]
+            elif action == "first" and at is not None:
+                jobs.insert(0, jobs.pop(at))
+            elif action in ("up", "down"):
+                move(jobs, name, 1 if action == "down" else -1, set(running) if is_alive(status) else set(), status.get("have") or room())
     else:
         raise SystemExit(f"unknown action {action}")
 

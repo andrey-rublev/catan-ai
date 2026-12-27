@@ -149,6 +149,35 @@ def test_limits_are_never_asked_of_a_model_twice(tmp_path, monkeypatch):
     assert askers == {} and "stopped asking" in queue.read("usage.json", {})["Claude"]["problem"]
 
 
+def test_moving_waiting_jobs_never_pauses_a_running_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+
+    def start(*jobs, running):
+        queue.write("jobs.json", list(jobs))
+        queue.write("status.json", dict(at=queue.now(), running=running, state="ok", why={}, have=HAVE))
+
+    names = lambda: [j["name"] for j in queue.read("jobs.json", [])]
+    runs = lambda: queue.plan(queue.read("jobs.json", []), {"first", "small"}, HAVE)[0]
+    # "small" started ahead of "big", which waits. "mid" would fit in its place.
+    start(job("first", 20), job("big", 26), job("small", 4), job("mid", 8), running=["first", "small"])
+    assert [j["name"] for j in queue.snapshot()["jobs"]] == ["first", "small", "big", "mid"]
+    queue.change("up", "mid")
+    assert names() == ["first", "small", "mid", "big"] and {"first", "small"} <= set(runs())
+    queue.change("up", "mid")  # It is the first of those that wait.
+    queue.change("up", "small")  # Running jobs do not move.
+    assert names() == ["first", "small", "mid", "big"]
+    queue.change("down", "mid")
+    assert names() == ["first", "small", "big", "mid"]
+
+    # Only "first" may pause running jobs, and the page knows which.
+    asked = {j["name"]: j["first"] for j in queue.snapshot()["jobs"] if not j["running"]}
+    assert asked["mid"] == dict(starts=True, stops=["small"]) and asked["big"] == dict(starts=True, stops=["first"])
+    queue.change("first", "big")
+    assert names()[0] == "big" and "first" not in runs()
+    start(job("fixed", 20, pauses=False), job("big", 26), running=["fixed"])
+    assert queue.snapshot()["jobs"][1]["first"] == dict(starts=False, stops=[])
+
+
 def test_other_websites_cannot_use_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr(queue, "QUEUE", tmp_path)
     server = queue.ThreadingHTTPServer(("127.0.0.1", 0), queue.Page)
