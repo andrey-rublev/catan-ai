@@ -19,9 +19,9 @@ The first start builds the web app, then opens <http://127.0.0.1:8000>. Keep the
 New to it? Choose **Guided game** in the lobby.
 
 **The trained networks are not in this repository.** Without one, a seat set to Hard plays as Medium, and the Players panel marks it as a fallback.
-Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-both/` and install PyTorch with
+Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-offers/` and install PyTorch with
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
-With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast, with the same moves. Expert needs it to trade; without it, Expert plays as Hard.
+With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast. Both need it to search for their own trade offers; without it, Hard makes simpler offers and Expert plays as Hard.
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
 [Tidehold for Windows](docs/portable_app.md).
@@ -41,15 +41,17 @@ A build for Windows that needs neither Python nor Node, with Hard included, can 
 
 ## How strong is Hard?
 
-At a table of four equal players each wins 25%. The current Hard AI, `v11a-both`, passed these matches on 2026-12-26:
+At a table of four equal players each wins 25%. The current Hard AI, `v11a-offers`, passed these matches on 2026-12-26:
 
 | One Hard AI against | Games won | Rate | 95% interval |
 | --- | ---: | ---: | ---: |
-| three copies of the previous Hard AI | 1,323 of 4,800 | 27.6% | 26.3-28.8% |
-| three Medium bots | 1,506 of 2,400 | 62.8% | 60.8-64.7% |
+| three copies of the previous Hard AI | 1,359 of 4,800 | 28.3% | 27.1-29.6% |
+| three Medium bots | 1,646 of 2,400 | 68.6% | 66.7-70.4% |
 
-**Expert** is the same AI with a search for its own trade offers. One Expert against three Hard AIs won 736 of 2,400 games, 30.7%
-(28.9-32.5%), with player trades on ([the match](docs/offers.md)). Without player trades it only compares whole turns for longer, which won no more than Hard.
+Both matches had player trades on. Its gain over the previous Hard comes from trading: it [searches for its own offers](docs/offers2.md) and learns during a game how each rival answers.
+
+**Expert** is the same AI with a slower and wider search for offers. One Expert against three copies of the previous Hard AI won 736 of 2,400 games, 30.7%
+(28.9-32.5%) ([the match](docs/offers.md)). It has not yet been measured against the current Hard. Without player trades it only compares whole turns for longer, which won no more than Hard.
 
 Neither has been measured against people. One neural network suggests moves and a second, trained on games between Hard AIs, judges positions; a search on top of it compares whole turns and
 negotiates trades. A new version is installed only if it beats the current one on boards neither has seen, by a rule fixed before the match.

@@ -13,7 +13,7 @@ More time was the wrong advantage. Later that day Expert got another one, a sear
 ([offers.md](offers.md)). The budget on this page is now used only when player trades are off.
 The times are from three games on a laptop that was also doing other work.
 
-**Since 2026-12-26 Hard is v11a-both**, which compares whole turns on the `deep` budget (400, 12, 12, 48), close to `huge`. Everything below was measured
+**Hard was v11a-both when that was measured, and is v11a-offers since the end of 2026-12-26**, with the same whole-turn search. It compares whole turns on the `deep` budget (400, 12, 12, 48), close to `huge`. Everything below was measured
 against v11a-turns on its small budget.
 
 Hard (`v11a-turns`) must decide within 50 ms at the 95th percentile, so it compares whole turns on a small budget. `tools/deep_turns.py` asked whether

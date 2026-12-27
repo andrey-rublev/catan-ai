@@ -101,6 +101,8 @@ It was fitted on Hard's replies. `tools/offer_medium.py` asked three Medium bots
 The released model expects too much of Medium: where it says 48% and 72%, Medium accepts 27% and 40% (130 and 75 replies). That may cost wins against
 heuristics, but no match has tested it. Expert uses the same model.
 
+**Followed up in [offers2.md](offers2.md):** a reply model that adapts to each rival passed the release gate and is now Hard.
+
 ## Limits
 - The model learned how *Hard* replies. People may answer differently, and the match says nothing about that.
 - It was fitted on positions where a random useful offer was made now and then, not on the ones `guesses` reaches itself.

@@ -1,8 +1,16 @@
 # Mixed-rival offers
 
-**Both screens passed.** The adaptive `trade_search="offers2"` candidate
-cleared the timing target and gained 69 wins over Hard against heuristics.
-Hard remains v11a-both. No release gate was run or checkpoint installed.
+**Passed its release gate, 2026-12-26. It is the Hard AI `v11a-offers`**, the networks and whole-turn search of v11a-both with
+`trade_search="offers2"`. The screens below came first.
+
+| Release gate, seeds from 2,760,000,000,000 (spent) | Result | Needed |
+|---|---:|---:|
+| One candidate vs three v11a-both | 1,359/4,800 = 28.31% (27.06–29.60%) | lower bound above 25% |
+| Candidate vs three heuristics | 1,646/2,400 = 68.58% | at most 24 fewer than v11a-both |
+| v11a-both on the same boards | 1,518/2,400 = 63.25% | |
+| p95 for trades and builds, one pinned laptop core | 39.3 and 44.3 ms | below 50 ms |
+
+The intervals in this table are Wilson intervals over games. Everything below was written before the gate.
 
 ## Rules fixed before play
 
@@ -268,9 +276,9 @@ Exact part arguments and output are in `runs/offers2/testlogs/`.
 .venv\Scripts\python.exe -m pytest -q tests/offers2 tests/offers tests/expert_level
 ```
 
-## Remaining release check
+## Release check
 
-Only the orchestrator should run this on a quiet machine. Both sides
+Done, see the top. Not to be rerun. Both sides
 load the same checkpoint. Only the candidate gets `--offers2`. The gate
 hashes the mixed coefficients and ranker. Its reserved, unused ranges
 start at 2,760,000,000,000 with offsets 0–1199 for Hard, 2000–2599
