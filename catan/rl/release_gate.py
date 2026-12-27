@@ -196,10 +196,22 @@ class _CachedTrader(trader_install.CachedBot):
         return super().act(game, legal_actions)
 
 
+class _Seats:
+    """One ``_CachedTrader`` for each seat. A shared one would forget what it learned about its rivals with each change of player."""
+
+    def __init__(self, player: Player):
+        first = _CachedTrader(player)
+        adaptive = hasattr(first.negotiator, "observe")
+        self.bots = [first, *(_CachedTrader(player) if adaptive else first for _ in range(3))]
+
+    def act(self, game, legal_actions: list[int]) -> int:
+        return self.bots[game.current_player].act(game, legal_actions)
+
+
 # The v7 worker functions bind selective negotiation unconditionally. Override
 # only their constructors inside each spawned worker, preserving board and timing logic.
 def _board(players: tuple[Player, Player], seed: int, hard: bool, path: Path, lock: str) -> dict:
-    with patch.object(trader_install, "CachedBot", _CachedTrader):
+    with patch.object(trader_install, "CachedBot", _Seats):
         return _play(players, seed, hard, path, lock)
 
 

@@ -8,6 +8,7 @@ import pytest
 from catan.bots import HeuristicBot
 from catan.engine import Game, Phase, actions as A
 from catan.rl import native, release_gate
+from catan.rl.league import Player
 from catan.rl.offer_mixed import WideOfferSearch
 from catan.rl.portable import PortableBot
 from catan.rl.rollout import Leaves, predict_values
@@ -82,6 +83,19 @@ def test_offers_are_legal_and_ignore_hidden_hands(model, some):
         other.state.dev_deck.reverse()
         assert build(model).act(other, moves) == move
     assert offered
+
+
+def test_the_release_gate_gives_every_seat_its_own_bot(model):
+    table = release_gate._Seats(Player(HARD, model.search))
+    alone = [release_gate._CachedTrader(Player(HARD, model.search)) for _ in range(4)]
+    game = Game.new(4, seed=SEED, player_trades=True)
+    while not game.is_over and game.state.turn < 24:
+        moves = room_moves(game)
+        move = moves[0] if len(moves) == 1 else table.act(game, moves)
+        assert len(moves) == 1 or move == alone[game.current_player].act(game, moves)
+        game.step(move)
+    beliefs = [bot.negotiator.replies.beliefs.hard for bot in table.bots]
+    assert any(beliefs) and beliefs == [bot.negotiator.replies.beliefs.hard for bot in alone]
 
 
 def test_the_release_gate_can_load_it(tmp_path):
