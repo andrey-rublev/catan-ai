@@ -91,7 +91,7 @@ def collect(seed: int, folder: Path) -> None:
     part.replace(path)
 
 
-def gather(folder: Path, first: int, hours: float, workers: int) -> None:
+def gather(folder: Path, first: int, hours: float, workers: int, collect=collect) -> None:
     """Collect games until ``folder`` has had ``hours`` of work in all, over any number of restarts."""
     folder.mkdir(parents=True, exist_ok=True)
     clock = folder / "clock.json"
