@@ -23,7 +23,7 @@ LEVELS = ("random", "heuristic", "city", "road", "army", "port", "raider",
 MODEL = policies.CHECKPOINTS / policies.HARD_ORDER[0]
 PUBLIC_KEYS = set(PUBLIC) | set("""
 player board phase actions offers_left offer accepted rev log roll trade_result events
-colors paused delay_ms seats backends search requested
+colors paused delay_ms seats backends search requested can_take_back took_back
 """.split())
 
 

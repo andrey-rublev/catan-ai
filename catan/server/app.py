@@ -159,7 +159,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         seat = room.tokens.get(request.token) if room else None
         if room is None or seat is None:
             raise HTTPException(403, "A human seat is required")
-        if request.rev != len(room.history):
+        if request.rev != room.rev:
             return {"stale": True}
         if seat != room.game.current_player or room.game.is_over:
             raise HTTPException(403, "Wait for your turn")
@@ -174,7 +174,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
             return suggest(view, moves, policy)
 
         result = await asyncio.to_thread(compute)
-        return dict(rev=request.rev, **result) if request.rev == len(room.history) else {"stale": True}
+        return dict(rev=request.rev, **result) if request.rev == room.rev else {"stale": True}
 
     api.include_router(habits.routes(games))
     api.include_router(mistakes.routes(games))

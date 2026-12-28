@@ -18,6 +18,12 @@ from .policies import Policy, Seat, TRAINED
 from .views import describe, snapshot, turn_events
 
 
+# Moves that show the player nothing new: no dice, no card from the deck or a hand, no reply from another player.
+REVERSIBLE = {ActionType.BUILD_SETTLEMENT, ActionType.BUILD_CITY, ActionType.BUILD_ROAD, ActionType.TRADE,
+              ActionType.PLAY_KNIGHT, ActionType.PLAY_ROAD_BUILDING, ActionType.PLAY_YEAR_OF_PLENTY,
+              ActionType.DISCARD}
+
+
 class Config(BaseModel):
     seats: list[Seat] = Field(min_length=2, max_length=4)
     remote: list[int] = []
@@ -57,6 +63,11 @@ class Room:
         self.clients: dict[WebSocket, int | None] = {}
         self.log: list[tuple[int, str]] = []
         self.history: list[int] = []
+        self.solo = config.seats.count("human") == 1
+        # What each move that can still be taken back replaced: the game, its events and its last roll.
+        self.earlier: list[tuple[Game, list[dict[str, Any]], dict[str, Any] | None]] = []
+        self.undone = 0
+        self.took_back = False
         self.reviews: dict[int, dict] = {}
         self.thinking = False
         self.roll: dict[str, Any] | None = None
@@ -68,25 +79,49 @@ class Room:
         self.wake = asyncio.Event()
         self.on_finish: Callable[[Room], Awaitable[None]] | None = None
 
+    @property
+    def rev(self) -> int:
+        """Grows with every change, so a taken-back position is never mistaken for a new one."""
+        return len(self.history) + 2 * self.undone
+
     def advance(self, move: int) -> None:
         seat = self.game.current_player
+        kind = decode(move).kind
+        earlier = None
+        if self.solo and seat not in self.policies and kind in REVERSIBLE:
+            earlier = self.game.clone(), self.events, self.roll
         before = self.game.state.public_view(seat)
         self.game.step(move)
         after = self.game.state.public_view(seat)
         self.history.append(move)
         self.events = turn_events(move, before, after)
         self.log.append((seat, describe(move, before, after)))
-        kind = decode(move).kind
+        self.took_back = False
+        if earlier and self.game.current_player == seat and not self.game.is_over:
+            self.earlier.append(earlier)
+        else:
+            self.earlier.clear()
         self.trade_result = None
         if before.pending_offer is not None and after.pending_offer is None:
             self.trade_result = kind.name
         if kind == ActionType.ROLL:
-            self.roll = dict(rev=len(self.history), total=after.dice_roll,
+            self.roll = dict(rev=self.rev, total=after.dice_roll,
                              gains=[a-b for a, b in zip(after.resource_counts, before.resource_counts)])
+
+    def take_back(self) -> None:
+        """Undo the solo player's last move, as long as it showed them nothing and nobody has moved since."""
+        if not self.earlier:
+            raise ValueError
+        self.game, self.events, self.roll = self.earlier.pop()
+        self.history.pop()
+        self.log.pop()
+        self.undone += 1
+        self.took_back, self.trade_result = True, None
 
     def message(self, seat: int | None) -> dict[str, Any]:
         data = snapshot(self.game, seat)
-        data.update(rev=len(self.history), log=self.log[-80:], roll=self.roll,
+        data.update(rev=self.rev, log=self.log[-80:], roll=self.roll,
+                    can_take_back=bool(self.earlier), took_back=self.took_back,
                     trade_result=self.trade_result, events=self.events,
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
@@ -156,10 +191,14 @@ class Room:
                     and type(msg["delay_ms"]) is int and 0 <= msg["delay_ms"] <= 5000):
                 self.config.delay_ms = msg["delay_ms"]
             elif seat is not None:
-                if (seat != self.game.current_player or msg.get("rev") != len(self.history)
-                        or type(msg.get("action")) is not int):
+                if seat != self.game.current_player or msg.get("rev") != self.rev:
                     raise ValueError
-                self.advance(msg["action"])
+                if msg.get("take_back") is True:
+                    self.take_back()
+                elif type(msg.get("action")) is int:
+                    self.advance(msg["action"])
+                else:
+                    raise ValueError
             elif msg.get("control") == "step" and self.paused:
                 await self.bot_move()
             elif msg.get("control") in ("play", "pause"):
@@ -173,7 +212,7 @@ class Room:
         path = directory / (self.code + ".json")
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(dict(config=self.config.model_dump(), entropy=self.entropy,
-                                        tokens=self.tokens, invites=self.invites, moves=self.history,
+                                        tokens=self.tokens, invites=self.invites, moves=self.history, undone=self.undone,
                                         paused=self.paused)), encoding="utf-8")
         _archive_io(lambda: temp.replace(path))
 
@@ -186,5 +225,5 @@ class Room:
         room.tokens, room.invites = data["tokens"], data["invites"]
         for move in data["moves"]:
             room.advance(move)
-        room.paused = data["paused"]
+        room.paused, room.undone = data["paused"], data.get("undone", 0)
         return room
