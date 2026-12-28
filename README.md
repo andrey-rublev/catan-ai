@@ -32,6 +32,7 @@ A build for Windows that needs neither Python nor Node, with Hard included, can 
 - **Trading** with the bank, harbors and other players, including the AI.
 - **Coach:** suggested moves with estimated win chances while you play.
 - **Take back** a build or a bank trade when you play alone against the AI ([what counts](docs/take_back.md)).
+- **Continue later:** every move is saved, and the lobby [continues games you left](docs/unfinished.md), even after a restart.
 - **Game recap:** a win-chance graph, the key moments, [how lucky the dice were](docs/dice_luck.md) and your own costliest decisions. Finished games can be replayed, and [their islands played again](docs/play_island.md).
 - **Puzzles:** 153 positions in six themes, with a daily set of five, and [endless practice](docs/openings_practice.md) for starting settlements.
 - **Access:** full keyboard play, screen-reader announcements, colour-blind and high-contrast palettes, larger text and a phone layout.

@@ -34,7 +34,7 @@ Start the Python server as above. In another terminal run `cd web` and `npm.cmd 
 
 Connect to `/api/games/{id}` by WebSocket and send `{"token":"..."}` first. Only the acting human receives legal actions. Submit `{"action":77,"rev":0}` using the latest frame's revision and a listed ID. A spectator token accepts `{"control":"play"}`, pause, step or `{"delay_ms":500}`. Bots pause when no browsers are connected.
 
-For automatic restart recovery, set `$env:TIDEHOLD_SAVES = "$PWD\runs\tidehold"` before launch. Protect this directory. JSON files contain seat tokens, private randomness and action histories. Startup replays saves with the same engine version. Future bot choices may vary. Leave the variable unset for in-memory play only.
+Games are saved in `runs/saves` and can be [continued after a restart](unfinished.md); `$env:TIDEHOLD_SAVES` names another folder. Protect this directory. JSON files contain seat tokens, private randomness and action histories. Opening a game replays its save with the same engine version. Future bot choices may vary.
 
 ## Verification
 
