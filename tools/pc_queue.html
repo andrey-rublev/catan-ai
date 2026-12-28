@@ -221,7 +221,7 @@ function limits(usage) {
 
 function why(job) {
   const paused = state.status.state !== "ok";
-  return job.running ? "Running" : !state.alive ? "Waiting until the queue is started again" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
+  return job.running ? job.restart ? "Restarting in a moment" : "Running" : !state.alive ? "Waiting until the queue is started again" : state.held ? "Waiting until you resume the queue" : paused ? "Waiting until the PC is free" : job.why || "Starting in a moment";
 }
 function time(job) {
   const spent = (job.spent || 0) / 3600, left = job.hours - spent;
@@ -240,7 +240,8 @@ function row(job, i, all) {
   const e = item(job,
     make("div", {}, make("button", {class: "name", title: "Show details", "data-key": "name" + job.name, onclick: () => details(job.name)}, job.name),
       make("p", {class: "state"}, why(job), make("span", {class: "soft", style: "font-weight: 400"}, ` · ${time(job)}`))),
-    make("div", {class: "row"}, !job.running && !state.held && state.alive && state.status.state === "ok" && make("button", {"data-key": "first" + job.name, "aria-label": `Run ${job.name} now`, onclick: () => runNow(job)}, "Run now"),
+    make("div", {class: "row"}, job.running && job.pauses !== false && !state.held && make("button", {"data-key": "restart" + job.name, "aria-label": `Restart ${job.name}`, disabled: !!job.restart, onclick: () => restart(job)}, "Restart"),
+      !job.running && !state.held && state.alive && state.status.state === "ok" && make("button", {"data-key": "first" + job.name, "aria-label": `Run ${job.name} now`, onclick: () => runNow(job)}, "Run now"),
       !job.running && all.length > 1 && press("up", "Move up", "↑", i === 0), !job.running && all.length > 1 && press("down", "Move down", "↓", i === all.length - 1), !job.running && press("drop", "Remove", "✕")));
   e.classList.add("line");
   return e;
@@ -366,6 +367,9 @@ function runNow(job) {
   const pause = stops.length ? `This pauses ${list(stops)}, which will go on later from the last saved progress. ` : "";
   ask(starts ? `Run ${job.name} now?` : `Put ${job.name} first?`, pause + (starts ? "" : "It can't start yet, because a running job that can't be paused needs the room. It will be the first to start after that."),
     starts ? "Run now" : "Put it first", go);
+}
+function restart(job) {
+  ask(`Restart ${job.name}?`, "It stops and starts again from its last saved progress, with any changes to its code. Other jobs carry on.", "Restart", () => send("restart", job.name));
 }
 look(); setInterval(() => document.hidden || look(), 5000);
 document.addEventListener("visibilitychange", () => document.hidden || look());

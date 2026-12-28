@@ -11,6 +11,7 @@ then runs to the end. Any project can use the queue, not only this one.
     python tools/pc_queue.py --pc add NAME "COMMAND" --cpu 4 --gpu --ram 8 --hours 2 --folder "C:\\path\\to\\another\\project"
     python tools/pc_queue.py --pc set NAME --hours 12                  # change what is known about a job
     python tools/pc_queue.py --pc drop NAME                            # a waiting job
+    python tools/pc_queue.py --pc restart NAME                         # stop one running job and start it again, with changed code for example
     python tools/pc_queue.py --pc now                                  # do not wait for the quiet minutes after other work
     python tools/pc_queue.py --pc hold                                 # pause everything until "go"
     python tools/pc_queue.py --pc go
@@ -398,7 +399,10 @@ def loop() -> None:
                     stop(running.pop(name))
             if not held and not busy and not rest:
                 for job in jobs:
+                    if job.get("restart") and job["name"] in running:  # Only now, when it can start again at once.
+                        stop(running.pop(job["name"]))
                     if job["name"] in wanted and job["name"] not in running:
+                        job.pop("restart", None)
                         running[job["name"]] = launch(job)
         state = "hold" if held else "busy" if busy else "quiet" if rest and jobs else "ok"
         taken, total = memory()
@@ -456,7 +460,7 @@ def change(action: str, name: str = "") -> None:
         (QUEUE / "now").touch()
     elif action == "go":
         (QUEUE / "hold").unlink(missing_ok=True)
-    elif action in ("up", "down", "first", "drop", "clear", "undo"):
+    elif action in ("up", "down", "first", "drop", "restart", "clear", "undo"):
         with editing() as jobs:
             status = read("status.json", {})
             running = status.get("running", [])
@@ -471,6 +475,14 @@ def change(action: str, name: str = "") -> None:
                 if gone:
                     write("cleared.json", gone)
                 jobs[:] = [j for j in jobs if j not in gone]
+            elif action == "restart":
+                if at is None:
+                    raise SystemExit(f"no job called {name}")
+                if not is_alive(status) or name not in running:
+                    raise SystemExit(f"{name} is not running; it uses the newest files when it starts")
+                if not jobs[at].get("pauses", True):
+                    raise SystemExit(f"{name} was added as a job that cannot pause, so a restart would lose its work")
+                jobs[at]["restart"] = True
             elif action == "first" and at is not None:
                 jobs.insert(0, jobs.pop(at))
             elif action in ("up", "down"):
@@ -577,7 +589,7 @@ def show() -> None:
     for i, job in enumerate(s["jobs"], 1):
         n, left = job["needs"], job.get("hours", 0) - job.get("spent", 0) / 3600
         want = "whole PC" if job["whole"] else f"{n['cpu']} threads, {n['ram']} GB" + (", GPU" if n["gpu"] else "")
-        print(f"  {i}. {'RUNNING' if job['running'] else 'waiting'}  {job['name']}  [{want}]  "
+        print(f"  {i}. {'waiting' if not job['running'] else 'RESTARTING' if job.get('restart') else 'RUNNING'}  {job['name']}  [{want}]  "
               + (f"about {max(left, .1):.1f} h left  " if job.get("hours") else "") + job["note"])
     if not s["jobs"]:
         print("  no jobs")
@@ -588,7 +600,7 @@ def show() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pc", action="store_true", help="act on the PC, over SSH")
-    parser.add_argument("do", choices=("app", "show", "add", "set", "drop", "hold", "go", "now", "start", "run"))
+    parser.add_argument("do", choices=("app", "show", "add", "set", "drop", "restart", "hold", "go", "now", "start", "run"))
     parser.add_argument("name", nargs="?")
     parser.add_argument("command", nargs="?")
     parser.add_argument("--note", help="what it is, in plain words")

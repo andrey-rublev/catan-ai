@@ -267,6 +267,46 @@ def test_a_job_makes_room_and_comes_back(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the queue runs on Windows")
+def test_one_job_can_restart_alone(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(queue, "QUEUE", tmp_path)
+    (tmp_path / "job.py").write_text("import pathlib,sys,time; pathlib.Path(sys.argv[1]).open('a').write('x'); time.sleep(300)")
+    entry = lambda name, **k: dict(name=name, command=f'"{sys.executable}" job.py {name}', note="", folder=str(tmp_path), cpu=1, ram=1, **k)
+    queue.write("jobs.json", [entry("one"), entry("two"), entry("fixed", pauses=False), dict(entry("later"), cpu=999)])
+    loop = subprocess.Popen([sys.executable, "-c", f"import sys, pathlib; sys.path.insert(0, {str(Path(queue.__file__).parent)!r}); import pc_queue as q\n"
+        f"q.ROOT = q.QUEUE = pathlib.Path({str(tmp_path)!r}); q.EVERY, q.QUIET = .2, 0; q.room = lambda: dict(cpu=30, ram=26, gpu=1)\n"
+        "q.serve = q.watch_limits = lambda: None; q.others = lambda *a: ['a game'] if (q.QUEUE / 'busy').exists() else []; q.LOOKS = 10 ** 6\nq.run()"])
+    starts = lambda name: len((tmp_path / name).read_text()) if (tmp_path / name).exists() else 0
+
+    def until(true):
+        end = time.monotonic() + 40
+        while not true():
+            assert time.monotonic() < end and loop.poll() is None
+            time.sleep(.1)
+
+    try:
+        until(lambda: starts("one") == starts("two") == starts("fixed") == 1 and len(queue.read("status.json", {}).get("running", [])) == 3)
+        for name, reason in dict(fixed="cannot pause", later="not running", nothing="no job called").items():
+            with pytest.raises(SystemExit, match=reason):
+                queue.change("restart", name)
+        # While it could not start again, it is not stopped either.
+        (tmp_path / "busy").touch()
+        until(lambda: queue.read("status.json", {})["state"] == "busy")
+        queue.change("restart", "one")
+        time.sleep(2)
+        queue.show()
+        assert starts("one") == 1 and "RESTARTING  one" in capsys.readouterr().out
+        (tmp_path / "busy").unlink()
+        until(lambda: starts("one") == 2)
+        until(lambda: not any(j.get("restart") for j in queue.read("jobs.json", [])))
+        time.sleep(2)
+        assert [starts(n) for n in ("one", "two", "fixed", "later")] == [2, 1, 1, 0]
+        assert [j["name"] for j in queue.read("jobs.json", [])] == ["one", "two", "fixed", "later"] and not (tmp_path / "done.json").exists()
+    finally:
+        subprocess.run(["taskkill", "/PID", str(loop.pid), "/T", "/F"], capture_output=True)
+        loop.wait(30)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the queue runs on Windows")
 def test_the_quiet_minutes_can_be_skipped(tmp_path, monkeypatch):
     monkeypatch.setattr(queue, "QUEUE", tmp_path)
     queue.write("jobs.json", [dict(name="quick", command="echo hi", note="", folder=str(tmp_path))])
