@@ -23,6 +23,12 @@ const fresh: Lineup = {
   model: '',
 }
 
+/** A finished game's island, to start another game on. */
+export type Island = { seed: number; touch: boolean }
+
+/** Imported games can hold any whole number, but the lobby's seed field takes up to 12 digits. */
+export const reusable = (seed: number) => seed >= 0 && seed < 1e12
+
 export const randomSeed = () => Math.floor(Math.random() * 900000) + 100000
 
 /** Saved data can come from an older version, so anything unusable means a fresh lobby. */

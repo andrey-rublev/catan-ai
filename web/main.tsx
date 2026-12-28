@@ -33,7 +33,7 @@ import { OpenMistakes } from './Mistakes'
 import { Puzzles } from './Puzzles'
 import { Table } from './Table'
 import { colors, levels, names, post, type Session, type Setup, type BoardData } from './types'
-import { initial, loadLineup, randomSeed, rematch, saveLineup } from './setup'
+import { initial, loadLineup, randomSeed, rematch, saveLineup, type Island } from './setup'
 
 import { Reference, RuleTopic } from './Rules'
 import { Modal } from './Modal'
@@ -120,12 +120,16 @@ const choices: Record<string, string> = {
   remote: 'Invite friend',
   ...Object.fromEntries(Object.entries(levels).filter(([id]) => id !== 'human')),
 }
+const focus = (note: HTMLElement | null) => note?.focus()
+
 function Lobby({
   puzzles,
   enter,
   guide,
   delay,
+  island,
 }: {
+  island?: Island
   puzzles: () => void
   enter: (session: Session) => void
   guide: Guide
@@ -136,8 +140,8 @@ function Lobby({
     [watch, setWatch] = useState(last.watch)
   const [roles, setRoles] = useState(last.roles),
     [palette, setPalette] = useState(last.palette)
-  const [seed, setSeed] = useState(() => String(randomSeed())),
-    [touch, setTouch] = useState(last.touch)
+  const [seed, setSeed] = useState(() => String(island?.seed ?? randomSeed())),
+    [touch, setTouch] = useState(island?.touch ?? last.touch)
   const [board, setBoard] = useState<BoardData>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
@@ -240,6 +244,11 @@ function Lobby({
             <Puzzle size={17} /> Puzzles
           </button>
         </div>
+        {island && Number(seed) === island.seed && touch === island.touch && (
+          <p className="muted mb-3" tabIndex={-1} ref={focus}>
+            This is the island from your replay, with new dice and cards.
+          </p>
+        )}
         <div className="tabs" role="group" aria-label="Game mode">
           {['Play game', 'Hot-seat', 'Watch AI'].map((mode, i) => (
             <button
@@ -488,6 +497,7 @@ function App() {
   const [library, setLibrary] = useState(false)
   const [coach, setCoach] = useState(false)
   const [replay, setReplay] = useState<{ data: Archive; index: number }>()
+  const [island, setIsland] = useState<Island>()
   function open(data: Archive, index = 0) {
     setLibrary(false)
     setReplay({ data, index })
@@ -512,6 +522,7 @@ function App() {
     setPuzzles(undefined)
     setSession(null)
     setReplay(undefined)
+    setIsland(undefined)
     setLeave(false)
   }
   return (
@@ -600,7 +611,13 @@ function App() {
         {puzzles ? (
           <Puzzles initialTheme={puzzles.theme} />
         ) : replay ? (
-          <Replay {...replay} />
+          <Replay
+            {...replay}
+            play={(island) => {
+              exit()
+              setIsland(island)
+            }}
+          />
         ) : session ? (
           <OpenMistakes.Provider
             value={() => {
@@ -628,6 +645,7 @@ function App() {
             enter={enter}
             guide={guide}
             delay={prefs.delay}
+            island={island}
           />
         )}
         {shortcuts && (

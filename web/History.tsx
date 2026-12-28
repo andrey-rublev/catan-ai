@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, History, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, History, Map, Upload } from 'lucide-react'
 import { PrivateReview } from './GameReview'
 import { Scorebook, Awards, type Recap } from './Recap'
 import { Board } from './Board'
 import { Coach, percent, type Advice } from './Coach'
 import { Modal } from './Modal'
 import { Journal } from './Standings'
+import { reusable, type Island } from './setup'
 import { colors, names, type Frame, type Session, type BoardData } from './types'
 
 type Result = Pick<Frame, 'colors' | 'winner'> & { id: string; date: string; scores: number[] }
@@ -16,6 +17,8 @@ type Step = Pick<
 > & { event: string; coach: Advice | null; chances: number[] | null; dice_roll: number }
 export type Archive = Result & {
   board: BoardData
+  seed: number
+  separate_red: boolean
   seats: string[]
   steps: Step[]
   recap?: Recap | null
@@ -330,7 +333,15 @@ export function Analysis({
   )
 }
 
-export function Replay({ data: initial, index }: { data: Archive; index: number }) {
+export function Replay({
+  data: initial,
+  index,
+  play,
+}: {
+  data: Archive
+  index: number
+  play: (island: Island) => void
+}) {
   const { data } = useReplay(initial.id, initial)
   const game = data!
   const { seats, steps, colors: palette } = game
@@ -409,7 +420,18 @@ export function Replay({ data: initial, index }: { data: Archive; index: number 
         />
         <div className="panel">
           <Chart game={game} index={i} jump={jump} />
-          <Export id={game.id} />
+          <div className="flex flex-wrap gap-3 items-center">
+            {reusable(game.seed) && (
+              <button
+                className="secondary grow"
+                onClick={() => play({ seed: game.seed, touch: !game.separate_red })}
+              >
+                <Map size={16} />
+                Play this island
+              </button>
+            )}
+            <Export id={game.id} />
+          </div>
         </div>
       </aside>
       <aside className="left">
