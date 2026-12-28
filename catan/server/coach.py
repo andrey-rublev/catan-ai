@@ -3,6 +3,7 @@ from collections.abc import Callable
 from functools import lru_cache
 import logging
 from random import Random
+from threading import Lock
 
 import numpy as np
 
@@ -10,6 +11,10 @@ from catan.engine import ACTION_SPACE_SIZE, Game, PublicView, bundle, decode
 from catan.engine.actions import ROLL
 from .policies import Policy, candidates
 from .views import RESOURCES, action_data
+
+
+# Coach requests, reviews and practice share the loaded bots, and a bot keeps notes while it searches for offers.
+_acting = Lock()
 
 
 @lru_cache(maxsize=4)
@@ -137,7 +142,8 @@ def shortlist(policy: Policy, v: PublicView, legal: list[int], deal: Deal = samp
     allowed = legal
     if v.pending_offer is None and v.turn <= 3 * v.num_players:
         allowed = [i for i in legal if i < ACTION_SPACE_SIZE] or legal
-    pick = int(policy.bot.act(world, allowed))
+    with _acting:
+        pick = int(policy.bot.act(world, allowed))
     if pick not in allowed and pick not in world.legal_actions():
         raise ValueError("Policy returned an unavailable move")
     logits, _ = network(policy, [v])
