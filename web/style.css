@@ -659,6 +659,15 @@ small,
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.turn .take-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-block: -3px;
+  color: inherit;
+  font-weight: 760;
+}
 .result {
   min-height: 50px;
   display: grid;

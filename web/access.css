@@ -130,6 +130,10 @@ dialog .builds h3 {
     min-height: 44px;
     min-width: 44px;
   }
+  /* A full-size target in the space of a line of text, so the board does not move when it appears. */
+  .turn .take-back {
+    margin-block: -13px;
+  }
   #root .seed input {
     min-width: 0;
   }

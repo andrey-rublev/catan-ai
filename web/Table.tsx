@@ -16,6 +16,7 @@ import {
   Play,
   Route,
   SkipForward,
+  Undo2,
   UsersRound,
   X,
 } from 'lucide-react'
@@ -191,9 +192,9 @@ export function Table({
       socket.current?.close()
     }
   }, [session, token])
-  function send(data: { action?: number; rev?: number; delay_ms?: number }) {
+  function send(data: { action?: number; take_back?: true; rev?: number; delay_ms?: number }) {
     if (socket.current?.readyState !== WebSocket.OPEN) return
-    if (data.action !== undefined && data.rev !== undefined) {
+    if (data.rev !== undefined) {
       // A second quick press would only be refused as out of date.
       if (data.rev === played.current) return
       played.current = data.rev
@@ -453,11 +454,13 @@ function Turn({
   s,
   kind,
   cancel,
+  takeBack,
   summary,
 }: {
   s: Frame
   kind: string
   cancel: () => void
+  takeBack?: () => void
   summary: () => void
 }) {
   const actor = s.current_player
@@ -535,13 +538,26 @@ function Turn({
             {kind && <button onClick={cancel}>Cancel</button>}
           </div>
           <p>
-            {s.offer
-              ? `${label(s, s.turn_player)} · ${cardName(s.offer.a)} for ${cardName(s.offer.b)}`
-              : outcome && !kind
-                ? outcome
-                : current
-                  ? hints[s.phase]
-                  : phase}
+            {takeBack && !kind ? (
+              <>
+                {s.phase === 'FREE_ROAD' && s.free_roads + ' left · '}
+                <button
+                  className="take-back"
+                  onClick={takeBack}
+                  aria-keyshortcuts="Control+Z Meta+Z"
+                >
+                  <Undo2 size={15} aria-hidden="true" /> Take back your last move
+                </button>
+              </>
+            ) : s.offer ? (
+              `${label(s, s.turn_player)} · ${cardName(s.offer.a)} for ${cardName(s.offer.b)}`
+            ) : outcome && !kind ? (
+              outcome
+            ) : current ? (
+              hints[s.phase]
+            ) : (
+              phase
+            )}
           </p>
         </>
       )}
@@ -635,6 +651,30 @@ export function Game({
     if (cost?.offsetWidth) cost.focus()
     else main.current?.querySelector<HTMLButtonElement>('.show-builds')?.focus()
   }
+  const takeBack =
+    current && s.can_take_back && !s.offer && !s.scores
+      ? () => {
+          setPanel('')
+          setKind('')
+          setChoices([])
+          send({ take_back: true, rev: s.rev })
+        }
+      : undefined
+  useEffect(() => {
+    if (!takeBack) return
+    const undo = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+      if (
+        document.querySelector('dialog[open]') ||
+        (e.target as Element).closest?.('input, textarea')
+      )
+        return
+      e.preventDefault()
+      takeBack()
+    }
+    document.addEventListener('keydown', undo)
+    return () => document.removeEventListener('keydown', undo)
+  })
   // A disabled/removed action releases focus. Park it on the prompt while
   // bots play, without interrupting a reader exploring other controls.
   useLayoutEffect(() => {
@@ -780,7 +820,13 @@ export function Game({
             )}
           </div>
         ) : (
-          <Turn s={s} kind={kind} cancel={cancel} summary={() => setShowSummary(true)} />
+          <Turn
+            s={s}
+            kind={kind}
+            cancel={cancel}
+            takeBack={takeBack}
+            summary={() => setShowSummary(true)}
+          />
         )}
         {!watch && !s.scores && guide?.active && <Tutorial guide={guide} s={s} />}
         <Board

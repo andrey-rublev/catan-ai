@@ -99,6 +99,11 @@ function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby
           two for the pictured resource.
         </p>
         <RuleTopic topic="player_trade" />
+        <p>
+          <b>Changed your mind?</b> When you are the only person at the table, you can take back
+          builds, bank trades and other moves that showed you nothing new. Dice, drawn cards, stolen
+          cards and offers stay as they are.
+        </p>
         <RuleTopic topic="end_turn" />
         <p>
           <b>Development cards</b> can be played once per turn starting the turn after purchase.
@@ -659,6 +664,7 @@ function App() {
                 ['Home / End', 'First or last spot'],
                 ['Enter / Space', 'Choose or play'],
                 ['Escape', 'Close or cancel a build'],
+                ['Ctrl / Cmd + Z', 'Take back your last move'],
               ].map(([key, text]) => (
                 <div key={key}>
                   <dt>{key}</dt>

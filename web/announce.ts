@@ -4,6 +4,7 @@ const cards = ([resource, n]: XY) => n + ' ' + resources[resource].toLowerCase()
 
 // Use public effects, including actual payouts after shortages. Never inspect a hand.
 export function describeMove(before: Frame, after: Frame) {
+  if (after.took_back) return 'You took back your last move.'
   const name = (p: number) => label(before, p)
   const actor = name(before.current_player)
   const events = after.events ?? []

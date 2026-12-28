@@ -77,6 +77,9 @@ export type Frame = {
   bank: number[]
   trade_rates: number[][]
   log: [number, string][]
+  /** Set only at a table with one person. */
+  can_take_back?: boolean
+  took_back?: boolean
   paused: boolean
   delay_ms: number
   roll: { rev: number; total: number; gains: number[] } | null
