@@ -47,6 +47,7 @@ EVERY = 15  # seconds between looks
 CORES = 1.  # processor threads that one other program must use to count as real work
 LOOKS = 2  # busy looks in a row before the jobs are paused
 QUIET = 600  # seconds without other work before jobs start or go on
+ALMOST = .5  # a started job with fewer hours left than this may finish before another one takes its room
 ASK = 300  # seconds between looks at the Claude and Codex limits
 SPARE_CPU, SPARE_RAM = 2, 5  # threads and GB that jobs never get, so that the PC stays usable
 # Windows' own chores, which come and go by themselves.
@@ -157,12 +158,43 @@ def hours_left(job: dict, over: float) -> float:
     return left if left > 0 else over
 
 
+def fit(jobs: list[dict], have: dict) -> bool:
+    return all(sum(needs(j, have)[k] for j in jobs) <= have[k] for k in have)
+
+
 def plan(jobs: list[dict], running: set[str], have: dict) -> tuple[list[str], dict[str, str]]:
+    """The jobs that should run now, and why each other one waits.
+
+    A job that is almost done finishes before one that hasn't started yet takes its room, unless someone put that one first by hand.
+    Nothing else starts in the meantime that priority alone wouldn't start, so the wait stays short."""
+    names, why = by_priority(jobs, running, have)
+    starting = [j for j in jobs if j["name"] in names and j["name"] not in running]
+    chosen = [j for j in jobs if j["name"] in names and j["name"] in running]
+    if any(j.get("urgent") for j in starting):
+        return names, why
+    last = []
+    for job in sorted(jobs, key=lambda j: j["name"] not in running):
+        if job["name"] not in names and (job["name"] in running or job.get("spent")) and 0 < hours_left(job, 0) <= ALMOST and fit([*chosen, *last, job], have):
+            last.append(job)
+    if not last:
+        return names, why
+    chosen += last
+    for job in last:
+        why.pop(job["name"], None)
+    for job in starting:
+        if fit([*chosen, job], have):
+            chosen.append(job)
+        else:
+            why[job["name"]] = f"Waiting for {' and '.join(j['name'] for j in last)} to finish, almost done"
+    return [j["name"] for j in chosen], why
+
+
+def by_priority(jobs: list[dict], running: set[str], have: dict) -> tuple[list[str], dict[str, str]]:
     """The jobs that should run now, in order, and why each other one waits.
 
     Room that a waiting job can't use yet goes to the jobs after it, as long as they don't make it wait longer: they can pause
     when its turn comes, or should be done by then, or could run beside it."""
-    fits = lambda some: all(sum(needs(j, have)[k] for j in some) <= have[k] for k in have)
+    fits = lambda some: fit(some, have)
     chosen = [j for j in jobs if j["name"] in running and not j.get("pauses", True)]
     fixed, blocked, why = len(chosen), [], {}
 
@@ -403,6 +435,7 @@ def loop() -> None:
                         stop(running.pop(job["name"]))
                     if job["name"] in wanted and job["name"] not in running:
                         job.pop("restart", None)
+                        job.pop("urgent", None)
                         running[job["name"]] = launch(job)
         state = "hold" if held else "busy" if busy else "quiet" if rest and jobs else "ok"
         taken, total = memory()
@@ -426,7 +459,7 @@ def snapshot() -> dict:
     running = {j["name"] for j in jobs if j["running"]}
     for job in jobs:
         if not job["running"]:
-            wanted = plan([job, *(j for j in jobs if j is not job)], running, have)[0]
+            wanted = plan([job | dict(urgent=True), *(j for j in jobs if j is not job)], running, have)[0]
             job["first"] = dict(starts=job["name"] in wanted, stops=[j["name"] for j in jobs if j["running"] and j["name"] not in wanted])
     jobs.sort(key=lambda j: not j["running"])
     held = (QUEUE / "hold").exists()
@@ -484,7 +517,7 @@ def change(action: str, name: str = "") -> None:
                     raise SystemExit(f"{name} was added as a job that cannot pause, so a restart would lose its work")
                 jobs[at]["restart"] = True
             elif action == "first" and at is not None:
-                jobs.insert(0, jobs.pop(at))
+                jobs.insert(0, jobs.pop(at) | dict(urgent=True))
             elif action in ("up", "down"):
                 move(jobs, name, 1 if action == "down" else -1, set(running) if is_alive(status) else set(), status.get("have") or room())
     else:
@@ -642,7 +675,8 @@ def main() -> None:
         with editing() as jobs:
             if any(j["name"] == args.name for j in jobs):
                 raise SystemExit(f"there is already a job called {args.name}")
-            jobs.insert(0 if args.first else len(jobs), dict(name=args.name, command=args.command, note="", pauses=not args.no_pause, added=now()) | given)
+            jobs.insert(0 if args.first else len(jobs), dict(name=args.name, command=args.command, note="", pauses=not args.no_pause, added=now())
+                        | (dict(urgent=True) if args.first else {}) | given)
     elif args.do == "set":
         with editing() as jobs:
             job = next((j for j in jobs if j["name"] == args.name), None)

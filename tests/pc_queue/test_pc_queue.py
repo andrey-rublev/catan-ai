@@ -84,6 +84,25 @@ def test_small_jobs_use_room_that_a_big_one_cannot_use_yet():
     assert queue.plan([quick, slow, big, dict(late, hours=.5)], {"quick", "slow"}, HAVE)[0] == ["quick", "slow", "small"]
 
 
+def test_a_job_that_is_almost_done_finishes_first():
+    tune, big = job("tune", 4, 8, True, hours=90), job("big", 26, 16, hours=15)
+    check = job("check", 4, hours=.2, spent=.1)
+    names, why = queue.plan([tune, big, check], {"tune", "check"}, HAVE)
+    assert names == ["tune", "check"] and "check to finish" in why["big"] and "check" not in why
+    # Also after everything was paused, but it never pauses a job that runs.
+    assert queue.plan([tune, big, check], set(), HAVE)[0] == ["check", "tune"]
+    assert queue.plan([tune, big, check], {"tune", "big"}, HAVE)[0] == ["tune", "big"]
+    # Not when it has long to go, takes longer than it said, gave no estimate or never started.
+    for other in (dict(hours=2), dict(spent=3600), dict(hours=None)):
+        assert queue.plan([tune, big, check | other], {"tune", "check"}, HAVE)[0] == ["tune", "big"]
+    assert queue.plan([tune, big, check | dict(spent=0)], {"tune"}, HAVE)[0] == ["tune", "big"]
+    # Others can't use the wait to push the big one back further.
+    more, long = job("more", 4, hours=.3), job("long", 4, hours=2, spent=1)
+    assert queue.plan([tune, big, check, more, long], {"tune", "check", "long"}, HAVE)[0] == ["tune", "check"]
+    # One that someone put first takes over at once.
+    assert queue.plan([big | dict(urgent=True), tune, check], {"tune", "check"}, HAVE)[0] == ["big", "tune"]
+
+
 def test_a_job_put_in_front_takes_over_unless_the_other_cannot_pause():
     assert queue.plan([job("urgent", 28), job("old", 28)], {"old"}, HAVE)[0] == ["urgent"]
     assert queue.plan([job("urgent", 28), job("old", 28, pauses=False)], {"old"}, HAVE)[0] == ["old"]
