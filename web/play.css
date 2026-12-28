@@ -408,3 +408,28 @@ line.example {
     font-size: 0.75rem;
   }
 }
+.unfinished {
+  display: grid;
+  justify-items: start;
+}
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 11px 14px;
+  text-align: left;
+}
+.resume > span {
+  flex: 1;
+  min-width: 0;
+}
+.resume > svg {
+  flex: none;
+}
+.resume small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 650;
+}

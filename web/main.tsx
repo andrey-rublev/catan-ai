@@ -31,6 +31,7 @@ import { Library, Replay, type Archive } from './History'
 import { Board } from './Board'
 import { OpenMistakes } from './Mistakes'
 import { Puzzles } from './Puzzles'
+import { Unfinished } from './Unfinished'
 import { Table } from './Table'
 import { colors, levels, names, post, type Session, type Setup, type BoardData } from './types'
 import { initial, loadLineup, randomSeed, rematch, saveLineup, type Island } from './setup'
@@ -249,6 +250,7 @@ function Lobby({
             <Puzzle size={17} /> Puzzles
           </button>
         </div>
+        <Unfinished enter={enter} />
         {island && Number(seed) === island.seed && touch === island.touch && (
           <p className="muted mb-3" tabIndex={-1} ref={focus}>
             This is the island from your replay, with new dice and cards.
@@ -702,7 +704,9 @@ function App() {
         )}
         {leave && (
           <Modal title="Return to lobby?" close={() => setLeave(false)}>
-            <p className="mb-4">Bookmark this page to return to your seat on this device.</p>
+            <p className="mb-4">
+              Your game is kept on the host's computer. Continue it from the lobby in this browser.
+            </p>
             <button className="primary" onClick={exit}>
               Return to lobby
             </button>
