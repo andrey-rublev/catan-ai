@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from catan.engine import Board, Game, Phase, PublicView, State, TRADE_ACTION_SPACE_SIZE, decode
 
 from .coach import advisor, network, reason, suggest
+from .luck import dice_luck
 from .policies import Seat
 from .views import action_data, board_data, describe, turn_events
 
@@ -286,6 +287,7 @@ def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
         analyzing = code in pending
         data, _ = load(code)
         board = Board.generate(data.seed, separate_red=data.separate_red)
-        return dict(**data.model_dump(), id=code, board=board_data(board), pending=analyzing)
+        return dict(**data.model_dump(), id=code, board=board_data(board), pending=analyzing,
+                    luck=dice_luck(data.steps, board))
 
     return api
