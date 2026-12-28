@@ -49,9 +49,17 @@ function DiceChart({ rolls }: { rolls: number[] }) {
   )
 }
 
+const signed = (n: number) => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
+
 export function Scorebook({ game }: { game: Archive }) {
   const { vp, rolls, earned } = game.recap!
+  const income = game.luck.map(({ expected, spread }, p) => {
+    const average = Math.round(expected)
+    const total = earned[p].reduce((a, b) => a + b, 0)
+    return { average, total, luck: total - average, unusual: Math.abs(total - expected) > 2 * spread }
+  })
   const order = game.scores.map((_, p) => p).sort((a, b) => game.scores[b] - game.scores[a])
+  const unusual = order.filter((p) => income[p].unusual)
   return (
     <div className="scorebook">
       <table aria-label="Final victory points and resources earned from rolls">
@@ -84,7 +92,7 @@ export function Scorebook({ game }: { game: Archive }) {
           <tr className="earned-total">
             <th scope="row">From rolls</th>
             {order.map((p) => (
-              <td key={p}>{earned[p].reduce((a, b) => a + b, 0)}</td>
+              <td key={p}>{income[p].total}</td>
             ))}
           </tr>
           {resources.map((name, r) => (
@@ -98,8 +106,30 @@ export function Scorebook({ game }: { game: Archive }) {
               ))}
             </tr>
           ))}
+          <tr className="average-total">
+            <th scope="row">Average dice</th>
+            {order.map((p) => (
+              <td key={p}>{income[p].average}</td>
+            ))}
+          </tr>
+          <tr className="luck-total">
+            <th scope="row">Dice luck</th>
+            {order.map((p) => (
+              <td key={p}>{signed(income[p].luck)}</td>
+            ))}
+          </tr>
         </tbody>
       </table>
+      <p className="luck-note">
+        Dice luck is the cards from rolls minus what the same sites would earn with average dice.{' '}
+        <b>
+          {unusual.length
+            ? 'Unusual this game: ' +
+              unusual.map((p) => names[game.colors[p]] + ' ' + signed(income[p].luck)).join(', ') +
+              '.'
+            : 'Everyone was within the usual range.'}
+        </b>
+      </p>
       <DiceChart rolls={rolls} />
     </div>
   )

@@ -19,6 +19,8 @@ export type Archive = Result & {
   seats: string[]
   steps: Step[]
   recap?: Recap | null
+  /** Average income from the rolls made and its standard deviation, per seat. */
+  luck: { expected: number; spread: number }[]
   pending: boolean
 }
 export type Open = (data: Archive, index?: number) => void

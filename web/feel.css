@@ -102,6 +102,17 @@ dialog.paper:has(.recap-heading) {
 .earned-total {
   background: #d3eee5;
 }
+.average-total > * {
+  border-top: 1px solid var(--edge);
+}
+.luck-total {
+  font-weight: 950;
+}
+.luck-note {
+  margin: 8px 8px 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
 .scorebook tr:is(.vp-total, .earned-total) > * {
   padding-block: 6px;
 }
