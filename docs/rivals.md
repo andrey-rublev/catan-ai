@@ -16,7 +16,7 @@ One of ours plays three copies of the bot, so an equal player would win 25%. Pla
 | Expert | Charlesworth's network | 365/400 | 91.3% | 88.1-93.6% |
 | Medium | Charlesworth's network | 167/200 | 83.5% | 77.7-88.0% |
 
-Hard and Expert are `v11a-both`. Catanatron rows with 400 games use 100 boards, with ours in each seat once; Expert, Hard and the bots met on
+Hard and Expert here are `v11a-both`; the code now uses `v11a-offers`. Two against two: docs/two_vs_two.md. Catanatron rows with 400 games use 100 boards, with ours in each seat once; Expert, Hard and the bots met on
 the same boards. The ranges treat games as independent. The gap between Expert and Hard there is too small to call.
 
 **What this does not show:** strength against people. None of these bots is a strong human, and there may be better ones we have not found.
