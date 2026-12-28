@@ -1,16 +1,20 @@
 """What both connections to other people's bots share."""
 from dataclasses import replace
 from functools import lru_cache
+from itertools import combinations
 from math import sqrt
 from pathlib import Path
 
 from catan.bots import HeuristicBot
 from catan.engine import Board
 from catan.engine.board import EDGE_VERTICES, GENERIC, HARBOR_EDGES, TILE_XY, VERTEX_XY
+from catan.rl import native
+from catan.rl.offers import search_offers
 from catan.rl.portable import PortableBot
+from catan.rl.rollout import Leaves
 from catan.server.policies import EXPERT
 
-CHAMPION = Path(__file__).resolve().parents[2] / "checkpoints" / "v11a-both" / "hard.npz"
+CHAMPION = Path(__file__).resolve().parents[2] / "checkpoints" / "v11a-offers" / "hard.npz"
 MAX_TURNS = 500  # what our networks know; longer games stay at the last turn
 
 
@@ -70,14 +74,26 @@ class Island:
 
 
 @lru_cache(None)
-def brain(level: str, trades: bool = False):
+def brain(level: str, trades: bool = False, slot: int = 0):
+    """The app's AI of this level. Two of them at one table need different slots, because a bot remembers what it has seen."""
     if level == "medium":
         return HeuristicBot()
     bot = PortableBot(CHAMPION, trades=trades)
-    if level == "expert":
+    if level == "expert" and trades:
+        if not native.ready(bot.planner):
+            raise RuntimeError("Expert needs the compiled library to search for trades")
+        search_offers(bot.trader)
+        search = bot.trader.negotiator
+        search.values = search.ask.values = Leaves(bot.model.values)  # the same values, sooner
+    elif level == "expert":
         planner = bot.planner
         planner.config = planner.joint = replace(planner.config, **EXPERT)
     return bot
+
+
+def seatings(ours: int) -> list[tuple[int, ...]]:
+    """Every way to seat this many of ours at a table of four."""
+    return list(combinations(range(4), ours))
 
 
 def wilson(wins: int, games: int) -> list[float]:

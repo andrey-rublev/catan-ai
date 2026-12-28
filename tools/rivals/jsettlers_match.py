@@ -1,4 +1,4 @@
-"""One of our AIs against three SMART robots of JSettlers, played by JSettlers' own server.
+"""One of our AIs against three SMART robots of JSettlers, or two against two, played by JSettlers' own server.
 
 JSettlers (github.com/jdmonin/JSettlers2, GPL-3.0) is not part of this repository. RivalServer.java, next to this file, seats our AI
 among its robots. At each decision the public position and our own cards are rebuilt in our engine, our AI answers there and the
@@ -30,7 +30,7 @@ from catan.engine import Game, Phase, State, actions as A
 from catan.engine.board import GENERIC
 from catan.engine.state import Exchange
 from catan.rl.trade_search_value import paired
-from common import MAX_TURNS, Island, brain, wilson
+from common import MAX_TURNS, Island, brain, seatings, wilson
 
 CORNERS = ((0, -2), (1, -1), (1, 1), (0, 2), (-1, 1), (-1, -1))  # clockwise from the top, as theirs
 # Their resources are clay, ore, sheep, wheat, wood = 1..5; ours are wood, brick, sheep, wheat, ore = 0..4.
@@ -226,17 +226,25 @@ def answer(q, island: Layout, bot, trades: bool = False, tally: dict | None = No
 
 def series(job) -> list[dict]:
     """One server, one game after another."""
-    command, games, level, log, trades = job
-    bot, rows, times, island, setup, moves = brain(level, trades), [], [], None, 0, 0
+    command, games, level, log, trades, count = job
+    bots, rows, times, island, setup, moves = {}, [], [], None, 0, 0
+    over = None
     turn, offers, tally = None, [], {}
     start = perf_counter()
     with open(log, "w", encoding="utf-8", buffering=1) as noise:
-        server = subprocess.Popen([*command, str(games), *["trades"] * trades], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=noise, text=True,
+        server = subprocess.Popen([*command, str(games), str(count), *["trades"] * trades], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=noise, text=True,
                                   encoding="utf-8")
         try:
             for line in server.stdout:
                 if line.startswith("@ask "):
                     q = json.loads(line[5:])
+                    if q["game"] == over:  # one of ours was still thinking about an offer when the other one won
+                        server.stdin.write("decline\n")
+                        server.stdin.flush()
+                        continue
+                    if q["us"] not in bots:
+                        bots[q["us"]] = brain(level, trades, len(bots))
+                    bot = bots[q["us"]]
                     if island is None:
                         island = Layout(q)
                     if q["state"] < ROLL:
@@ -259,11 +267,12 @@ def series(job) -> list[dict]:
                 elif line.startswith("@over "):
                     r = json.loads(line[6:])
                     times.sort()
-                    rows.append(dict(won=r["winner"] == r["us"], finished=r["winner"] >= 0, seat=(r["us"] - r["first"]) % 4,
+                    rows.append(dict(won=r["winner"] in r["us"], finished=r["winner"] >= 0,
+                                     seat=(r["us"][0] - r["first"]) % 4 if count == 1 else sorted((i - r["first"]) % 4 for i in r["us"]),
                                      points=r["points"], knights=r["knights"], us=r["us"], turns=r["turns"], decisions=moves, ours=sum(times),
                                      p95=times[int(.95 * len(times))], most=times[-1], seconds=perf_counter() - start, trades=tally))
                     times, island, moves, start = [], None, 0, perf_counter()
-                    turn, offers, tally = None, [], {}
+                    turn, offers, tally, bots, over = None, [], {}, {}, r["game"]
                 elif line.startswith("@fail"):
                     raise RuntimeError(line.strip())
                 else:
@@ -284,21 +293,23 @@ def main() -> None:
     parser.add_argument("--classes", type=Path, required=True)
     parser.add_argument("--level", choices=("expert", "hard", "medium"), default="expert")
     parser.add_argument("--trades", action="store_true", help="players may trade with each other")
+    parser.add_argument("--ours", type=int, choices=(1, 2), default=1, help="how many of the four seats are ours; two win 50%% if equal")
     parser.add_argument("--games", type=int, default=400)
     parser.add_argument("--batch", type=int, default=5, help="games before a server is replaced")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    name = f"{args.level}-{'trades' if args.trades else 'smart'}"
-    path = args.out / f"{args.level}-vs-smart{'-trades' * args.trades}.jsonl"
+    pair = "2v2-" * (args.ours == 2)
+    name = f"{pair}{args.level}-{'trades' if args.trades else 'smart'}"
+    path = args.out / f"{pair}{args.level}-vs-smart{'-trades' * args.trades}.jsonl"
     rows = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
     command = [args.java, "-Djava.awt.headless=true", "-Xmx300m", "-cp", os.pathsep.join(map(str, (args.jar, args.classes))),
                "rivals.RivalServer"]
     left, jobs = args.games - len(rows), []
     while left > 0:
         n = min(args.batch, left)
-        jobs.append((command, n, args.level, str(args.out / f"{name}-{len(rows)}-{len(jobs)}.log"), args.trades))
+        jobs.append((command, n, args.level, str(args.out / f"{name}-{len(rows)}-{len(jobs)}.log"), args.trades, args.ours))
         left -= n
     failed = 0
     with get_context("spawn").Pool(args.workers, maxtasksperchild=1) as pool, ThreadPoolExecutor(args.workers) as threads:
@@ -322,7 +333,7 @@ def main() -> None:
         print(json.dumps(dict(level=args.level, bot="smart", trades=tally, wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
                               failed_servers=failed, unfinished=sum(not r["finished"] for r in rows),
                               seats=[[sum(r["won"] for r in rows if r["seat"] == i), sum(r["seat"] == i for r in rows)]
-                                     for i in range(4)], decisions=sum(r["decisions"] for r in rows),
+                                     for i in (range(4) if args.ours == 1 else map(list, seatings(2)))], decisions=sum(r["decisions"] for r in rows),
                               seconds_per_game=sum(r["seconds"] for r in rows) / games), indent=1))
 
 

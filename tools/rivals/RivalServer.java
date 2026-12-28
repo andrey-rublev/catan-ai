@@ -9,7 +9,7 @@ import soc.server.SOCServer;
 import soc.util.*;
 
 /**
- * Robot-only JSettlers games with three of its SMART robots and one seat played by our AI. Needs the JSettlers 2.6.10 jar
+ * Robot-only JSettlers games with its SMART robots and one or two seats played by our AI. Needs the JSettlers 2.6.10 jar
  * (github.com/jdmonin/JSettlers2, GPL-3.0), which is not part of this repository. Everything runs inside this one program, without
  * the network. At our seat's decisions the referee's own game is read under its lock and written as one JSON line starting with
  * "@ask"; one line comes back with the move. Rivals' cards are never written, only how many they hold.
@@ -17,27 +17,29 @@ import soc.util.*;
  * With trading on, our offers and our answers to theirs go through the same two lines. The server hands a trade to whoever accepts
  * first. A rival may answer our offer with one of its own, which we may take or leave; we never make such counteroffers ourselves.
  *
- *   java -cp jsettlers.jar;classes rivals.RivalServer GAMES [trades]
+ *   java -cp jsettlers.jar;classes rivals.RivalServer GAMES OURS [trades]
  */
 public class RivalServer {
     static SOCServer server;
     static final Scanner in = new Scanner(System.in);
+    static int seats;
 
     public static void main(String[] args) throws Exception {
+        seats = Integer.parseInt(args[1]);
         Properties p = new Properties();
-        p.setProperty("jsettlers.startrobots", "4");  // the fewest it accepts; three play in each game
-        p.setProperty("jsettlers.bots.start3p", "1,rivals.RivalServer$Client");
-        p.setProperty("jsettlers.bots.percent3p", "25");
+        p.setProperty("jsettlers.startrobots", "4");  // the fewest it accepts; the seats that are not ours play
+        p.setProperty("jsettlers.bots.start3p", seats + ",rivals.RivalServer$Client");
+        p.setProperty("jsettlers.bots.percent3p", String.valueOf(25 * seats));
         p.setProperty("jsettlers.bots.botgames.total", args[0]);
         p.setProperty("jsettlers.bots.botgames.parallel", "1");
         p.setProperty("jsettlers.bots.fast_pause_percent", "1");
-        p.setProperty("jsettlers.gameopt.NT", args.length > 1 ? "n" : "y");  // is trading between players off?
+        p.setProperty("jsettlers.gameopt.NT", args.length > 2 ? "n" : "y");  // is trading between players off?
         SOCServer.ROBOT_PARAMS_DEFAULT = SOCServer.ROBOT_PARAMS_SMARTER;  // it would make one of the four a weaker FAST robot
         SOCServer.ROBOT_FORCE_ENDTURN_SECONDS = 120;
         server = new SOCServer("rivals", p) {
             @Override public void destroyGame(String name) {  // the players are gone right after this
                 SOCGame g = getGame(name);
-                if (g != null && g.getGameState() == SOCGame.OVER) Brain.say("@over " + Brain.result(g, g.getPlayer("extrabot 1")));
+                if (g != null && g.getGameState() == SOCGame.OVER) Brain.say("@over " + Brain.result(g));
                 super.destroyGame(name);
             }
         };
@@ -96,15 +98,18 @@ public class RivalServer {
                     } finally { g.releaseMonitor(); }
                     if (ask == null) { Thread.sleep(1); continue; }
                     if (reply) {
-                        say("@ask " + ask);
-                        respond(in.nextLine().trim().split(" "));
+                        respond(consult(ask));
                     } else if (!follow(g)) {
-                        say("@ask " + ask);
-                        send(g, me, in.nextLine().trim().split(" "));
+                        send(g, me, consult(ask));
                     }
                     sent = System.currentTimeMillis();
                 }
             } catch (Throwable e) { e.printStackTrace(); say("@fail " + e); }
+        }
+
+        /** One question at a time, so that two of our seats never take each other's answers. */
+        static String[] consult(String ask) {
+            synchronized (in) { say("@ask " + ask); return in.nextLine().trim().split(" "); }
         }
 
         static boolean ours(SOCGame g, SOCPlayer me) {
@@ -236,14 +241,19 @@ public class RivalServer {
                 + g.getBoard().getRobberHex();
         }
 
-        static String result(SOCGame g, SOCPlayer me) {
-            List<Integer> points = new ArrayList<>(), knights = new ArrayList<>();
+        static String result(SOCGame g) {
+            List<Integer> us = new ArrayList<>(), points = new ArrayList<>(), knights = new ArrayList<>();
+            for (int i = 1; i <= seats; i++) {
+                SOCPlayer me = g.getPlayer("extrabot " + i);
+                if (me == null) throw new IllegalStateException("only " + (i - 1) + " of our seats joined");
+                us.add(me.getPlayerNumber());
+            }
             for (int i = 0; i < 4; i++) {
                 points.add(g.getPlayer(i).getTotalVP());
                 knights.add(g.getPlayer(i).getNumKnights());
             }
             SOCPlayer w = g.getPlayerWithWin();
-            return String.format("{\"us\":%d,\"first\":%d,\"winner\":%d,\"turns\":%d,\"points\":%s,\"knights\":%s}", me.getPlayerNumber(),
+            return String.format("{\"game\":\"%s\",\"us\":%s,\"first\":%d,\"winner\":%d,\"turns\":%d,\"points\":%s,\"knights\":%s}", g.getName(), us,
                 g.getFirstPlayer(), w == null ? -1 : w.getPlayerNumber(), g.getTurnCount(), points, knights);
         }
 
@@ -294,11 +304,11 @@ public class RivalServer {
             }
             dev.add(v.getNumVPItems());
             SOCPlayer lr = g.getPlayerWithLongestRoad(), la = g.getPlayerWithLargestArmy();
-            return String.format("{\"us\":%d,\"first\":%d,\"current\":%d,\"state\":%d,\"turn\":%d,\"rolled\":%b,\"robber\":%d,"
+            return String.format("{\"game\":\"%s\",\"us\":%d,\"first\":%d,\"current\":%d,\"state\":%d,\"turn\":%d,\"rolled\":%b,\"robber\":%d,"
                 + "\"hexes\":%s,\"edges\":%s,\"ports\":%s,\"players\":%s,\"hand\":%s,\"held\":%s,\"dev\":%s,\"fresh\":%s,\"deck\":%d,"
                 + "\"played\":%b,\"longest\":%d,\"largest\":%d,\"last\":%d,\"road_sites\":%s,\"sites\":%s,"
                 + "\"dealt\":%b%s}",
-                me.getPlayerNumber(), g.getFirstPlayer(), g.getCurrentPlayerNumber(), g.getGameState(), g.getTurnCount(),
+                g.getName(), me.getPlayerNumber(), g.getFirstPlayer(), g.getCurrentPlayerNumber(), g.getGameState(), g.getTurnCount(),
                 rolledTurn == g.getTurnCount(), b.getRobberHex(), hexes, edges.values(), ports, players, hand(me),
                 Arrays.toString(held), dev, fresh, g.getNumDevCards(), g.getPlayer(g.getCurrentPlayerNumber()).hasPlayedDevCard(), lr == null ? -1 : lr.getPlayerNumber(),
                 la == null ? -1 : la.getPlayerNumber(), me.getLastSettlementCoord(), roads, sites, dealTurn == g.getTurnCount(), more);

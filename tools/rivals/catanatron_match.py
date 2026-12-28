@@ -1,4 +1,4 @@
-"""One of our AIs against three bots of Catanatron, played in Catanatron's own engine.
+"""One of our AIs against three bots of Catanatron, or two against two, played in Catanatron's own engine.
 
 Catanatron (github.com/bcollazo/catanatron, GPL-3.0) is not part of this repository. Unpack it elsewhere and name its folder in
 CATANATRON. At each decision its public position, and the acting seat's own cards, are rebuilt in our engine. Our AI answers there
@@ -37,7 +37,7 @@ from catanatron.players.weighted_random import WeightedRandomPlayer
 
 from catan.engine import Game, Phase, State, actions as A
 from catan.engine.board import EDGE_VERTICES, GENERIC
-from common import MAX_TURNS, Island, brain, wilson
+from common import MAX_TURNS, Island, brain, seatings, wilson
 
 COLORS = (Color.RED, Color.BLUE, Color.ORANGE, Color.WHITE)
 CORNER = {NodeRef.NORTH: (0, -2), NodeRef.NORTHEAST: (1, -1), NodeRef.SOUTHEAST: (1, 1), NodeRef.SOUTH: (0, 2),
@@ -147,9 +147,9 @@ def _plain(action: Action):
 
 
 class Ours(TheirPlayer):
-    def __init__(self, color, level: str):
+    def __init__(self, color, level: str, slot: int = 0):
         super().__init__(color)
-        self.bot, self.island, self.board = brain(level), None, None
+        self.bot, self.island, self.board = brain(level, slot=slot), None, None
         self.extra, self.decisions, self.times = Counter(), 0, []
 
     def decide(self, game: Theirs, playable_actions):
@@ -174,26 +174,25 @@ class Ours(TheirPlayer):
         return theirs[named[move]]
 
 
-def play(seed: int, level: str, bot: str) -> dict:
-    """The same board and dice stream for each of our four seats. Their engine shuffles the seats, so ours are fixed here."""
+def play(seed: int, level: str, bot: str, count: int = 1) -> dict:
+    """The same board and dice stream for every seating of ours. Their engine shuffles the seats, so ours are fixed here."""
     row = dict(seed=seed, wins=[], points=[], turns=[], extra={}, decisions=0, ours=0., seconds=0.)
     extra, times, start = Counter(), [], perf_counter()
-    for seat in range(4):
-        ours = BOTS[bot](COLORS[0]) if level == "same" else Ours(COLORS[0], level)
-        others = [BOTS[bot](c) for c in COLORS[1:]]
-        order = others[:seat] + [ours] + others[seat:]
+    tables = seatings(count)
+    for number, seats in enumerate(tables):
+        order = [BOTS[bot](c) if level == "same" or i not in seats else Ours(c, level, seats.index(i)) for i, c in enumerate(COLORS)]
         sample, random.sample = random.sample, lambda xs, k: list(xs) if xs is order else sample(xs, k)
         try:
             game = Theirs(order, seed=seed)
         finally:
             random.sample = sample
-        assert game.state.colors[seat] == ours.color
-        random.seed(seed * 4 + seat)
+        assert game.state.colors == COLORS
+        random.seed(seed * len(tables) + number)
         winner = game.play()
-        row["wins"].append(winner == ours.color)
+        row["wins"].append(winner in [COLORS[i] for i in seats])
         row["points"].append([game.state.player_state[f"P{i}_ACTUAL_VICTORY_POINTS"] for i in range(4)])
         row["turns"].append(game.state.num_turns)
-        if level != "same":
+        for ours in (p for p in order if isinstance(p, Ours)):
             row["decisions"] += ours.decisions
             extra += ours.extra
             times += ours.times
@@ -208,29 +207,31 @@ def main() -> None:
     parser.add_argument("--bot", choices=BOTS, default="ab2")
     parser.add_argument("--level", choices=("expert", "hard", "medium", "same"), default="expert",
                         help="same: their own bot in our seat, which must win 25%%")
+    parser.add_argument("--ours", type=int, choices=(1, 2), default=1, help="how many of the four seats are ours; two win 50%% if equal")
     parser.add_argument("--boards", type=int, default=100)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=2_670_000_000)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{args.level}-vs-{args.bot}.jsonl"
+    path = args.out / f"{'2v2-' * (args.ours == 2)}{args.level}-vs-{args.bot}.jsonl"
+    tables = len(seatings(args.ours))
     rows = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
     seen = {r["seed"] for r in rows}
     with ProcessPoolExecutor(args.workers) as pool:
-        jobs = [pool.submit(play, s, args.level, args.bot) for s in range(args.seed, args.seed + args.boards) if s not in seen]
+        jobs = [pool.submit(play, s, args.level, args.bot, args.ours) for s in range(args.seed, args.seed + args.boards) if s not in seen]
         for job in as_completed(jobs):
             rows.append(job.result())
             with path.open("a") as file:
                 file.write(json.dumps(rows[-1]) + "\n")
             if len(rows) % 10 == 0:
-                print(len(rows), sum(sum(r["wins"]) for r in rows), "/", 4 * len(rows), flush=True)
-    wins, games = sum(sum(r["wins"]) for r in rows), 4 * len(rows)
+                print(len(rows), sum(sum(r["wins"]) for r in rows), "/", tables * len(rows), flush=True)
+    wins, games = sum(sum(r["wins"]) for r in rows), tables * len(rows)
     extra = Counter()
     for r in rows:
         extra.update(r["extra"])
     print(json.dumps(dict(level=args.level, bot=args.bot, wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
-                          seats=[sum(r["wins"][i] for r in rows) for i in range(4)], decisions=sum(r["decisions"] for r in rows),
+                          seats=[sum(r["wins"][i] for r in rows) for i in range(tables)], decisions=sum(r["decisions"] for r in rows),
                           only_theirs=dict(extra), seconds_per_game=sum(r["seconds"] for r in rows) / games), indent=1))
 
 

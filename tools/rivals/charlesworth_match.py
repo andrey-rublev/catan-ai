@@ -1,4 +1,4 @@
-"""One of our AIs against three copies of Henry Charlesworth's trained network, played by its own game code.
+"""One of our AIs against three copies of Henry Charlesworth's trained network, or two against two, played by its own game code.
 
 The bot (github.com/henrycharlesworth/settlers_of_catan_RL) is not part of this repository; CHARLESWORTH must name its folder. Its
 simulator is the referee: at our decisions the public position and our own cards are rebuilt in our engine, our AI answers there and
@@ -70,7 +70,7 @@ import torch
 
 from catan.engine import Game, Phase, State, actions as A
 from catan.engine.board import GENERIC
-from common import MAX_TURNS, Island, brain, wilson
+from common import MAX_TURNS, Island, brain, seatings, wilson
 from env.wrapper import EnvWrapper
 from game.enums import ActionTypes as T, BuildingType, DevelopmentCard as D, Resource
 from RL.models import utils as _utils
@@ -167,8 +167,8 @@ def move(kind, **heads) -> list:
 
 
 class Ours:
-    def __init__(self, level: str):
-        self.bot, self.island, self.victim, self.times = brain(level), None, None, []
+    def __init__(self, level: str, slot: int = 0):
+        self.bot, self.island, self.victim, self.times = brain(level, slot=slot), None, None, []
 
     def act(self, env, me) -> list:
         g = env.game
@@ -258,20 +258,21 @@ def searchers(ids, thinking: float, processes: int):
 
 
 def play(job) -> dict:
-    seed, seat, level, bot, thinking, processes = job
+    seed, seats, level, bot, thinking, processes = job
+    tables = seatings(len(seats))
     net, _ = network()
     started = perf_counter()
     random.seed(seed)
     np.random.seed(seed % 2**32)
     env = EnvWrapper(max_proposed_trades_per_turn=0)
-    env.reset()  # the same board and order of players for all four seats
-    torch.manual_seed(4 * seed + seat)
+    env.reset()  # the same board and order of players for every seating
+    torch.manual_seed(len(tables) * seed + tables.index(seats))
     g = env.game
-    me = g.player_order[seat]
-    ours = Ours(level) if level not in ("same", "search") else None
-    if ours:
-        ours.island = layout(g.board)
-    thinkers = [me] * (level == "search") + [p for p in g.player_order if p != me] * (bot == "search")
+    side = [g.player_order[i] for i in seats]
+    ours = {p: Ours(level, slot) for slot, p in enumerate(side)} if level not in ("same", "search") else {}
+    for player in ours.values():
+        player.island = layout(g.board)
+    thinkers = side * (level == "search") + [p for p in g.player_order if p not in side] * (bot == "search")
     rivals = searchers(thinkers, thinking, processes)
     empty = (torch.zeros(1, net.lstm_size), torch.zeros(1, net.lstm_size))
     alone = torch.ones(1, 1)
@@ -279,8 +280,8 @@ def play(job) -> dict:
     try:
         while not done and steps < MAX_STEPS:
             p = mover(g)
-            if ours and p == me:
-                action = ours.act(env, me)
+            if p in ours:
+                action = ours[p].act(env, p)
             else:
                 obs = net.obs_to_torch(env._get_obs())
                 masks = net.act_masks_to_torch(env.get_action_masks())
@@ -299,9 +300,9 @@ def play(job) -> dict:
         for r in rivals.values():
             for process in r.processes:
                 process.terminate()
-    times = sorted(ours.times) if ours else [0.]
+    times = sorted(t for player in ours.values() for t in player.times) or [0.]
     tried = [n for n in simulations if n]
-    return dict(seed=seed, seat=seat, won=done and env.winner.id == me, finished=done, turns=int(g.turn), steps=steps,
+    return dict(seed=seed, seat=seats[0] if len(seats) == 1 else list(seats), won=done and env.winner.id in side, finished=done, turns=int(g.turn), steps=steps,
                 points=[int(g.players[p].victory_points) for p in g.player_order],
                 roads=[len(g.players[p].roads) for p in g.player_order], decisions=len(times), p95=times[int(.95 * len(times))],
                 most=times[-1], seconds=perf_counter() - started, simulations=sum(tried) / len(tried) if tried else 0)
@@ -314,17 +315,19 @@ def main() -> None:
     parser.add_argument("--bot", choices=("network", "search"), default="network")
     parser.add_argument("--thinking", type=float, default=10, help="seconds for each decision of the search")
     parser.add_argument("--processes", type=int, default=1, help="processes of each searching rival")
-    parser.add_argument("--boards", type=int, default=100, help="each is played four times, with ours in every seat")
+    parser.add_argument("--ours", type=int, choices=(1, 2), default=1, help="how many of the four seats are ours; two win 50%% if equal")
+    parser.add_argument("--boards", type=int, default=100, help="each is played once for every seating of ours")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=2_680_000_000)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{args.level}-vs-{args.bot}.jsonl"
+    path = args.out / f"{'2v2-' * (args.ours == 2)}{args.level}-vs-{args.bot}.jsonl"
     rows = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
-    have = {(r["seed"], r["seat"]) for r in rows}
-    jobs = [(args.seed + i, seat, args.level, args.bot, args.thinking, args.processes) for i in range(args.boards) for seat in range(4)
-            if (args.seed + i, seat) not in have]
+    key = lambda seats: seats[0] if args.ours == 1 else list(seats)
+    have = [(r["seed"], r["seat"]) for r in rows]
+    jobs = [(args.seed + i, seats, args.level, args.bot, args.thinking, args.processes) for i in range(args.boards)
+            for seats in seatings(args.ours) if (args.seed + i, key(seats)) not in have]
     # Its search starts processes of its own, which a multiprocessing.Pool would forbid.
     with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn")) as pool:
         for future in as_completed([pool.submit(play, j) for j in jobs]):
@@ -335,7 +338,7 @@ def main() -> None:
     wins, games = sum(r["won"] for r in rows), len(rows)
     print(json.dumps(dict(level=args.level, bot=args.bot, wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
                           unfinished=sum(not r["finished"] for r in rows),
-                          seats=[sum(r["won"] for r in rows if r["seat"] == i) for i in range(4)],
+                          seats=[sum(r["won"] for r in rows if r["seat"] == key(s)) for s in seatings(args.ours)],
                           turns=sum(r["turns"] for r in rows) / games, p95=max(r["p95"] for r in rows), most=max(r["most"] for r in rows),
                           simulations=sum(r["simulations"] for r in rows) / games,
                           seconds_per_game=sum(r["seconds"] for r in rows) / games), indent=1))
