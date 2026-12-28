@@ -28,8 +28,7 @@ def prepare_web() -> None:
 
 async def serve(launch: bool) -> None:
     # Mount static files after a possible first build.
-    saves = os.getenv("TIDEHOLD_SAVES")
-    application = create_app(Path(saves) if saves else None)
+    application = create_app(Path(os.getenv("TIDEHOLD_SAVES") or "runs/saves"))
     server = uvicorn.Server(uvicorn.Config(application, host="127.0.0.1", port=8000))
     serving = asyncio.create_task(server.serve())
     if launch:

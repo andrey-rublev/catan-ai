@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 from random import Random
 from typing import Any, Awaitable, Callable
@@ -44,6 +45,10 @@ class Config(BaseModel):
         return self
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 class Room:
     def __init__(self, config: Config, code: str, entropy: int):
         self.config, self.code, self.entropy = config, code, entropy
@@ -74,6 +79,7 @@ class Room:
         self.events: list[dict[str, Any]] = []
         self.trade_result: str | None = None
         self.paused = self.spectator
+        self.played = _now()
         self.lock = asyncio.Lock()
         self.worker: asyncio.Task | None = None
         self.wake = asyncio.Event()
@@ -133,6 +139,13 @@ class Room:
                     requested=self.config.seats)
         return data
 
+    def summary(self) -> dict[str, Any]:
+        """What the lobby shows about this game. Public facts only."""
+        state = self.game.state
+        return dict(played=self.played, moves=len(self.history), turn=state.turn, over=self.game.is_over,
+                    seats=self.config.seats, colors=self.config.colors,
+                    points=[state.visible_vp(p) for p in range(state.num_players)])
+
     async def send(self, ws: WebSocket) -> None:
         if ws not in self.clients:
             return
@@ -142,6 +155,7 @@ class Room:
             self.clients.pop(ws, None)
 
     async def publish(self, directory: Path | None) -> None:
+        self.played = _now()
         if directory:
             try:
                 await asyncio.to_thread(self.save, directory)
@@ -213,7 +227,7 @@ class Room:
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(dict(config=self.config.model_dump(), entropy=self.entropy,
                                         tokens=self.tokens, invites=self.invites, moves=self.history, undone=self.undone,
-                                        paused=self.paused)), encoding="utf-8")
+                                        paused=self.paused, summary=self.summary())), encoding="utf-8")
         _archive_io(lambda: temp.replace(path))
 
     @classmethod
@@ -226,4 +240,5 @@ class Room:
         for move in data["moves"]:
             room.advance(move)
         room.paused, room.undone = data["paused"], data.get("undone", 0)
+        room.played = data.get("summary", {}).get("played", room.played)
         return room

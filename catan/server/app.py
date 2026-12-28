@@ -19,6 +19,7 @@ from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
 from .room import Config, Room
+from .saves import Saves, routes as save_routes
 from .views import board_data
 
 DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -56,15 +57,13 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
 
         pending[code] = asyncio.create_task(enrich())
 
-    rooms: dict[str, Room] = {}
+    saves = Saves(directory, finish)
+    rooms = saves.rooms
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if directory:
             directory.mkdir(parents=True, exist_ok=True)
-            for path in directory.glob("????????.json"):
-                rooms[path.stem] = await asyncio.to_thread(Room.load, path)
-                rooms[path.stem].on_finish = finish
         yield
         await asyncio.gather(*pending.values())
         for room in rooms.values():
@@ -106,7 +105,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
     @api.post("/api/join")
     async def join(invite: Invite) -> dict:
         game, _, key = invite.code.strip().upper().partition("-")
-        room = rooms.get(game)
+        room = await saves.find(game)
         if room:
             async with room.lock:
                 if key in room.invites:
@@ -120,7 +119,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
     @api.websocket("/api/games/{code}")
     async def connect(ws: WebSocket, code: str) -> None:
         await ws.accept()
-        room = rooms.get(code)
+        room = await saves.find(code)
         try:
             auth = await asyncio.wait_for(ws.receive_json(), 10)
             token = auth.get("token") if isinstance(auth, dict) else None
@@ -151,11 +150,11 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
 
     @api.websocket("/api/games/{code}/review")
     async def private_review(ws: WebSocket, code: str) -> None:
-        await game_review.serve(ws, rooms.get(code), rooms, games)
+        await game_review.serve(ws, await saves.find(code), rooms, games)
 
     @api.post("/api/games/{code}/coach")
     async def coach(code: str, request: CoachRequest) -> dict:
-        room = rooms.get(code)
+        room = await saves.find(code)
         seat = room.tokens.get(request.token) if room else None
         if room is None or seat is None:
             raise HTTPException(403, "A human seat is required")
@@ -176,6 +175,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         result = await asyncio.to_thread(compute)
         return dict(rev=request.rev, **result) if request.rev == room.rev else {"stale": True}
 
+    api.include_router(save_routes(saves))
     api.include_router(habits.routes(games))
     api.include_router(mistakes.routes(games))
     api.include_router(openings.routes())
