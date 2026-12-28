@@ -46,6 +46,7 @@ button.icon { width: 40px; padding: 0; font-size: 16px; }
 .part > div:first-child { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .threads { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; }
 .threads i { aspect-ratio: 1; border-radius: 3px; background: var(--slot); transition: background .4s; }
+i.idle { opacity: .35; }
 .bar { height: 22px; display: flex; gap: 2px; border-radius: 4px; overflow: hidden; background: var(--slot); }
 .bar i { height: 100%; transition: flex-basis .4s; }
 .card { min-height: 96px; border-radius: 6px; background: var(--slot); display: grid; place-content: center; text-align: center; padding: 12px; font: 600 17px/1.25 var(--display); font-stretch: 90%; overflow-wrap: anywhere; }
@@ -180,18 +181,26 @@ function colour(name) {
 }
 
 function machine(s, on) {
-  const outside = s.other.length > 0, threads = on.flatMap(j => Array(j.needs.cpu).fill(j)), busy = Math.round(s.cpu);
-  const seen = outside && !on.length ? busy : 0;
+  const outside = s.other.length > 0, busy = Math.round(s.cpu), cells = [];
+  // What each job really uses, then what is kept for it but idle. The rest of the busy threads belong to other programs.
+  let left = busy, spare = s.threads - busy, idle = 0;
+  for (const j of on) {
+    const uses = Math.min(left, Math.round(s.load?.[j.name] ?? j.needs.cpu)), kept = Math.min(spare, Math.max(0, j.needs.cpu - uses));
+    cells.push(...Array(uses).fill([j]), ...Array(kept).fill([j, "idle"]));
+    left -= uses; spare -= kept; idle += kept;
+  }
+  cells.push(...Array(left).fill([null, "outside"]));
   $("threads").replaceChildren(...Array.from({length: s.threads}, (_, i) => {
-    const e = make("i");
-    if (threads[i]) e.style.background = colour(threads[i].name); else if (i < seen) e.className = "outside";
+    const [job, kind] = cells[i] || [], e = make("i", {class: kind});
+    if (job) e.style.background = colour(job.name);
     return e;
   }));
-  $("threads").setAttribute("aria-label", `${s.threads} threads. ` + (on.map(j => `${j.name} has ${j.needs.cpu}`).join(", ") || "No queued job has any") + ".");
+  $("threads").setAttribute("aria-label", `${busy} of ${s.threads} threads busy. ` + [...on.map(j => `${j.name}: ${cells.filter(c => c[0] === j && !c[1]).length} in use of ${j.needs.cpu} set aside`), `other programs: ${left}`].join(", ") + ".");
   $("cpu").textContent = `${busy} of ${s.threads} threads busy`;
   const [used, total] = s.ram;
   $("memory").replaceChildren(...on.map(j => { const e = make("i"); e.style.cssText = `background:${colour(j.name)};flex:0 0 ${j.needs.ram / total * 100}%`; return e; }));
-  if (!on.length) { const e = make("i", {class: "outside"}); e.style.flex = `0 0 ${used / total * 100}%`; $("memory").append(e); }
+  const rest = Math.max(0, used - on.reduce((sum, j) => sum + j.needs.ram, 0));
+  if (rest) { const e = make("i", {class: "outside"}); e.style.flex = `0 1 ${rest / total * 100}%`; $("memory").append(e); }
   $("memory").setAttribute("aria-label", `${used.toFixed(0)} of ${total.toFixed(0)} GB in use`);
   $("ram").textContent = `${used.toFixed(0)} of ${total.toFixed(0)} GB in use`;
   const disk = state.disk;
@@ -204,8 +213,9 @@ function machine(s, on) {
   card.firstElementChild.textContent = !s.gpu ? "Not found" : owner ? owner.name : theirs ? "Your other work" : "Free";
   $("gpu").textContent = s.gpu ? `${s.gpu.load}% busy` : "";
   const key = (text, set) => { const i = make("i"); set(i); return make("span", {}, i, text); };
-  $("key").replaceChildren(...on.map(j => key(`Set aside for ${j.name}`, i => i.style.background = colour(j.name))),
-    ...(!on.length ? [key("In use outside the queue", i => i.className = "outside")] : []), key("Free", () => 0));
+  $("key").replaceChildren(...on.map(j => key(j.name, i => i.style.background = colour(j.name))),
+    ...(idle ? [key("Set aside, not in use", i => { i.className = "idle"; i.style.background = colour(on[0].name); })] : []),
+    ...(left || rest ? [key(on.length ? "Windows and other programs" : "In use outside the queue", i => i.className = "outside")] : []), key("Free", () => 0));
 }
 
 function limits(usage) {
