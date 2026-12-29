@@ -50,6 +50,8 @@ busy PC). That is within the 1.9 below, so nothing is left out. On the laptop `o
 today's Hard (26.7% to 29.3%), and 1,687 against 1,615 wins of the same 2,400 games against HeuristicBots, 72 more. In p95 it took 1.38 times as long as today's Hard for offers
 and 1.47 times for builds, of at most 1.9.
 
+**Newer candidate** (2026-12-29): the same settings with values taught by the board network, `runs/settings-lesson/best.pt`, passed as well (docs/board_values.md).
+
 **Still open:** the time on an idle laptop core (45 ms p95), and Expert. Expert is built from Hard's file, so it needs its own check before that file changes. A trade limit of 9 would
 also reach the model of the rivals' replies inside Expert's search, which must stay at 8.
 

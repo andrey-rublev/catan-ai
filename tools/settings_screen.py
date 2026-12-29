@@ -68,13 +68,13 @@ def network(name: str) -> dict:
     return loaded
 
 
-def build(levels: tuple[int, ...]) -> TradeBot:
-    """Hard with these settings. ``TODAY`` is exactly today's Hard."""
+def build(levels: tuple[int, ...], values: dict | None = None) -> TradeBot:
+    """Hard with these settings, and other values if given. ``TODAY`` is exactly today's Hard."""
     m, weights, _ = model()
     chosen = {name: KNOBS[name][level] for name, level in zip(KNOBS, levels, strict=True)}
     part = lambda word: {k.removeprefix(word): v for k, v in chosen.items() if k.startswith(word)}
     bot = TradeBot(weights, replace(m.search, **part("search.")), trade_search=m.trade_search, trade_settings=m.trade_settings,
-                   values=network(chosen["values"]))
+                   values=values or network(chosen["values"]))
     offers = bot.negotiator
     # Only our own side: the model of how rivals answer keeps their real settings.
     offers.policy, offers.margin = replace(offers.policy, **part("policy.")), chosen["offers.margin"]

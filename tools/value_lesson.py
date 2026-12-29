@@ -12,7 +12,9 @@ answers carry less luck than the results of the games, which is what a flat netw
   * GOES ON only if it has less error than v12's values on the held-out games, whole 95% interval by game, and leads them
     by at least 0.4 thousandths. v12's own lead over v11 was 0.81, worth 0.82 points of win chance.
   * It installs nothing. If it goes on, it gets one match: the settings of runs/settings-v11a with the new values against
-    three with v12's, on fresh boards.
+    three with v12's, on fresh boards (tools/lesson_match.py).
+  * Added on 2026-12-29 after both starts had passed (0.44 and 0.59) and before any match: the error was still falling on
+    the last pass, so "long" takes 20 passes at 1e-3. The choosing games pick among all three. Still one match.
 
 This is not the closed idea of docs/student.md, a smaller and faster copy of today's own network.
 
@@ -38,7 +40,7 @@ from catan.rl.train import save_json
 
 OUT = ROOT / "runs" / "value_lesson"
 JUDGE = "medium"
-ARMS = dict(slow=2e-4, fast=6e-4)
+ARMS = dict(slow=(2e-4, 5), fast=(6e-4, 5), long=(1e-3, 20))  # learning rate, passes
 NEEDED = .4
 
 
@@ -75,8 +77,9 @@ def fit(name: str, obs: torch.Tensor, target: torch.Tensor, held: dict, out: Pat
     """Train one start, or read it back. The history begins with the error before the first pass."""
     path = out / f"{name}.npz"
     if not path.exists():
-        steps = size.PASSES * (len(obs) // size.BATCH)
-        weights, history = size.fit(learner(board.network(board.FLAT)), obs, target, torch.arange(len(obs)), held, steps, ARMS[name], "cpu")
+        lr, passes = ARMS[name]
+        steps = passes * (len(obs) // size.BATCH)
+        weights, history = size.fit(learner(board.network(board.FLAT)), obs, target, torch.arange(len(obs)), held, steps, lr, "cpu")
         part = out / f"{name}.part.npz"
         np.savez(part, history=np.array(history), **weights)
         os.replace(part, path)

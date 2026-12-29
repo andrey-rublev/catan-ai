@@ -41,3 +41,14 @@ def test_a_learner_moves_towards_its_lessons_and_is_read_back(tmp_path, monkeypa
     monkeypatch.setattr(size, "fit", None)  # A finished start is not trained again.
     again, same = lesson.fit("fast", None, None, None, tmp_path)
     assert same == history and all(np.array_equal(again[k], weights[k]) for k in weights)
+
+
+def test_only_the_values_differ_in_the_match():
+    import lesson_match as match
+    if not (match.S.OUT / "screen.json").exists():
+        pytest.skip("Needs the settings that won the screen")
+    plain, taught = match.S.build(match.levels()), match.S.build(match.levels(), match.lesson(board.FLAT))
+    assert plain.planner.config == taught.planner.config and plain.negotiator.policy == taught.negotiator.policy
+    assert all(np.array_equal(plain.planner.weights[k], v) for k, v in taught.planner.weights.items())  # FLAT is v12 itself.
+    other = {k: v + 1 for k, v in match.lesson(board.FLAT).items()}
+    assert match.S.build(match.levels(), other).planner.weights is other
