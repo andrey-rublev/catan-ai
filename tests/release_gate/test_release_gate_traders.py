@@ -166,3 +166,48 @@ def test_release_opening(trader: Path, tmp_path: Path) -> None:
     search = release._prepare(trader, tmp_path / "good.pt", turns=turns, opening=opening).search
     assert type(search) is OpeningSearch
     assert (search.finalists, search.first_forecasts, search.later_forecasts) == (4, 2, 4)
+
+
+HARD = Path("checkpoints/v11a-offers/best.pt")
+VALUES = Path("runs/more_values/value.npz")
+
+
+def test_confirmed_settings_are_saved(tmp_path: Path) -> None:
+    """The gate's candidate plays exactly like the version that tools/settings_screen.py confirmed."""
+    pytest.importorskip("torch")
+    from catan.rl import native
+    from catan.rl.agent import NeuralBot
+    if native._LIB is None or not (HARD.exists() and VALUES.exists()):
+        pytest.skip("Requires v11a-offers, the v12 values and the compiled library")
+    from tools import settings_screen as screen
+
+    chosen = {"policy.limit": 9, "width": "offers3", "values": "v12", "search.rounds": 2}
+    levels = tuple(screen.KNOBS[k].index(chosen[k]) if k in chosen else t for k, t in zip(screen.KNOBS, screen.TODAY))
+    player = release._prepare(HARD, tmp_path / "x.pt", values=release._values(VALUES), offers3=True, rounds=2, limit=9)
+    ours = [release._CachedTrader(player) for _ in range(4)]
+    theirs = [screen.build(levels) for _ in range(4)]
+    for trader in (ours[0], NeuralBot(tmp_path / "x.pt", trades=True).negotiating):
+        assert trader.negotiator.policy.limit == 9
+    assert ours[0].negotiator.replies.policy.limit == 8 and ours[0].planner.config == theirs[0].planner.config
+    game = Game.new(seed=SEED + 7, player_trades=True)
+    while not game.is_over:
+        moves, p = room_moves(game), game.current_player
+        move = ours[p].act(game, moves)
+        assert move == (moves[0] if len(moves) == 1 else theirs[p].act(game, moves))
+        game.step(move)
+    for bad in (dict(rounds=0), dict(limit=11), dict(limit=9.)):
+        with pytest.raises(ValueError):
+            release._prepare(HARD, tmp_path / "bad.pt", **bad)
+
+
+def test_shared_computer_compares_times() -> None:
+    hard, paired, timer = release.gate.seeds(False)
+    times = lambda ms: {k: dict(n=5, p95=ms) for k in ("trade", "build")}
+    report = lambda ours, champion: dict(
+        rule=dict(smoke=False, shared=True), head=dict(seed=hard.start, games=4800, wins=1300),
+        candidate=dict(seed=paired.start, games=2400, wins=1200), control=dict(seed=paired.start, games=2400, wins=1200),
+        timing=dict(seed=timer.start, games=20, **times(ours), champion=times(champion)))
+    assert release._passed(report(80., 60.)) and not release._passed(report(120., 60.))
+    alone = report(80., 60.)
+    alone["rule"].pop("shared")
+    assert not release._passed(alone)

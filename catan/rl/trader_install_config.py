@@ -27,11 +27,17 @@ def _check(values: dict, bounds: dict, name: str) -> None:
 
 
 def trade_settings(data: dict) -> dict | None:
+    settings = data.get("trade_settings")
+    if data.get("trade_search") in ("offers2", "offers3") and "trade_settings" in data:
+        # Version 2: a searching trader only changes from how many points on it leaves a player out.
+        if not isinstance(settings, dict) or settings.keys() != {"version", "limit"} or type(settings["version"]) is not int or settings["version"] != 2:
+            raise ValueError("Offer search only takes trade_settings version 2 with a limit")
+        _check(settings, {"limit": TRADE_BOUNDS["limit"]}, "trade_settings")
+        return settings
     if data.get("trade_search") != "tuned":
         if "trade_settings" in data:
-            raise ValueError("trade_settings requires trade_search='tuned'")
+            raise ValueError("trade_settings requires trade_search='tuned', 'offers2' or 'offers3'")
         return None
-    settings = data.get("trade_settings")
     if not isinstance(settings, dict) or settings.keys() != TRADE_BOUNDS.keys() | {"version"}:
         raise ValueError("Missing or unexpected trade_settings keys")
     if type(settings["version"]) is not int or settings["version"] != 1:

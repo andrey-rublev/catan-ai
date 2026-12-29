@@ -50,6 +50,14 @@ tested candidate as `best.pt` with its SHA-256 in `result.json`. The gate
 checks Torch and portable loading before play. It never installs a model or
 changes `HARD_ORDER`. Soak now selects its first entry.
 
+## Search settings and a shared computer
+
+`--rounds N` sets the rounds played before a position is judged and `--limit N` the points from which on a player is left out of trades. The limit is
+saved as `trade_settings` version 2, which only `offers2` and `offers3` take; it changes our side, not the model of how rivals answer.
+
+`--shared` is for a computer that other jobs slow down. The timer then also times the champion on the same games, and each p95 may be at most 1.9 times the champion's
+instead of below 50 ms. Such a pass does not show that the candidate is fast enough: that needs an idle laptop core (45 ms p95).
+
 ## Laptop verification
 
 ~~~powershell

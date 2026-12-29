@@ -1,4 +1,5 @@
 """Trade-enabled inference shared by Windows workers and the room adapter."""
+from dataclasses import replace
 from typing import NamedTuple, Sequence
 
 import numpy as np
@@ -93,6 +94,9 @@ class TradeBot:
                     else:
                         from .offers import search_offers
                         search_offers(self, fast=True)
+                if trade_settings:
+                    # Only our own side. The model of how rivals answer keeps theirs.
+                    self.negotiator.policy = replace(self.negotiator.policy, limit=trade_settings["limit"])
 
     def act(self, game: Game, legal_actions: Sequence[int]) -> int:
         return self.choose(game, legal_actions)[0]

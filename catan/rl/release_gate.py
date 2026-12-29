@@ -1,6 +1,7 @@
 """Resumable four-seat release check for two hash-pinned trader checkpoints."""
 import argparse
 from dataclasses import asdict, fields
+from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ from .rollout import Weights, check_values
 from .search import JointSearch, JudgedOpeningSearch, OpeningSearch, SideSearch, TurnSearch, load_config
 from .trading import TradeBot
 from .train import run_directory, save
+from .trader_install_config import trade_settings
 from .v7 import save_json
 from .v7_trader_gate import _digest, _play
 from .v8_policy import DIGEST, PLAN, TRADE
@@ -21,6 +23,7 @@ from .v8_protocol import freeze
 
 START = 1_700_000_000_000
 SMOKE = 1_700_100_000_000
+SLOWER = 1.9  # with --shared: the candidate's largest p95 in times the champion's
 
 
 def _selection(folder: Path) -> dict:
@@ -116,7 +119,7 @@ def _same(saved: dict | None, loaded: Weights | None) -> bool:
 def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dict | None = None,
              opening: dict | None = None, values: Weights | None = None, sides: bool = False,
              judged: bool = False, draft: list[float] | None = None, offers: bool = False,
-             offers2: bool = False, offers3: bool = False) -> Player:
+             offers2: bool = False, offers3: bool = False, rounds: int | None = None, limit: int | None = None) -> Player:
     """Validate the released input and both app loaders before any games."""
     import torch
     from .agent import NeuralBot
@@ -164,7 +167,16 @@ def _prepare(source: Path, dest: Path, selection: dict | None = None, turns: dic
             raise ValueError(f"--{mode} needs a candidate with the usual negotiator, and the compiled library")
         data["trade_search"] = mode
         data["metrics"] = (data.get("metrics") or {}) | {mode: True}
-    if selection or turns or opening or values or sides or offers or offers2 or offers3 or draft is not None:
+    if rounds is not None:
+        if type(rounds) is not int or not 1 <= rounds <= 4:
+            raise ValueError("--rounds must be from 1 to 4")
+        data["search"] = asdict(load_config(data["search"] | {"rounds": rounds}))
+        data["metrics"] = (data.get("metrics") or {}) | {"rounds": rounds}
+    if limit is not None:
+        data["trade_settings"] = {"version": 2, "limit": limit}
+        trade_settings(data)
+        data["metrics"] = (data.get("metrics") or {}) | {"limit": limit}
+    if selection or turns or opening or values or sides or offers or offers2 or offers3 or draft is not None or rounds is not None or limit is not None:
         save(data, dest)
     else:
         dest.write_bytes(source.read_bytes())
@@ -220,11 +232,26 @@ def _timing(player: Player, point: None, seed: int, games: int) -> dict:
         return v8_play.timing(player, point, seed, games)
 
 
+def _both_timings(champion: Player, player: Player, point: None, seed: int, games: int) -> dict:
+    """On a computer that other jobs slow down, a time only means something next to the champion's."""
+    return _timing(player, point, seed, games) | dict(champion=_timing(champion, point, seed, games))
+
+
+def _passed(report: dict) -> bool:
+    if not report["rule"].get("shared"):
+        return gate.passed(report)
+    times = report["timing"]
+    in_time = {k: times[k] | dict(p95=0. if times["champion"][k]["n"] > 0 and times[k]["p95"] <= SLOWER * times["champion"][k]["p95"] else gate.LIMIT_MS)
+               for k in ("trade", "build")}
+    return gate.passed(report | dict(timing=times | in_time))
+
+
 def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, champion_sha: str,
              workers: int, seed: int | None = None, settings: Path | None = None,
              smoke: bool = False, root: Path = Path("."), turns: Path | None = None,
              opening: Path | None = None, values: Path | None = None, sides: bool = False,
-             judged: bool = False, draft: Path | None = None, offers: bool = False, offers2: bool = False, offers3: bool = False) -> dict:
+             judged: bool = False, draft: Path | None = None, offers: bool = False, offers2: bool = False, offers3: bool = False,
+             rounds: int | None = None, limit: int | None = None, shared: bool = False) -> dict:
     run_directory(root, name)
     seed = (SMOKE if smoke else START) if seed is None else seed
     if workers < 1 or seed < 0 or (smoke and seed < SMOKE) or name.endswith("."):
@@ -232,8 +259,8 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
     hashes = _inputs(candidate, champion, settings, turns, opening, values, draft, offers, offers2, offers3)
     if (hashes["candidate"], hashes["champion"]) != (candidate_sha.lower(), champion_sha.lower()):
         raise ValueError("Checkpoint SHA-256 mismatch")
-    if not (settings or turns or opening or values or sides or draft or offers or offers2 or offers3) and hashes["candidate"] == hashes["champion"]:
-        raise ValueError("Identical traders require --settings, --turns, --opening, --values, --sides, --draft, --offers, --offers2 or --offers3")
+    if not (settings or turns or opening or values or sides or draft or offers or offers2 or offers3 or rounds or limit) and hashes["candidate"] == hashes["champion"]:
+        raise ValueError("Identical traders require --settings, --turns, --opening, --values, --sides, --draft, --offers, --offers2, --offers3, --rounds or --limit")
     v8 = _selection(settings) if settings else None
     plan = _turns(turns) if turns else None
     placing = _opening(opening) if opening else None
@@ -270,6 +297,10 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
             rule["offers3"] = True
         if coefficients is not None:
             rule["draft"] = coefficients
+        rule.update({k: v for k, v in (("rounds", rounds), ("limit", limit)) if v is not None})
+        if shared:
+            rule["shared"] = True
+            rule["timing"] = dict(seed=timer.start, games=len(timer), pinned_cores=1, p95_in_champions_max=SLOWER)
         if spec.exists():
             if json.loads(spec.read_bytes()) != rule:
                 raise ValueError("Gate inputs changed")
@@ -279,7 +310,7 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
             save_json(rule, spec)
         if result.exists():
             report = json.loads(result.read_bytes())
-            if (report["rule"] != rule or report["passed"] != gate.passed(report)
+            if (report["rule"] != rule or report["passed"] != _passed(report)
                     or (report["passed"] and _digest(best) != report["checkpoint_sha256"])):
                 raise ValueError("Completed gate changed")
             return report
@@ -287,16 +318,16 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
         with TemporaryDirectory(dir=out) as temp:
             pending = Path(temp) / "candidate.pt"
             players = (_prepare(candidate, pending, v8["selected"] if v8 else None, plan, placing, judge, sides,
-                                 judged, coefficients, offers, offers2, offers3),
+                                 judged, coefficients, offers, offers2, offers3, rounds, limit),
                        _prepare(champion, Path(temp) / "champion.pt"))
             digest = _digest(pending)
-            with patch.object(gate, "_play", _board), patch.object(gate, "timing", _timing):
+            with patch.object(gate, "_play", _board), patch.object(gate, "timing", partial(_both_timings, players[1]) if shared else _timing):
                 report = dict(rule=rule, **gate._matches(out, players, workers, smoke))
             if (hashes != _inputs(candidate, champion, settings, turns, opening, values, draft, offers, offers2, offers3)
                     or json.loads(spec.read_bytes()) != rule
                     or _digest(pending) != digest):
                 raise ValueError("Gate inputs changed")
-            report["passed"] = gate.passed(report)
+            report["passed"] = _passed(report)
             if report["passed"]:
                 pending.replace(best)
                 report["checkpoint_sha256"] = digest
@@ -323,6 +354,9 @@ def main() -> None:
     modes.add_argument("--offers", action="store_true", help="find trade offers by search (docs/offers.md)")
     modes.add_argument("--offers2", action="store_true", help="mixed-rival offer search (docs/offers2.md)")
     modes.add_argument("--offers3", action="store_true", help="wider mixed-rival offer search (docs/wide_offers.md)")
+    parser.add_argument("--rounds", type=int, help="rounds played before a position is judged")
+    parser.add_argument("--limit", type=int, help="points from which on a player is left out of trades")
+    parser.add_argument("--shared", action="store_true", help="other jobs use this computer: compare thinking time with the champion's")
     parser.add_argument("--smoke", action="store_true")
     print(json.dumps(run_gate(**vars(parser.parse_args())), indent=2))
 

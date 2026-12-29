@@ -28,6 +28,36 @@ The two newer networks predict held-out games better but could not be told from 
 3. **After a pass:** time it on one idle laptop core (45 ms p95). Settings that make it too slow are taken out and the rest needs a new confirmation on new boards.
    Then the release gate's check against HeuristicBots (at most 24 fewer wins). A second screen around the new settings can follow.
 
+## Result: passed, release gate too; not installed yet
+**The screen** (105,960 games, 2026-12-28) moved four settings. In points of win chance for one such seat among three others:
+
+| Setting | Change | Effect | Standard errors |
+|---|---|---|---|
+| rounds played before a position is judged | 1 to 2 | +1.15 | 8.6 |
+| offer search | offers2 to offers3 | +1.04 | 7.8 |
+| value network | v11 to v12 | +0.82 | 5.0 |
+| no trades with a player at so many points | 8 to 9 | +0.38 | 2.3 |
+
+The last one is weak: with 32 values compared, one of that size can be luck. v13 was clearly worse (-0.86, 5.2 standard errors). No other value led by 2.
+
+**The confirmation** passed: 6,741 of 24,000 = **28.09%** against three of today's Hard (95%, boards resampled, 27.57% to 28.62%).
+The screen had predicted +3.38 points; the match gave +3.09.
+
+**Speed** (2026-12-28, 40 games): all four winners together take **1.15 times** as long as today's Hard in p95 (offers 47.7 against 44.9 ms, builds 60.2 against 52.2 ms, on the
+busy PC). That is within the 1.9 below, so nothing is left out. On the laptop `offers3` alone once took 35.0 and 39.6 ms, so expect up to about 41 of the 45 ms there.
+
+**The release gate passed** (2026-12-28, `runs/settings-v11a/result.json`, 9,600 games on boards from seed 2,876,000,000,000): 1,344 of 4,800 = 28.0% against three of
+today's Hard (26.7% to 29.3%), and 1,687 against 1,615 wins of the same 2,400 games against HeuristicBots, 72 more. In p95 it took 1.38 times as long as today's Hard for offers
+and 1.47 times for builds, of at most 1.9.
+
+**Still open:** the time on an idle laptop core (45 ms p95), and Expert. Expert is built from Hard's file, so it needs its own check before that file changes. A trade limit of 9 would
+also reach the model of the rivals' replies inside Expert's search, which must stay at 8.
+
+How speed was judged: two rounds and offers3 both cost time. `tools/settings_timing.py` compares today's Hard with all winners and with versions
+without one or both of those, on the PC. Fixed before it ran: more than 1.9 times today's Hard in p95, for offers or for builds, is too slow. That is an estimate until the laptop has timed it.
+A version that leaves out a winner needs its own confirmation on new boards.
+
+## Size
 With about 200,000 games the standard error of one effect should be near 0.1 points of win chance.
 
 `tests/settings_screen`: today's levels play exactly like today's Hard, every setting reaches the bot, and planted effects are found.
