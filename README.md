@@ -23,6 +23,8 @@ Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-of
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
 With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast. Both need it to search for their own trade offers; without it, Hard makes simpler offers and Expert plays as Hard.
 
+On Windows, `.venv\Scripts\python.exe -m catan.desktop --shortcut` puts Tidehold on the desktop and in the Start menu, [in a window of its own](docs/desktop_app.md).
+
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
 [Tidehold for Windows](docs/portable_app.md).
 
