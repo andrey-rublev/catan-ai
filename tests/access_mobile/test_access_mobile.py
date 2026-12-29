@@ -214,6 +214,8 @@ def review(page: Page, name: str) -> None:
 
 @pytest.mark.parametrize("contrast", [False, True])
 def test_axe(page: Page, contrast: bool) -> None:
+    if not (DIST.parent / "node_modules/axe-core/axe.min.js").exists():
+        pytest.skip("Install web development dependencies for axe")
     if contrast:
         page.evaluate("""localStorage.setItem('tidehold:settings',JSON.stringify({
             palette:true, contrast:true, textSize:130}))""")

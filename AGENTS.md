@@ -10,7 +10,7 @@ Several agents may work in this repo at the same time, each on its own directori
 - Python 3.11+, type hints, `pyproject.toml` at repo root (package name `catan`, src layout not required).
 - Tests use `pytest` and live in `tests/`. Run `.venv\Scripts\python.exe -m pytest -q` before you finish; all tests must pass.
 - Only edit files inside the directories your task brief assigns you, plus adding deps to `pyproject.toml`.
-- Do NOT run `git commit`, `git push`, or rewrite history. The orchestrator commits: each large change lands as about 3 focused commits, then is pushed to `origin`.
+- Do NOT run `git commit`, `git push`, or rewrite history. The orchestrator commits: about 5 commits a day over the whole project, never more than 20, and only for larger changes, then pushed to `origin`.
 - Do not reproduce the official Catan board art, branding or rulebook text; implement the standard
   base-game mechanics in your own code and words.
 - Keep it fast: the engine is used for millions of self-play games. Avoid per-step deep copies where a

@@ -164,8 +164,8 @@ def ready() -> dict:
 
 
 def read_island(data: bytes) -> dict:
+    image = picture(data)  # First, because it explains a missing OpenCV.
     from catan.table.vision import read
-    image = picture(data)
     try:
         reading = read.look(image)
     except read.Missing as error:
@@ -428,8 +428,8 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
     async def camera(socket: WebSocket, table: Table) -> None:
         """One JPEG per message. The answer asks for the next one, so a slow computer never falls behind."""
         def see(data: bytes, epoch: int) -> tuple[dict, bool] | None:
-            from catan.table.vision import read, watch
             image = picture(data)
+            from catan.table.vision import read, watch
             with table.lock:
                 if table.epoch["camera"] != epoch:
                     return None
