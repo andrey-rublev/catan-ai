@@ -33,7 +33,9 @@ def test_full_game() -> None:
                 assert sum(state["resources"]) == state["resource_counts"][0]
                 assert sum(state["dev_cards"]) == state["dev_counts"][0]
                 assert not {"rng", "dev_deck", "seed", "scores", "tokens"} & state.keys()
-                if state["current_player"] == 0:
+                if state["forced"]:  # The room declines a trade that this seat can't pay for.
+                    assert [a["kind"] for a in state["actions"]] == ["DECLINE"]
+                elif state["current_player"] == 0:
                     action = rng.choice(state["actions"])
                     assert action["label"]
                     socket.send_json({"action": action["id"], "rev": state["rev"]})

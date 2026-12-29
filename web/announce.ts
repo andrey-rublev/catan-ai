@@ -9,7 +9,7 @@ export function describeMove(before: Frame, after: Frame) {
   const actor = name(before.current_player)
   const events = after.events ?? []
   const lines: string[] = []
-  if (!events.length || events[0].kind === 'steal') {
+  if (!events.length || ['steal', 'play', 'buy', 'discard'].includes(events[0].kind)) {
     const entry = after.log.at(-1)
     if (entry) lines.push(actor + ' ' + entry[1] + '.')
   }
@@ -20,6 +20,7 @@ export function describeMove(before: Frame, after: Frame) {
         if (events.length === 1 && event.total !== 7) lines.push('No production.')
         break
       case 'production':
+      case 'gain':
         lines.push(name(event.player) + ' gained ' + cards([event.resource, event.count]) + '.')
         break
       case 'build':

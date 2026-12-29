@@ -27,7 +27,8 @@ def test_public_narration_data() -> None:
             kind = event["kind"]
             seen.add(kind)
             if kind == "production":
-                assert frame["events"][0]["kind"] == "dice" and index > 0
+                first = frame["events"][0]
+                assert index > 0 and (first["kind"] == "dice" or prev["phase"] == "SETUP_SETTLEMENT" and first["piece"] == "settlement")
                 assert event["count"] > 0 and event["resource"] in range(5)
                 assert event["player"] in range(4)
             elif kind == "trade":
@@ -37,12 +38,16 @@ def test_public_narration_data() -> None:
                 assert frame["robber"] == event["tile"]
             elif kind == "steal":
                 assert event["source"] != event["player"] and "resource" not in event
+            elif kind in ("buy", "discard"):
+                assert event == dict(kind=kind, player=actor)  # The card stays hidden.
+            elif kind == "play":
+                assert event["player"] == actor and event["card"] in range(4)
             elif kind == "build":
                 assert event["player"] == actor and event["site"] >= 0
         for award in ("largest_army", "longest_road"):
             if frame[award] != prev[award]:
                 seen.add(award)
-    assert seen == {"production", "trade", "robber", "steal", "build", "dice",
+    assert seen == {"production", "trade", "robber", "steal", "build", "dice", "buy", "discard", "play", "gain",
                     "largest_army", "longest_road"}
     assert frame["scores"][frame["winner"]] >= 10
 

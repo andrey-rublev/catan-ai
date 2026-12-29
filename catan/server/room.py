@@ -124,11 +124,18 @@ class Room:
         self.undone += 1
         self.took_back, self.trade_result = True, None
 
+    @property
+    def forced(self) -> bool:
+        """Whether a person is asked about a trade that they don't have the cards for. The room then declines for them."""
+        game = self.game
+        return (game.state.pending_offer is not None and not game.is_over and game.current_player not in self.policies
+                and [decode(i).kind for i in game.legal_actions()] == [ActionType.DECLINE])
+
     def message(self, seat: int | None) -> dict[str, Any]:
         data = snapshot(self.game, seat)
         data.update(rev=self.rev, log=self.log[-80:], roll=self.roll,
                     can_take_back=bool(self.earlier), took_back=self.took_back,
-                    trade_result=self.trade_result, events=self.events,
+                    trade_result=self.trade_result, events=self.events, forced=self.forced,
                     colors=self.config.colors, paused=self.paused, delay_ms=self.config.delay_ms,
                     seats=[self.policies[i].kind if i in self.policies else "human"
                            for i in range(len(self.config.seats))],
@@ -170,7 +177,7 @@ class Room:
     async def bots(self, directory: Path | None) -> None:
         while self.clients and not self.game.is_over:
             self.wake.clear()
-            if self.paused or self.game.current_player not in self.policies:
+            if self.paused or (self.game.current_player not in self.policies and not self.forced):
                 await self.wake.wait()
                 continue
             try:
@@ -182,8 +189,11 @@ class Room:
             except TimeoutError:
                 pass
             async with self.lock:
-                if self.clients and not self.paused and self.game.current_player in self.policies:
-                    await self.bot_move()
+                if self.clients and not self.paused and (self.game.current_player in self.policies or self.forced):
+                    if self.forced:
+                        self.advance(self.game.legal_actions()[0])
+                    else:
+                        await self.bot_move()
                     await self.publish(directory)
 
     async def bot_move(self) -> None:

@@ -9,11 +9,26 @@ npm.cmd --prefix web run build
 
 In **Settings**, choose **Full**, **Quick** or **Off**. Full is the default. A device preference for reduced motion selects Off until you choose a speed. Earlier Subtle preferences use Quick timing. Sound effects start off. After enabling them, use the volume slider and play a move. Web Audio synthesizes every cue locally after a user gesture.
 
-**Watch AI** lets you step through moves or change the AI delay independently. The browser plays new revisions in order. Bot animations use up to 1.6 seconds per turn on Full and 540 ms on Quick, with shorter durations at fast playback speeds. Off applies incoming frames immediately. Changing motion or hiding the tab clears pending animations. The Web Animations API changes only transforms and opacity. Cards fly to the player list on desktop and the colored dice-result badges on narrow screens.
+**Every move is shown before the next one starts** (`web/turnMotion.ts`, times at its top; `web/playback.ts` plays them in order):
+
+| Move | What you see on Full |
+| --- | --- |
+| Roll | Two dice tumble over the island and the total appears beside them, large (1.3 s) |
+| Cards | Each card rises from its tile, waits, and flies to its owner; yours land on their pile in your hand, with a +1 |
+| Building | The piece hangs large over its place inside a closing ring, then drops |
+| Robber, theft | The pawn is lifted across; a face-down card goes to the thief |
+| Trades | Both names with their cards, which change sides |
+| Development cards | A face-down card when bought, the card itself when played |
+
+A line above the island says who does what. Your own moves never make you wait. A question about a move, such as which cards to discard after a 7, opens after the move has been shown.
+**AI move speed** in Settings also scales these times for the AIs. Quick takes 0.4 of them; Off applies incoming frames at once. When 12 moves are waiting (3 at a table without people), they are shown faster.
+Changing motion or hiding the tab clears what is waiting. The Web Animations API changes only transforms and opacity.
+
+**Trades you can't pay for** are declined by the server without asking (`Room.forced`); a short line says so. The frame's `forced` is public, because the instant answer would show it anyway.
 
 ## Public data and recap
 
-Each WebSocket frame adds an ordered `events` array for its `rev`. The first frame after connecting is a snapshot. Repeated revision numbers can update playback controls without repeating effects. Dice precede production, robber moves precede steals, and completed trades list both public bundles. A null partner means the bank. Stolen cards travel face down.
+Each WebSocket frame adds an ordered `events` array for its `rev`. The first frame after connecting is a snapshot. Repeated revision numbers can update playback controls without repeating effects. Dice precede production, robber moves precede steals, and completed trades list both public bundles. A null partner means the bank. Stolen, bought and discarded cards travel face down. The second settlement's first cards are `production` too, and `play`, `gain`, `buy` and `discard` cover the other card moves.
 
 New `GET /api/history/{id}` responses include an optional `recap`. Each player's VP row counts points contributed by settlements, cities, development cards and both awards. Earned cards count actual payouts from rolls, excluding setup grants, trades, steals and development cards. Histogram bins run from 2 through 12. The expected count for total n is rolls × (6 − |7 − n|) / 36.
 

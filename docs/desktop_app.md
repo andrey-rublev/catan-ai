@@ -11,6 +11,7 @@ A window of its own on this computer, with no terminal, tabs or address bar, mad
 - **Closing the window** stops the server about three to five seconds later. Unfinished games stay in `runs/saves`.
 - **Opening it again** brings the open window forward. If a server already runs on port 8000 (`python -m catan.server`), the window opens on that one and leaves it running.
 - **Its own profile:** the window keeps its settings and its seats in unfinished games in `runs/desktop/window`, apart from the normal browser. A game that was started in a normal browser is therefore continued there.
+- **Animations** always start on, even if Windows has its animation effects switched off, as on the PC. That switch used to hide every move. Settings in the app still turns them off.
 - **Ports:** 8000, or 8123 or 8124 if another program has it. The browser keeps settings per port, so they are fixed.
 - **Problems** show a message and are written to `runs/desktop/app.log`.
 - It uses the web page that is already built in `web/dist`. After changing `web/`, build it as in [the UI guide](ui.md).

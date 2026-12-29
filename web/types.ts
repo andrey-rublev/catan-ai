@@ -35,6 +35,10 @@ export type TurnEvent =
   | { kind: 'robber'; origin: number; tile: number }
   | { kind: 'steal'; source: number; player: number; count: number }
   | { kind: 'trade'; player: number; partner: number | null; give: XY; take: XY }
+  | { kind: 'buy'; player: number }
+  | { kind: 'discard'; player: number }
+  | { kind: 'play'; card: number; player: number }
+  | { kind: 'gain'; player: number; resource: number; count: number }
 export type Frame = {
   events?: TurnEvent[]
   board: BoardData
@@ -80,6 +84,8 @@ export type Frame = {
   /** Set only at a table with one person. */
   can_take_back?: boolean
   took_back?: boolean
+  /** The current player can't pay for the pending offer. The server declines it for them. */
+  forced?: boolean
   paused: boolean
   delay_ms: number
   roll: { rev: number; total: number; gains: number[] } | null
@@ -106,6 +112,26 @@ export type PublicSeat = Pick<Frame, 'player' | 'seats' | 'colors'> & { people?:
 export const label = (s: PublicSeat, i: number) =>
   s.people?.[i] ??
   (i === s.player ? 'You' : (s.seats[i] === 'human' ? '' : 'AI ') + names[s.colors[i]])
+/** A line of the game log with names in place of seat numbers. */
+export const logText = (s: PublicSeat, text: string) =>
+  text.replace(/seat (\d+)/g, (_, seat) =>
+    Number(seat) - 1 === s.player ? 'you' : label(s, Number(seat) - 1),
+  )
+/** Two dice that make this total. The engine only draws the total. */
+export function diceValues({ rev, total }: { rev: number; total: number }): XY {
+  const low = Math.max(total - 6, 1)
+  const first = low + (rev % (Math.min(6, total - 1) - low + 1))
+  return [first, total - first]
+}
+/** Where the pips of each face sit in a grid of three by three. */
+export const dicePips = [
+  [4],
+  [0, 8],
+  [0, 4, 8],
+  [0, 2, 6, 8],
+  [0, 2, 4, 6, 8],
+  [0, 2, 3, 5, 6, 8],
+]
 export async function post(path: string, body: unknown): Promise<Session> {
   const r = await fetch('/api/' + path, {
     method: 'POST',

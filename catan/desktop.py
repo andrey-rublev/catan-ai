@@ -73,7 +73,8 @@ def find_browser() -> str:
 
 def open_window(url: str) -> None:
     subprocess.Popen([find_browser(), f"--app={url}", f"--user-data-dir={PROFILE}", f"--window-size={WINDOW_SIZE}",
-                      "--no-first-run", "--no-default-browser-check", "--disable-background-mode"],
+                      # Windows' own animation switch would hide every move. Settings in the app still turns them off.
+                      "--force-prefers-no-reduced-motion", "--no-first-run", "--no-default-browser-check", "--disable-background-mode"],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

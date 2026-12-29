@@ -259,7 +259,7 @@ export function Board({
                 </g>
               )}
               {n === s?.roll?.total && robber !== i && (
-                <circle r="23" stroke="#fff" strokeWidth="3" fill="none" />
+                <circle className="rolled" r="23" stroke="#fff" strokeWidth="3" fill="none" />
               )}
               {!!options.length && (
                 <use

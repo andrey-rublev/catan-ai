@@ -89,7 +89,7 @@ def test_motion_change_during_turn(page: Page) -> None:
         window.rolls = 0
         const animate = Element.prototype.animate
         Element.prototype.animate = function(...args) {
-            if (this.matches('.dice span')) window.rolls++
+            if (this.matches('.cube')) window.rolls++
             return animate.apply(this, args)
         }
     }""")
@@ -180,9 +180,9 @@ def test_review(page: Page) -> None:
           const animate = Element.prototype.animate
           Element.prototype.animate = function(frames,options) {
             const a = animate.call(this,frames,options)
-            // Freeze the complete 700 ms production sequence on a single frame.
+            // Freeze the roll while its cards are in the air.
             a.pause()
-            a.currentTime = 480
+            a.currentTime = 1900
             return a
           }
         }""")

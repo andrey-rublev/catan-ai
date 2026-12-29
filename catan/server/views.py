@@ -14,6 +14,7 @@ LABELS = {
     "OFFER": "Offer", "ACCEPT": "Accept", "DECLINE": "Decline",
     "CANCEL": "Cancel offer", "CONFIRM": "Trade with",
 }
+PLAYED = ("KNIGHT", "ROAD_BUILDING", "YEAR_OF_PLENTY", "MONOPOLY")
 PUBLIC = (
     "current_player", "turn_player", "winner", "turn", "dice_roll", "free_roads",
     "pending_discards", "robber", "owners", "buildings", "roads", "bank", "trade_rates",
@@ -59,11 +60,11 @@ def turn_events(move: int, before: PublicView, after: PublicView) -> list[dict[s
     kind, a, b = decode(move)
     p = before.current_player
     events: list[dict[str, Any]] = []
+    # What the bank really paid out, which accounts for shortages.
+    paid = [x - y for x, y in zip(before.bank, after.bank)]
     if kind.name == "ROLL":
         events.append(dict(kind="dice", total=after.dice_roll))
-        # The actual bank delta accounts for shortages, including partial payouts
-        # to a sole claimant. Group adjacent sites belonging to the same seat.
-        paid = [x - y for x, y in zip(before.bank, after.bank)]
+        # Partial payouts to a sole claimant count too. Group adjacent sites belonging to the same seat.
         for tile, number in enumerate(before.board.numbers):
             if number != after.dice_roll or tile == before.robber:
                 continue
@@ -81,10 +82,24 @@ def turn_events(move: int, before: PublicView, after: PublicView) -> list[dict[s
                     paid[resource] -= count
     elif kind.name.startswith("BUILD_"):
         events.append(dict(kind="build", piece=kind.name[6:].lower(), site=a, player=p))
+        if before.phase.name == "SETUP_SETTLEMENT":  # The second one brings the first cards.
+            for tile in before.board.vertex_tiles[a]:
+                resource = before.board.resources[tile]
+                if resource >= 0 and paid[resource] > 0:
+                    events.append(dict(kind="production", tile=tile, player=p, resource=resource, count=1))
+                    paid[resource] -= 1
+    elif kind.name == "BUY_DEV":
+        events.append(dict(kind="buy", player=p))
+    elif kind.name == "DISCARD":  # Which card it was stays hidden.
+        events.append(dict(kind="discard", player=p))
     elif kind.name == "MOVE_ROBBER":
         events.append(dict(kind="robber", origin=before.robber, tile=a))
         if b >= 0:
             events.append(dict(kind="steal", source=b, player=p, count=1))
+    elif kind.name.startswith("PLAY_"):
+        events.append(dict(kind="play", card=PLAYED.index(kind.name[5:]), player=p))
+    if kind.name == "PLAY_YEAR_OF_PLENTY":
+        events += [dict(kind="gain", player=p, resource=r, count=n) for r, n in enumerate(paid) if n > 0]
     elif kind.name == "PLAY_MONOPOLY":
         for source, (old, new) in enumerate(zip(before.resource_counts, after.resource_counts)):
             if old > new:

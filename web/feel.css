@@ -220,38 +220,188 @@ dialog.paper:has(.recap-heading) {
   .recap-grid .moment {
     min-height: 44px;
   }
-  .playfield .flight {
-    width: 42px;
-    height: 30px;
-    margin: -15px -21px;
-    font-size: 0.875rem;
-    gap: 2px;
-  }
 }
-.flight {
+/* What animateTurn puts over the table for the length of one move. */
+.flight,
+.gain-tag,
+.ring,
+.move-caption,
+.dice-stage,
+.trade-stage,
+.dev-stage {
   position: fixed;
-  opacity: 0;
   pointer-events: none;
   z-index: 8;
+  will-change: transform, opacity;
+}
+.flight {
   display: flex;
+  flex-direction: column;
   justify-content: center;
-  gap: 4px;
   align-items: center;
-  font-size: 1.0rem;
-  font-weight: 950;
-  width: 50px;
-  height: 36px;
-  margin: -18px -25px;
+  gap: 4px;
+  width: 54px;
+  height: 74px;
   border: 3px solid;
-  border-radius: 9px;
+  border-radius: 10px;
+  font-size: 1.75rem;
+  font-weight: 950;
+  line-height: 1;
   box-shadow:
-    inset 0 0 0 1px #fff9,
+    inset 0 0 0 2px #fff9,
     0 0 0 1px #102d47,
-    1px 5px 8px #061c3470;
+    0 9px 18px #061c3480;
+}
+.flight svg {
+  width: 30px;
+  height: 30px;
+}
+.flight .amount {
+  font-size: 1.125rem;
 }
 .flight.concealed {
   background: #153448;
+  color: #ffda8d;
+}
+.gain-tag {
+  color: #ffe08f;
+  font: 950 1.75rem var(--display);
+  text-shadow:
+    0 0 4px #04182a,
+    0 2px 3px #04182a,
+    0 0 10px #04182a;
+}
+.ring {
+  width: 62px;
+  height: 62px;
+  border: 5px solid;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fffaf0,
+    inset 0 0 0 2px #fffaf0;
+}
+.move-caption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(92vw, 560px);
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #153448;
+  font-size: 1.125rem;
+  font-weight: 900;
+  line-height: 1.25;
+  box-shadow: 0 6px 20px #04182a80;
+}
+.move-caption .dot,
+.trader .dot {
+  width: 16px;
+  height: 16px;
+}
+.dice-stage {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  padding: 26px 34px;
+  border-radius: 28px;
+  background: #072a40e6;
+  box-shadow: 0 14px 40px #04182a90;
+}
+.cubes {
+  display: flex;
+  gap: 22px;
+  perspective: 900px;
+}
+.cube {
+  position: relative;
+  width: var(--die);
+  height: var(--die);
+  transform-style: preserve-3d;
+}
+.face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  padding: 13%;
+  border-radius: 16%;
+  background: linear-gradient(145deg, #fffdf4, #f0e0b8);
+  box-shadow: inset 0 0 0 2px #d9c08a;
+}
+.pip {
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #183548;
+}
+.dice-stage .total {
+  min-width: 1.15em;
+  text-align: center;
+  color: var(--gold);
+  font: 800 calc(var(--die) * 1.15) / 1 var(--display);
+}
+.dice-stage .total.seven {
+  color: #ff9d85;
+}
+.trade-stage {
+  display: grid;
+  grid-template-columns: 130px 130px;
+  gap: 36px 16px;
+  justify-items: center;
+  padding: 20px 24px 56px;
+  border-radius: 24px;
+  background: #072a40f0;
   color: white;
+  box-shadow: 0 14px 40px #04182a90;
+}
+.trade-stage .flight {
+  position: static;
+  width: 62px;
+  height: 84px;
+}
+.trader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 130px;
+  font-weight: 900;
+}
+.dev-stage {
+  display: grid;
+  place-items: center;
+  width: 170px;
+  height: 230px;
+  padding: 16px;
+  border: 7px solid;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #fffaf0, #f3dfae);
+  color: #153448;
+  font: 750 1.75rem/1.15 var(--display);
+  text-align: center;
+  box-shadow: 0 16px 44px #04182aa0;
+}
+@media (max-width: 720px) {
+  .flight {
+    width: 42px;
+    height: 58px;
+    font-size: 1.25rem;
+  }
+  .flight svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dice-stage {
+    gap: 18px;
+    padding: 18px 22px;
+  }
+  .move-caption {
+    font-size: 0.9375rem;
+    padding: 8px 14px;
+  }
 }
 
 .decisions {

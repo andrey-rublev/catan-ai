@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Boxes, Layers, Route, ScrollText, Shield, UsersRound } from 'lucide-react'
-import { colors, label, levels, names, type Frame } from './types'
+import { colors, label, levels, logText, names, type Frame } from './types'
 import { Modal } from './Modal'
 
 export function Players({ s }: { s: Frame }) {
@@ -86,9 +86,7 @@ export function Journal({ s }: { s: Pick<Frame, 'log' | 'rev' | 'player' | 'seat
               <i className="dot" style={{ background: colors[s.colors[i]] }} />
               <span>
                 <b>{label(s, i)}</b>{' '}
-                {text.replace(/seat (\d+)/g, (_, seat) =>
-                  Number(seat) - 1 === s.player ? 'you' : label(s, Number(seat) - 1),
-                )}
+                {logText(s, text)}
               </span>
             </li>
           ))}

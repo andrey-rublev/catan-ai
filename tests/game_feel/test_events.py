@@ -26,6 +26,24 @@ def test_production_capped_by_actual_bank_payout() -> None:
     assert payout["player"] == 0 and payout["tile"] in state.board.vertex_tiles[1]
 
 
+def test_first_cards_come_from_the_second_settlement() -> None:
+    game, paid = Game.new(3, 5), {}
+    while game.state.phase.name.startswith("SETUP"):
+        move = game.legal_actions()[0]
+        p = game.current_player
+        before = game.state.public_view(p)
+        game.step(move)
+        after = game.state.public_view(p)
+        events = turn_events(move, before, after)
+        assert events[0]["kind"] == "build"
+        for event in events[1:]:
+            assert event["kind"] == "production" and event["player"] == p
+            assert before.board.resources[event["tile"]] == event["resource"]
+            paid[p] = paid.get(p, 0) + event["count"]
+        assert sum(e["count"] for e in events[1:]) == after.resource_counts[p] - before.resource_counts[p]
+    assert len(paid) == 3
+
+
 def test_effects_and_recap(tmp_path: Path) -> None:
     room = Room(Config(seed=1729, seats=["army", "port", "road", "city"]), "A1234567", 42)
     observed = set()
@@ -70,12 +88,22 @@ def test_effects_and_recap(tmp_path: Path) -> None:
                 state["resource_counts"][p] - before["resource_counts"][p])
             observed.add(kind.name)
         elif kind.name.startswith("BUILD_"):
-            assert events == [{"kind": "build", "piece": kind.name[6:].lower(), "site": a, "player": p}]
+            assert events[0] == {"kind": "build", "piece": kind.name[6:].lower(), "site": a, "player": p}
+            assert len(events) == 1 or before["phase"] == "SETUP_SETTLEMENT"
             observed.add(events[0]["piece"])
+        elif kind.name == "BUY_DEV":
+            assert events == [{"kind": "buy", "player": p}]
+        elif kind.name == "DISCARD":
+            assert events == [{"kind": "discard", "player": p}]
+        elif kind.name.startswith("PLAY_"):
+            assert events[0]["kind"] == "play" and events[0]["player"] == p
+            got = sum(e["count"] for e in events[1:])
+            assert got == state["resource_counts"][p] - before["resource_counts"][p]
+            observed.add("play")
         for title in ("largest_army", "longest_road"):
             if state[title] != before[title]:
                 awards.append(dict(move=state["rev"], title=title, holder=state[title]))
-    assert observed == {"production", "steal", "TRADE", "CONFIRM", "road", "city", "settlement"}
+    assert observed == {"production", "steal", "TRADE", "CONFIRM", "road", "city", "settlement", "play"}
     replay, _ = capture(room)
     replay.save(tmp_path, room.code)
     with TestClient(create_app(games=tmp_path)) as client:

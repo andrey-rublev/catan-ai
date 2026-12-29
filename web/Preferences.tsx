@@ -108,7 +108,10 @@ export function PreferencesDialog({
             <option value="off">Off</option>
           </select>
         </label>
-        <small>Reduced motion turns animations off until you choose a speed.</small>
+        <small>
+          The AI move speed also sets how long its moves are shown. Reduced motion turns animations off
+          until you choose a speed.
+        </small>
         <button
           className="toggle"
           role="switch"

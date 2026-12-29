@@ -33,6 +33,8 @@ import { Modal, Announcer } from './Modal'
 import { Trade, TradeReply, cardName } from './Trade'
 import {
   colors,
+  dicePips,
+  diceValues,
   label,
   names,
   resources,
@@ -132,7 +134,7 @@ export function Table({
   const hot = keys.length > 1
   const [token, setToken] = useState(keys[0])
   const [ready, setReady] = useState(!hot)
-  const { state, receive, reset } = usePlayback(prefs.motion, token)
+  const { state, busy, receive, reset } = usePlayback(prefs.motion, token)
   const [status, setStatus] = useState('Connecting…'),
     [error, setError] = useState('')
   const [invite, setInvite] = useState(
@@ -170,6 +172,7 @@ export function Table({
           hot &&
           local.includes(frame.current_player) &&
           frame.current_player !== frame.player &&
+          !frame.forced &&
           frame.phase !== 'OVER'
         )
           setReady(false)
@@ -218,7 +221,7 @@ export function Table({
       </main>
     )
   const next = state.current_player
-  const waiting = hot && !local.includes(next)
+  const waiting = hot && (!local.includes(next) || !!state.forced)
   const revealed = !hot || (ready && state.player === next)
   return (
     <>
@@ -235,6 +238,7 @@ export function Table({
           open={open}
           s={hot && (waiting || state.scores) ? { ...state, player: null, actions: [] } : state}
           shared={hot}
+          busy={busy}
           send={send}
           exit={exit}
           again={setup && ((sameIsland) => again(setup, sameIsland))}
@@ -302,12 +306,11 @@ function ResourceSymbol({ id }: { id: number }) {
 }
 
 function Die({ value }: { value: number }) {
-  const pips = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]]
   return (
     <span aria-hidden="true">
       <svg width="30" height="30" viewBox="0 0 30 30">
         <rect width="30" height="30" rx="6" fill="#fff6db" />
-        {pips[value - 1].map((i) => (
+        {dicePips[value - 1].map((i) => (
           <circle
             key={i}
             cx={7 + (i % 3) * 8}
@@ -324,13 +327,12 @@ function Die({ value }: { value: number }) {
 function Roll({ s }: { s: Frame }) {
   if (!s.roll) return null
   const { rev, total, gains } = s.roll
-  const lo = Math.max(total - 6, 1),
-    a = lo + (rev % (Math.min(6, total - 1) - lo + 1))
+  const [a, b] = diceValues(s.roll)
   return (
     <div className="roll" key={rev}>
       <div className="dice" role="img" aria-label={'Last roll ' + total}>
         <Die value={a} />
-        <Die value={total - a} />
+        <Die value={b} />
       </div>
       <strong>{total}</strong>
       <div className="gains" role="group" aria-label="Cards gained">
@@ -570,6 +572,7 @@ export function Game({
   game = '',
   guide,
   shared = false,
+  busy = false,
   token = '',
   reviewTokens,
   coach = false,
@@ -595,6 +598,8 @@ export function Game({
   game?: string
   guide?: Guide
   shared?: boolean
+  /** The last move is still being shown, so don't cover it with a question. */
+  busy?: boolean
   token?: string
   reviewTokens?: Session['tokens']
   dismissCoach?: () => void
@@ -607,7 +612,7 @@ export function Game({
     [choices, setChoices] = useState<Move[]>([])
   const current = s.player === s.current_player,
     watch = s.player === null
-  const active = coach && current && !s.scores
+  const active = coach && current && !s.scores && !s.forced
   const advice = useCoach(game, token, s.rev, active)
   const [pick, setPick] = useState({ rev: -1, i: 0 })
   const selected = pick.rev === s.rev ? pick.i : 0
@@ -1007,7 +1012,7 @@ export function Game({
           }}
         />
       )}
-      {current && s.offer && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
+      {current && s.offer && !s.forced && !busy && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
       {panel && !(current && (s.offer || s.phase === 'DISCARD')) && (!s.scores || puzzle) && (
         <Modal title={panel} close={() => setPanel('')}>
           {panel === 'Build' ? (
@@ -1022,7 +1027,7 @@ export function Game({
           )}
         </Modal>
       )}
-      {current && s.phase === 'DISCARD' && (
+      {current && s.phase === 'DISCARD' && !busy && (
         <Choices key={s.rev} tips={tips} s={s} moves={s.actions} act={act} />
       )}
       {!!choices.length && (
