@@ -1,6 +1,6 @@
-# Tidehold turn playback and game recap
+# Catan AI turn playback and game recap
 
-Run these commands at the repository root after [installing Tidehold](ui.md).
+Run these commands at the repository root after [installing Catan AI](ui.md).
 
 ```powershell
 npm.cmd --prefix web run build

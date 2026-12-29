@@ -1,10 +1,10 @@
-# Tidehold for Windows
+# Catan AI for Windows
 
 ## Give someone the game
 
-Zip the entire `dist/Tidehold` folder and send it to the player. To play, extract the ZIP and double-click **Tidehold.exe**. Leave the console open while playing. The launcher serves the table at [127.0.0.1:8000](http://127.0.0.1:8000/) and opens the default browser once ready. Press Ctrl+C in the console to quit. The folder includes Python, the web bundle and Hard AI. Players need a browser and a free local port 8000. They need no Python installation, torch, Node, account or internet connection.
+Zip the entire `dist/Catan AI` folder and send it to the player. To play, extract the ZIP and double-click **Catan AI.exe**. Leave the console open while playing. The launcher serves the table at [127.0.0.1:8000](http://127.0.0.1:8000/) and opens the default browser once ready. Press Ctrl+C in the console to quit. The folder includes Python, the web bundle and Hard AI. Players need a browser and a free local port 8000. They need no Python installation, torch, Node, account or internet connection.
 
-Use the browser's **Install Tidehold** option after the first visit. The shortcut opens the local address. If the server is stopped, open Tidehold.exe and follow **Try again**. Only recovery instructions and artwork enter the service worker cache. Games require a running server. Finished games and profile data stay under `%LOCALAPPDATA%\Tidehold\runs\games`. Active games are in memory unless you set `TIDEHOLD_SAVES` to a private folder. The separate online bridge is excluded from the Windows app.
+Use the browser's **Install Catan AI** option after the first visit. The shortcut opens the local address. If the server is stopped, open Catan AI.exe and follow **Try again**. Only recovery instructions and artwork enter the service worker cache. Games require a running server. Finished games and profile data stay under `%LOCALAPPDATA%\Tidehold\runs\games`. Active games are in memory unless you set `TIDEHOLD_SAVES` to a private folder. The separate online bridge is excluded from the Windows app.
 
 ## Build or export
 

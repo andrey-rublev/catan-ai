@@ -1,4 +1,4 @@
-﻿# Tidehold
+﻿# Catan AI
 
 The FastAPI server hosts a React and SVG island game for two to four seats. Run commands from the repository root in PowerShell with Python 3.11+ and Node 24.
 

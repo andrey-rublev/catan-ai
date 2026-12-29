@@ -1,4 +1,4 @@
-"""Local-only routes for Tidehold's private player panel."""
+"""Local-only routes for Catan AI's private player panel."""
 import asyncio
 import re
 from contextlib import asynccontextmanager
@@ -20,7 +20,7 @@ def local(request: Request) -> None:
             or not re.fullmatch(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", host)
             or origin and origin != f"{request.url.scheme}://{host}"
             or request.headers.get("x-tidehold") != "bridge"):
-        raise HTTPException(403, "Use the local Tidehold panel")
+        raise HTTPException(403, "Use the local Catan AI panel")
 
 
 def routes(dist: Path) -> APIRouter:

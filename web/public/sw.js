@@ -1,5 +1,5 @@
 // Keep only public artwork and recovery instructions. Games always need the server.
-const cacheName = 'tidehold-offline-v1'
+const cacheName = 'tidehold-offline-v2'
 const assets = ['/offline.html', '/beacon.svg', '/sea.svg', '/crest.svg']
 
 self.addEventListener('install', (event) => {

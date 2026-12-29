@@ -1,4 +1,4 @@
-﻿"""Tidehold game server."""
+﻿"""Catan AI game server."""
 
 import os
 

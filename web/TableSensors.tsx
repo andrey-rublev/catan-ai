@@ -473,7 +473,7 @@ export function SenseDialog({
     <Modal title="Camera and microphone" close={close}>
       <div className="grid gap-4">
         <p>
-          Pictures and sound go only to the computer that runs Tidehold and are
+          Pictures and sound go only to the computer that runs Catan AI and are
           used on the spot. Nothing is saved unless you turn that on below.
         </p>
         {!secure() && <Insecure />}

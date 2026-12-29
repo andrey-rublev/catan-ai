@@ -1,4 +1,4 @@
-"""Best moves and win chances for the advised seat, from Tidehold's own AI.
+"""Best moves and win chances for the advised seat, from Catan AI's own AI.
 
 Only the seat's ``PublicView`` and the tracker's belief reach the model. Nothing else about rivals exists here.
 """

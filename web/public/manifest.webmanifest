@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Tidehold - Island Strategy",
-  "short_name": "Tidehold",
+  "name": "Catan AI",
+  "short_name": "Catan AI",
   "description": "Play a local island strategy game with friends or AI.",
   "start_url": "/",
   "scope": "/",

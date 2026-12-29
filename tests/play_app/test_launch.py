@@ -43,7 +43,7 @@ def test_open_when_ready(monkeypatch: pytest.MonkeyPatch) -> None:
             assert server.started and url == "http://127.0.0.1:8000/"
             port = server.servers[0].sockets[0].getsockname()[1]
             with urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
-                assert b"Tidehold" in response.read()
+                assert b"Catan AI" in response.read()
             opened.append(url)
         finally:
             server.should_exit = True

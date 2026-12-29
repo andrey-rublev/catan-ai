@@ -1,4 +1,4 @@
-# Tidehold
+# Catan AI
 
 An original island-settling board game for two to four players, with a fast rules engine, a browser app and an AI that learned to play it from its own games.
 The rules follow the standard base game of the Catan family. The code, artwork and wording are this project's own, and it is not affiliated with Catan.
@@ -23,10 +23,10 @@ Everything else works. For Hard, put a trusted `best.pt` in `checkpoints/v11a-of
 `.venv\Scripts\python.exe -m pip install -e ".[rl]"`. Hard needs all four seats. Expert plays from the same network and has the same needs.
 With Visual Studio's C++ tools, `.venv\Scripts\python.exe -m catan.rl.native` makes both think two to four times as fast. Both need it to search for their own trade offers; without it, Hard makes simpler offers and Expert plays as Hard.
 
-On Windows, `.venv\Scripts\python.exe -m catan.desktop --shortcut` puts Tidehold on the desktop and in the Start menu, [in a window of its own](docs/desktop_app.md).
+On Windows, `.venv\Scripts\python.exe -m catan.desktop --shortcut` puts Catan AI on the desktop and in the Start menu, [in a window of its own](docs/desktop_app.md).
 
 A build for Windows that needs neither Python nor Node, with Hard included, can be made on a computer that has the network: see
-[Tidehold for Windows](docs/portable_app.md).
+[Catan AI for Windows](docs/portable_app.md).
 
 ## What is in the app
 
@@ -80,5 +80,5 @@ Tests that need a trained network or a browser are skipped without one. For the 
 | `catan/rl/` | Network, self-play training, search and match gates | [Training](docs/rl.md) |
 | `catan/server/` | Local server, coach, replays and puzzles | [Server and app](docs/ui.md) |
 | `web/` | The React app | [Playing locally](docs/play_app.md) |
-| `packaging/` | The Windows build | [Tidehold for Windows](docs/portable_app.md) |
+| `packaging/` | The Windows build | [Catan AI for Windows](docs/portable_app.md) |
 | `docs/` | One page per piece of work, including the experiments that failed | |

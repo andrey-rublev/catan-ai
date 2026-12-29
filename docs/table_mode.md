@@ -1,6 +1,6 @@
 # Table mode
 
-Tidehold follows a real, physical game and advises one player. Open it from the link under **Start game**, or at `/table`.
+Catan AI follows a real, physical game and advises one player. Open it from the link under **Start game**, or at `/table`.
 
 "Physical input like a chess engine" is read here as manual input, the way a chess analysis board works: enter a position or
 each move by hand and get the best move and the win chances. Camera and microphone only save taps. Everything they do can be
@@ -60,7 +60,7 @@ fill in the start, check it and fix what is wrong, then choose **Manual** and ta
   the camera waits for the piece, then it lists it as missing.
 - **Taking a move back by hand** while its piece still stands on the table: the camera leaves it alone for a minute, then asks.
 - The camera and microphone buttons beside the switch work one by one. Turning the last one off means Manual.
-- Consent is asked once per game and is remembered when Tidehold restarts. A restarted table always opens in Manual.
+- Consent is asked once per game and is remembered when Catan AI restarts. A restarted table always opens in Manual.
 - A new table opens in Automatic only if the live camera filled in the start and the switch still stands there. After a photo
   file it opens in Manual.
 
@@ -69,19 +69,19 @@ fill in the start, check it and fix what is wrong, then choose **Manual** and ta
 A red label stays on screen while either is on, with a button that turns everything off. **Everyone at the table should agree
 first**, and Automatic stays locked until somebody confirms that. The gear beside the switch has the settings.
 
-- Pictures and sound go to the computer that runs Tidehold, are used on the spot and are not saved. A switch saves them in
+- Pictures and sound go to the computer that runs Catan AI, are used on the spot and are not saved. A switch saves them in
   `runs/table/media`, and the label then says so. Without that switch, heard words are left out of the saved game too.
 - Put the camera where it sees all 19 tiles, from above at an angle steeper than about 40 degrees, and leave it there.
 - What is clear and allowed by the rules is recorded. What is doubtful becomes one question. Impossible things are dropped.
 - Hearing "eight" and seeing dice that show eight support each other. If they disagree, the dice win or you are asked.
 - Whoever has the turn counts as the speaker, or tap a name. Voices are not identified.
 
-**Phones.** Browsers allow a live camera and microphone only on `localhost` or a secure (https) page. Tidehold listens on
+**Phones.** Browsers allow a live camera and microphone only on `localhost` or a secure (https) page. Catan AI listens on
 this computer only, and that should stay so. Three ways that keep it so:
 
 - Use the laptop at the table with its webcam or a USB camera.
 - Put a private https address in front of it with a tool you trust. With Tailscale on both devices that is
-  `tailscale serve 8000`. This was not tried here. Everyone who can reach that address can also open the rest of Tidehold.
+  `tailscale serve 8000`. This was not tried here. Everyone who can reach that address can also open the rest of Catan AI.
 - Single photos work without https: *Read a photo* uses the phone's own camera app.
 
 ## How well it works

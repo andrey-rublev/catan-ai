@@ -195,7 +195,7 @@ export function TableSetup({
   useEffect(() => {
     example().catch(() =>
       setError(
-        'Tidehold does not answer. Is it still running on the computer?',
+        'Catan AI does not answer. Is it still running on the computer?',
       ),
     )
   }, [])
@@ -709,7 +709,7 @@ export function TableSetup({
               ))}
             </ul>
             <small>
-              Tidehold helps one player and only ever needs that player’s cards.
+              Catan AI helps one player and only ever needs that player’s cards.
               {count < 4 &&
                 ' Expert only plays four-player tables. Smaller ones get the Medium advisor, without win chances.'}
             </small>

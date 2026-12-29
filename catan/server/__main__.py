@@ -20,7 +20,7 @@ def prepare_web() -> None:
         return
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     if not npm:
-        raise SystemExit("Install Node.js with npm to build the Tidehold web app.")
+        raise SystemExit("Install Node.js with npm to build the Catan AI web app.")
     if not (web / "node_modules" / ".bin" / "vite").exists():
         subprocess.run([npm, "ci"], cwd=web, check=True)
     subprocess.run([npm, "run", "build"], cwd=web, check=True)
@@ -40,7 +40,7 @@ async def serve(launch: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Play Tidehold locally")
+    parser = argparse.ArgumentParser(description="Play Catan AI locally")
     parser.add_argument("--open", action="store_true", help="Build if needed and open the browser")
     args = parser.parse_args()
     if args.open:

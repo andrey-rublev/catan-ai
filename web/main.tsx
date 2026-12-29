@@ -543,7 +543,7 @@ function App() {
         <header>
           <div className="brand">
             <img src="/crest.svg" alt="" />
-            Tidehold
+            Catan AI
           </div>
           <div className="flex items-center gap-3">
             {!session && !replay && !puzzles && (

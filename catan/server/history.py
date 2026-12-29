@@ -279,7 +279,7 @@ def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
         # Send the validated snapshot without reopening the file during transfer.
         _, raw = await asyncio.to_thread(load, code)
         return Response(raw, media_type="application/json", headers={
-            "Content-Disposition": f'attachment; filename="Tidehold-{code}.json"',
+            "Content-Disposition": f'attachment; filename="Catan-AI-{code}.json"',
         })
 
     @api.get("/{code}")

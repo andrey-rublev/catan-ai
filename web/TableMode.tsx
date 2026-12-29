@@ -72,7 +72,7 @@ export function TableMode() {
   const [fresh, setFresh] = useState(false)
   const [saved, setSaved] = useState(savedTables)
   useEffect(() => {
-    document.title = 'Tidehold · Table'
+    document.title = 'Catan AI · Table'
     call<Ready>('/ready')
       .then(setReady)
       .catch(() => {})
@@ -87,9 +87,9 @@ export function TableMode() {
   return (
     <div className="min-h-dvh table-mode">
       <header>
-        <a className="brand" href="/" aria-label="Tidehold home">
+        <a className="brand" href="/" aria-label="Catan AI home">
           <img src="/crest.svg" alt="" />
-          Tidehold
+          Catan AI
         </a>
         <span>
           <span id="table-live" />
@@ -125,7 +125,7 @@ export function TableMode() {
         ) : (
           <section className="paper shelf" aria-label="Your tables">
             <h1>At the table</h1>
-            <p>Follow a real game on this screen and get Tidehold’s advice.</p>
+            <p>Follow a real game on this screen and get Catan AI’s advice.</p>
             <button className="primary" onClick={() => setFresh(true)}>
               Follow a new game
             </button>
@@ -262,7 +262,7 @@ function Play({
     return (
       <section className="paper shelf">
         <h1>This table is closed</h1>
-        <p>The computer that runs Tidehold no longer has it.</p>
+        <p>The computer that runs Catan AI no longer has it.</p>
         <button className="primary" onClick={() => (forget(table.id), lost())}>
           All tables
         </button>
@@ -1410,7 +1410,7 @@ function LinkDialog({ table, close }: { table: Key; close: () => void }) {
         {local ? (
           <p>
             This page only opens on this computer. To use a phone at the table,
-            start Tidehold for your home network as described in
+            start Catan AI for your home network as described in
             docs/table_mode.md, then open that address and come back here.
           </p>
         ) : (

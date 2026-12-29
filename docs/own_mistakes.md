@@ -21,7 +21,7 @@ The [habits](habits.md) cookie controls access. Both features use the same lock,
 
 ## Run and verify
 
-From the repository root with the existing Python and web dependencies installed, run the following commands and open [Tidehold](http://127.0.0.1:8000/).
+From the repository root with the existing Python and web dependencies installed, run the following commands and open [Catan AI](http://127.0.0.1:8000/).
 
 ```powershell
 $env:OPENBLAS_NUM_THREADS = '1'

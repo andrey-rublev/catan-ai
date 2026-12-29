@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Play Tidehold locally")
+    parser = argparse.ArgumentParser(description="Play Catan AI locally")
     parser.add_argument("--no-browser", action="store_true", help="Only start the local server")
     args = parser.parse_args()
 
@@ -19,7 +19,7 @@ def main() -> None:
         os.environ[name] = "1"
 
     from catan.server.__main__ import serve
-    print("Keep this window open to play. Press Ctrl+C to stop Tidehold.")
+    print("Keep this window open to play. Press Ctrl+C to stop Catan AI.")
     asyncio.run(serve(not args.no_browser))
 
 

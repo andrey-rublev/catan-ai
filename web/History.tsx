@@ -102,7 +102,7 @@ export function Library({ close, open }: { close: () => void; open: Open }) {
       if (!r.ok) throw Error()
       await show((await r.json()).id)
     } catch {
-      setError('Choose an exported Tidehold game in JSON format.')
+      setError('Choose an exported Catan AI game in JSON format.')
     }
   }
   return (

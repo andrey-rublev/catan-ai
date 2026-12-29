@@ -16,9 +16,9 @@ from catan import desktop
 
 @pytest.fixture
 def site():
-    """A program on one of the app's ports. It is Tidehold if its manifest says so."""
+    """A program on one of the app's ports. It is Catan AI if its manifest says so."""
     class Page(BaseHTTPRequestHandler):
-        body = b'{"short_name": "Tidehold"}'
+        body = b'{"short_name": "Catan AI"}'
 
         def do_GET(self) -> None:
             self.send_response(200)
@@ -35,13 +35,13 @@ def site():
     server.server_close()
 
 
-@pytest.mark.parametrize("body, found", [(b'{"short_name": "Tidehold"}', True), (b'{"short_name": "Other"}', False),
+@pytest.mark.parametrize("body, found", [(b'{"short_name": "Catan AI"}', True), (b'{"short_name": "Other"}', False),
                                          (b"[]", False), (b"<html>", False)])
-def test_finds_only_tidehold(site, monkeypatch, body, found):
+def test_finds_only_the_app(site, monkeypatch, body, found):
     page, port = site
     page.body = body
     monkeypatch.setattr(desktop, "PORTS", (port,))
-    assert desktop.find_tidehold() == (f"http://127.0.0.1:{port}/" if found else None)
+    assert desktop.find_app() == (f"http://127.0.0.1:{port}/" if found else None)
 
 
 def test_takes_the_next_port_if_one_is_used(monkeypatch):
@@ -115,10 +115,10 @@ def test_shortcuts_start_it_without_a_terminal(monkeypatch):
 
     def powershell(command, **_):
         ran.append(command[-1])
-        return subprocess.CompletedProcess(command, 0, "C:\\Desktop\\Tidehold.lnk\n", "")
+        return subprocess.CompletedProcess(command, 0, "C:\\Desktop\\Catan AI.lnk\n", "")
 
     monkeypatch.setattr(subprocess, "run", powershell)
-    assert desktop.make_shortcuts() == ["C:\\Desktop\\Tidehold.lnk"]
+    assert desktop.make_shortcuts() == ["C:\\Desktop\\Catan AI.lnk"]
     assert "pythonw.exe'" in ran[0] and "'-m catan.desktop'" in ran[0] and str(desktop.ICON) in ran[0]
 
 

@@ -222,7 +222,7 @@ export async function call<T>(
     cache: 'no-store',
   }).catch(() => {
     throw new Error(
-      'Tidehold does not answer. Is it still running on the computer?',
+      'Catan AI does not answer. Is it still running on the computer?',
     )
   })
   const data = await response.json().catch(() => ({}))

@@ -1,4 +1,4 @@
-"""Tidehold as a desktop app: a window of its own, with no terminal, tabs or address bar.
+"""Catan AI as a desktop app: a window of its own, with no terminal, tabs or address bar.
 
 The page is served from this computer to itself alone, and Edge (or Chrome) shows it as an app.
 Closing the window stops the server. Unfinished games are saved and can be continued.
@@ -32,15 +32,15 @@ START_S = 60.  # The most that the server or the first window may take.
 GONE_S = 2.  # How long the app lasts without a window.
 
 
-def find_tidehold() -> str | None:
-    """The address of a Tidehold that already runs on this computer."""
+def find_app() -> str | None:
+    """The address of an app that already runs on this computer."""
     for port in PORTS:
         url = f"http://127.0.0.1:{port}/"
         try:
             with socket.create_connection(("127.0.0.1", port), .3):
                 pass
             with urllib.request.urlopen(url + "manifest.webmanifest", timeout=3) as answer:
-                if json.loads(answer.read())["short_name"] == "Tidehold":
+                if json.loads(answer.read())["short_name"] == "Catan AI":
                     return url
         except (OSError, ValueError, KeyError, TypeError):
             continue
@@ -68,7 +68,7 @@ def find_browser() -> str:
                 return str(path)
     if found := shutil.which("msedge") or shutil.which("chrome"):
         return found
-    raise RuntimeError("Tidehold needs Microsoft Edge or Google Chrome to show its window.")
+    raise RuntimeError("Catan AI needs Microsoft Edge or Google Chrome to show its window.")
 
 
 def open_window(url: str) -> None:
@@ -132,7 +132,7 @@ def wait_until_closed(now=monotonic, pause=sleep) -> None:
             seen, last = True, now()
         elif now() - last > (GONE_S if seen else START_S):
             if not seen:
-                raise RuntimeError("The browser did not open a window for Tidehold.")
+                raise RuntimeError("The browser did not open a window for Catan AI.")
             return
         pause(.5)
 
@@ -146,11 +146,11 @@ def first_start() -> bool:
 
 
 def run() -> None:
-    first, url = first_start(), find_tidehold()
+    first, url = first_start(), find_app()
     deadline = monotonic() + START_S
     while not first and not url and monotonic() < deadline:  # A second double-click while the first one starts.
         sleep(.3)
-        url = find_tidehold()
+        url = find_app()
     if url:
         patience = monotonic() + 5
         while not first and not windows() and monotonic() < patience:  # Its window may be about to open.
@@ -189,14 +189,17 @@ def make_shortcuts() -> list[str]:
 
     script = f"""$ErrorActionPreference = 'Stop'
 foreach ($folder in 'Desktop', 'Programs') {{
-    $path = Join-Path ([Environment]::GetFolderPath($folder)) 'Tidehold.lnk'
+    $path = Join-Path ([Environment]::GetFolderPath($folder)) 'Catan AI.lnk'
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
     $link.TargetPath = {quoted(Path(sys.executable).with_name("pythonw.exe"))}
     $link.Arguments = '-m catan.desktop'
     $link.WorkingDirectory = {quoted(REPO)}
     $link.IconLocation = {quoted(f"{ICON},0")}
-    $link.Description = 'Play Tidehold against the Catan AI'
+    $link.Description = 'Play Catan against the AI'
     $link.Save()
+    # The app's earlier name. Only our own link goes.
+    $old = Join-Path ([Environment]::GetFolderPath($folder)) 'Tidehold.lnk'
+    if ((Test-Path $old) -and (New-Object -ComObject WScript.Shell).CreateShortcut($old).Arguments -eq '-m catan.desktop') {{ Remove-Item $old }}
     $path
 }}"""
     done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -207,7 +210,7 @@ foreach ($folder in 'Desktop', 'Programs') {{
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Open Tidehold in a window of its own")
+    parser = argparse.ArgumentParser(description="Open Catan AI in a window of its own")
     parser.add_argument("--shortcut", action="store_true", help="Put an icon on the desktop and in the Start menu")
     if parser.parse_args().shortcut:
         print("\n".join(make_shortcuts()))
@@ -219,7 +222,7 @@ def main() -> None:
     try:
         run()
     except Exception as error:
-        ctypes.WinDLL("user32").MessageBoxW(None, f"Tidehold could not open.\n\n{error}\n\nDetails: {LOG}", "Tidehold", 0x10)
+        ctypes.WinDLL("user32").MessageBoxW(None, f"Catan AI could not open.\n\n{error}\n\nDetails: {LOG}", "Catan AI", 0x10)
         raise
 
 

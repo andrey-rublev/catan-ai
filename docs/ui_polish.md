@@ -1,4 +1,4 @@
-# Tidehold UI polish
+# Catan AI UI polish
 
 ## Play locally
 
@@ -11,7 +11,7 @@ npm.cmd --prefix web run build
 .venv\Scripts\python.exe -m catan.server
 ```
 
-Open [Tidehold](http://localhost:8000). For Hard, install the RL extra as described in [the original UI guide](ui.md) and use four seats. Easy chooses random moves. Medium uses a strategy bot. Hard uses a trained model with search when the checkpoint supports it. The roster identifies models without search and any fallback to Medium. The only new server data is a per-seat flag for active search.
+Open [Catan AI](http://localhost:8000). For Hard, install the RL extra as described in [the original UI guide](ui.md) and use four seats. Easy chooses random moves. Medium uses a strategy bot. Hard uses a trained model with search when the checkpoint supports it. The roster identifies models without search and any fallback to Medium. The only new server data is a per-seat flag for active search.
 
 ## Review and changes
 

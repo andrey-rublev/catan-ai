@@ -191,7 +191,7 @@ export function Bridge() {
     }
   }
   useEffect(() => {
-    document.title = 'Player bridge · Tidehold'
+    document.title = 'Player bridge · Catan AI'
     void check()
     void refresh()
     const timer = setInterval(refresh, 850)
@@ -216,7 +216,7 @@ export function Bridge() {
       <header>
         <a href="/" className="brand">
           <img src="/crest.svg" alt="" />
-          Tidehold
+          Catan AI
         </a>
         <a className="glass bridge-back" href="/">
           <ArrowLeft size={17} />

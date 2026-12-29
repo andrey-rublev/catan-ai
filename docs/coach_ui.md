@@ -1,4 +1,4 @@
-# Tidehold coach and game history
+# Catan AI coach and game history
 
 Run from the project root with the repository virtual environment. Use the RL extra for neural play and analysis.
 
@@ -9,7 +9,7 @@ npm.cmd --prefix web run build
 .venv\Scripts\python.exe -m catan.server
 ```
 
-Open [Tidehold](http://localhost:8000). Choose **Meet the bots** for the difficulty ladder and five personalities. **Player trading** controls offers between players. Bank and harbor exchanges remain available.
+Open [Catan AI](http://localhost:8000). Choose **Meet the bots** for the difficulty ladder and five personalities. **Player trading** controls offers between players. Bank and harbor exchanges remain available.
 
 ## Learn while playing
 

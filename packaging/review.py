@@ -12,7 +12,7 @@ from urllib.request import urlopen
 from playwright.sync_api import Page, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "dist/Tidehold/Tidehold.exe"
+EXE = ROOT / "dist/Catan AI/Catan AI.exe"
 URL = "http://127.0.0.1:8000/"
 
 
@@ -29,12 +29,12 @@ def running() -> Iterator[None]:
                 while process.poll() is None and perf_counter() - start < 45:
                     try:
                         with urlopen(URL, timeout=.2) as response:
-                            assert b"Tidehold" in response.read()
+                            assert b"Catan AI" in response.read()
                         break
                     except OSError:
                         sleep(.02)
                 else:
-                    raise RuntimeError("Tidehold failed to start")
+                    raise RuntimeError("Catan AI failed to start")
                 print(f"Process launch to HTTP response: {perf_counter() - start:.2f} s", flush=True)
                 yield
             finally:

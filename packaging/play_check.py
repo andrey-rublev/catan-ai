@@ -24,16 +24,16 @@ def wait_ready(process: subprocess.Popen) -> float:
     while process.poll() is None and perf_counter() - start < 60:
         try:
             with urlopen(URL, timeout=1) as response:
-                if b"Tidehold" in response.read():
+                if b"Catan AI" in response.read():
                     return perf_counter() - start
         except OSError:
             sleep(.05)
-    raise RuntimeError("Tidehold failed to start")
+    raise RuntimeError("Catan AI failed to start")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, default=ROOT / "dist/Tidehold", help="Built app folder")
+    parser.add_argument("--app", type=Path, default=ROOT / "dist/Catan AI", help="Built app folder")
     parser.add_argument("--level", choices=("neural", "expert"), default="neural",
                         help="Opponents: neural is Hard")
     args = parser.parse_args()
@@ -45,7 +45,7 @@ def main() -> int:
         parser.error("port 8000 is already serving something")
 
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
-        app = Path(temp) / "My Games" / "Tidehold"
+        app = Path(temp) / "My Games" / "Catan AI"
         shutil.copytree(args.app, app)
         profile = Path(temp) / "profile"
         profile.mkdir()
@@ -54,7 +54,7 @@ def main() -> int:
                    TEMP=temp, TMP=temp)
         log = Path(temp) / "app.log"
         with log.open("wb") as output, subprocess.Popen(
-                [app / "Tidehold.exe", "--no-browser"], env=env, cwd=temp,
+                [app / "Catan AI.exe", "--no-browser"], env=env, cwd=temp,
                 stdout=output, stderr=subprocess.STDOUT) as process:
             try:
                 print(f"Ready in {wait_ready(process):.2f} s", flush=True)

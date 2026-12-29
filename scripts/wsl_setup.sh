@@ -21,4 +21,4 @@ pip=("$venv/bin/python" -m pip install)
 "${pip[@]}" -c "$pins" --index-url https://download.pytorch.org/whl/cpu torch
 "${pip[@]}" -c "$pins" -e '.[bridge]'
 bash scripts/wsl_screen.sh --check
-echo 'Ready. Refresh setup in Tidehold.'
+echo 'Ready. Refresh setup in Catan AI.'

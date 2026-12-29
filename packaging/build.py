@@ -1,4 +1,4 @@
-"""Build Tidehold with the repo venv. --dry-run only prints the input plan."""
+"""Build Catan AI with the repo venv. --dry-run only prints the input plan."""
 import argparse
 import json
 from pathlib import Path
@@ -48,8 +48,8 @@ def main() -> None:
         return
     if sys.platform != "win32":
         parser.error("Build the Windows distribution on Windows")
-    work = args.output_root.resolve() / "build/tidehold"
-    output = args.output_root.resolve() / "dist/Tidehold"
+    work = args.output_root.resolve() / "build/catan-ai"
+    output = args.output_root.resolve() / "dist/Catan AI"
     if not args.skip_install:
         run("npm.cmd", "--prefix", "web", "ci")
     run("npm.cmd", "--prefix", "web", "run", "build")
@@ -66,7 +66,7 @@ def main() -> None:
         options.extend(["--exclude-module", module])
     for module in NEGOTIATION:
         options.extend(["--hidden-import", module])
-    run(sys.executable, "-m", "PyInstaller", "--onedir", "--name", "Tidehold",
+    run(sys.executable, "-m", "PyInstaller", "--onedir", "--name", "Catan AI",
         "--workpath", str(work), "--specpath", str(work), "--distpath", str(output.parent),
         "--paths", str(ROOT), "--noupx", *options, "packaging/launch.py")
     size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())

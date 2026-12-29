@@ -1,4 +1,4 @@
-# Play Tidehold locally
+# Play Catan AI locally
 
 From the repository root, with the [project environment](ui.md) and Node 24 installed, run
 

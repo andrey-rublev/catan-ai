@@ -1,4 +1,4 @@
-# Tidehold puzzles
+# Catan AI puzzles
 
 Open **Puzzles** beside **New game** in the lobby. Choose **Play daily set** or a practice theme. Use the normal build buttons, trade sheet and island targets. Tab enters the island, arrows or Page Up and Page Down move between sites, and Enter or Space confirms. On a phone, tap a site and confirm with the gold button. A robber move can also prompt for a victim.
 

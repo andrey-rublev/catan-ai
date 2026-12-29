@@ -95,7 +95,7 @@ def test_archive_retries(tmp_path: Path, replay: Replay, client: TestClient) -> 
         response = client.get(URL + "/export")
     assert attempts == 2
     assert response.content == raw
-    assert f"Tidehold-{CODE}.json" in response.headers["content-disposition"]
+    assert f"Catan-AI-{CODE}.json" in response.headers["content-disposition"]
 
 
 @pytest.mark.parametrize("failure", [b"{", PermissionError()])
