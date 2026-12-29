@@ -70,7 +70,7 @@ import torch
 
 from catan.engine import Game, Phase, State, actions as A
 from catan.engine.board import GENERIC
-from common import MAX_TURNS, Island, brain, seatings, wilson
+from common import MAX_TURNS, Island, brain, fit_points, seatings, wilson
 from env.wrapper import EnvWrapper
 from game.enums import ActionTypes as T, BuildingType, DevelopmentCard as D, Resource
 from RL.models import utils as _utils
@@ -141,6 +141,7 @@ def position(g, me, island: Island) -> Game:
             last = g.initial_second_settlement_corners[me] if placed == 2 else next(iter(g.players[me].buildings))
             s.setup_vertex = island.vertex[int(last)]
         return Game(s)
+    fit_points(s, seat[me])  # a rival here may hold 10 points without having won
     s.setup_index, s.turn = 8, min(MAX_TURNS - 1, 1 + g.turn)
     s.dev_played = g.played_development_card_this_turn
     s.dice_roll = int(g.die_1 + g.die_2) if g.dice_rolled_this_turn else 0
@@ -187,11 +188,15 @@ class Ours:
         started = perf_counter()
         game = position(g, me, self.island)
         moves = game.legal_actions()
+        if not g.development_cards_pile:  # the deck may only hold cards that fit_points() put there
+            moves = [m for m in moves if m != A.BUY_DEV]
         self.compare(env, game.state, moves)
         if not moves and game.state.phase == Phase.FREE_ROAD:
             return move(T.PlaceRoad, edge=72)  # their move for "no road fits"
         choice = moves[0] if len(moves) == 1 else self.bot.act(game, moves)
         self.times.append(perf_counter() - started)
+        if choice == A.BUY_DEV and not g.development_cards_pile:  # a turn plan does not ask which moves are legal
+            choice = A.END_TURN
         if choice == A.END_TURN and playable:  # the turn's card is still free, so make a point count
             return move(T.PlayDevelopmentCard, card=D.VictoryPoint)
         return self.translate(g, choice)
@@ -330,11 +335,17 @@ def main() -> None:
             for seats in seatings(args.ours) if (args.seed + i, key(seats)) not in have]
     # Its search starts processes of its own, which a multiprocessing.Pool would forbid.
     with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn")) as pool:
-        for future in as_completed([pool.submit(play, j) for j in jobs]):
+        futures = {pool.submit(play, j): j for j in jobs}
+        for future in as_completed(futures):
+            if error := future.exception():  # keep the other games
+                print("A game stopped:", futures[future][:2], repr(error), flush=True)
+                continue
             rows.append(future.result())
             with path.open("a") as file:
                 file.write(json.dumps(rows[-1]) + "\n")
             print(len(rows), sum(r["won"] for r in rows), flush=True)
+    if not rows:
+        return
     wins, games = sum(r["won"] for r in rows), len(rows)
     print(json.dumps(dict(level=args.level, bot=args.bot, wins=wins, games=games, rate=wins / games, wilson=wilson(wins, games),
                           unfinished=sum(not r["finished"] for r in rows),

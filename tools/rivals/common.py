@@ -91,6 +91,24 @@ def brain(level: str, trades: bool = False, slot: int = 0):
     return bot
 
 
+def fit_points(state, me: int) -> None:
+    """Make room for every point card that seat ``me`` has not seen, where a rival may hold more than our rules allow.
+
+    Our engine ends the game at 10 points, so our AI never guesses that a rival holds enough to have won. Elsewhere a point card
+    may only count once it is played. Cards that rivals could not hold by our rules then move to the deck.
+    """
+    visible = state.public_view(me).visible_vp
+    room = {i: max(0, 9 - visible[i]) for i in range(4) if i != me}
+    short = 5 - state.dev_cards[me][4] - len(state.dev_deck) - sum(min(room[i], state.dev_cards[i][0]) for i in room)
+    for i in sorted(room, key=lambda i: room[i] - state.dev_cards[i][0]):
+        moved = min(short, state.dev_cards[i][0] - room[i])
+        if moved > 0:
+            state.dev_cards[i][0] -= moved
+            state.dev_deck += [0] * moved
+            short -= moved
+    state.dev_deck += [0] * max(0, short)
+
+
 def seatings(ours: int) -> list[tuple[int, ...]]:
     """Every way to seat this many of ours at a table of four."""
     return list(combinations(range(4), ours))
