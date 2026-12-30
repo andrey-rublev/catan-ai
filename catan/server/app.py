@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from catan.engine import Board
+from catan.engine import ISLANDS, make_board
 
 from . import game_review, habits, history, mistakes, openings, puzzle_api, table_api
 from .coach import advisor, suggest
@@ -85,8 +85,14 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         return models()
 
     @api.get("/api/board")
-    def preview(seed: int, separate_red: bool = True) -> dict:
-        return board_data(Board.generate(seed, separate_red=separate_red))
+    def preview(seed: int, separate_red: bool = True, island: str | None = None) -> dict:
+        if island is not None and island not in ISLANDS:
+            raise HTTPException(404, "Unknown island")
+        return board_data(make_board(island, seed, separate_red=separate_red))
+
+    @api.get("/api/islands")
+    def islands() -> list[dict]:
+        return [dict(id=name, title=island.title, about=island.about) for name, island in ISLANDS.items()]
 
     @api.post("/api/games")
     async def create(config: Config, request: Request, response: Response) -> dict:
@@ -169,7 +175,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
         path = room.config.checkpoint
 
         def compute() -> dict:
-            policy = advisor(view.num_players, view.player_trades, path)
+            policy = advisor(view.num_players, view.player_trades, path, view.board.name)
             return suggest(view, moves, policy)
 
         result = await asyncio.to_thread(compute)

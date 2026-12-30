@@ -85,6 +85,10 @@ function Help({ close, guide, lobby }: { close: () => void; guide?: Guide; lobby
           starting resources.
         </p>
         <p>
+          <b>Hidden land.</b> Some islands have clouds. The first road to reach a corner of a hidden tile
+          uncovers it, and whoever built the road takes one card of it.
+        </p>
+        <p>
           <b>Roll to produce.</b> Every matching tile pays nearby settlements one card and cities
           two. More dots mean better odds. Forests give wood, hills give brick, pastures give sheep,
           fields give wheat and mountains give ore.
@@ -148,6 +152,8 @@ function Lobby({
     [palette, setPalette] = useState(last.palette)
   const [seed, setSeed] = useState(() => String(island?.seed ?? randomSeed())),
     [touch, setTouch] = useState(island?.touch ?? last.touch)
+  const [map, setMap] = useState(island ? (island.map ?? '') : last.map)
+  const [maps, setMaps] = useState<{ id: string; title: string; about: string }[]>([])
   const [board, setBoard] = useState<BoardData>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
@@ -175,11 +181,28 @@ function Lobby({
     return () => stop.abort()
   }, [hard])
   useEffect(() => {
+    let live = true
+    fetch('/api/islands')
+      .then((r) => r.json())
+      .then((list: typeof maps) => {
+        if (!live) return
+        setMaps(list)
+        setMap((m) => (list.some((x) => x.id === m) ? m : ''))
+      })
+      .catch(() => live && setMap(''))
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => {
     const stop = new AbortController()
     setBoard(undefined)
     setError('')
     if (seed)
-      fetch('/api/board?seed=' + seed + '&separate_red=' + !touch, { signal: stop.signal })
+      fetch(
+        '/api/board?seed=' + seed + '&separate_red=' + !touch + (map ? '&island=' + map : ''),
+        { signal: stop.signal },
+      )
         .then((r) => r.json())
         .then((data) => {
           if (!stop.signal.aborted) setBoard(data)
@@ -188,7 +211,7 @@ function Lobby({
           if (!stop.signal.aborted) setError('The game server is unavailable.')
         })
     return () => stop.abort()
-  }, [seed, touch, retry])
+  }, [seed, touch, map, retry])
   function assign(i: number, role: string) {
     const next = [...roles],
       self = next.indexOf('you')
@@ -207,11 +230,12 @@ function Lobby({
         delay_ms: delay,
         seed: Number(seed),
         separate_red: !touch,
+        island: map || null,
         player_trades: trades,
         checkpoint: hard && model ? model : null,
       }
       const game = await post('games', setup)
-      saveLineup({ count, watch, roles, palette, touch, trades, model })
+      saveLineup({ count, watch, roles, palette, touch, trades, model, map })
       enter({ ...game, setup })
     } catch (e) {
       setError(String(e))
@@ -251,7 +275,9 @@ function Lobby({
           </button>
         </div>
         <Unfinished enter={enter} />
-        {island && Number(seed) === island.seed && touch === island.touch && (
+        {island && Number(seed) === island.seed &&
+          touch === island.touch &&
+          map === (island.map ?? '') && (
           <p className="muted mb-3" tabIndex={-1} ref={focus}>
             This is the island from your replay, with new dice and cards.
           </p>
@@ -373,7 +399,7 @@ function Lobby({
         </div>
         {hard && (
           <div className="grid gap-2 min-w-0">
-            {count === 4 && models.length > 0 && (
+            {!map && count === 4 && models.length > 0 && (
               <label>
                 Hard AI model
                 <select className="entry" value={model} onChange={(e) => setModel(e.target.value)}>
@@ -387,7 +413,9 @@ function Lobby({
               </label>
             )}
             <small>
-              {count !== 4
+              {map
+                ? 'Hard and Expert only know the standard island. Medium AI will play instead.'
+                : count !== 4
                 ? 'Hard and Expert need four seats. Medium AI will play instead.'
                 : !model && !models.some((p) => p.endsWith('/best.pt'))
                   ? 'Automatic uses portable Hard when available. Check Players for the active AI.'
@@ -396,6 +424,30 @@ function Lobby({
           </div>
         )}
         <div className="settings">
+          {maps.length > 0 && (
+            <div className="island-choice">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="island">Island</label>
+                <select
+                  id="island"
+                  className="entry"
+                  value={map}
+                  aria-describedby="about-island"
+                  onChange={(e) => setMap(e.target.value)}
+                >
+                  <option value="">Standard</option>
+                  {maps.map(({ id, title }) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {map && (
+                <small id="about-island">{maps.find(({ id }) => id === map)?.about}</small>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <label htmlFor="seed">Board seed</label>
             <div className="seed">

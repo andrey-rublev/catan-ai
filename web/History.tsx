@@ -19,6 +19,7 @@ export type Archive = Result & {
   board: BoardData
   seed: number
   separate_red: boolean
+  island?: string | null
   seats: string[]
   steps: Step[]
   recap?: Recap | null
@@ -424,7 +425,7 @@ export function Replay({
             {reusable(game.seed) && (
               <button
                 className="secondary grow"
-                onClick={() => play({ seed: game.seed, touch: !game.separate_red })}
+                onClick={() => play({ seed: game.seed, touch: !game.separate_red, map: game.island })}
               >
                 <Map size={16} />
                 Play this island

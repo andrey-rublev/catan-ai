@@ -10,6 +10,7 @@ const cue = {
   dice: 'dice',
   production: 'dice',
   build: 'build',
+  reveal: 'build',
   robber: 'robber',
   steal: 'robber',
   trade: 'trade',

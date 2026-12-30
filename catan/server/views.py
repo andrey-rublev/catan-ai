@@ -27,7 +27,7 @@ PRIVATE = ("resources", "dev_cards", "bought_this_turn", "my_vp")
 def board_data(board: Board) -> dict[str, Any]:
     return {k: getattr(board, k) for k in (
         "tile_xy", "vertex_xy", "edge_vertices", "harbor_edges", "harbors",
-        "resources", "numbers", "vertex_tiles",
+        "resources", "numbers", "vertex_tiles", "fog", "name",
     )}
 
 
@@ -53,6 +53,11 @@ def action_data(i: int, view: PublicView) -> dict[str, Any]:
     elif a >= 0:
         label += f" {RESOURCES[a]}" + (f" + {RESOURCES[b]}" if b >= 0 else "")
     return dict(id=i, kind=name, a=a, b=b, label=label)
+
+
+def found(before: PublicView, after: PublicView) -> list[int]:
+    """The hidden tiles that this move turned over."""
+    return [t for t in before.board.fog if t not in after.board.fog]
 
 
 def turn_events(move: int, before: PublicView, after: PublicView) -> list[dict[str, Any]]:
@@ -82,9 +87,17 @@ def turn_events(move: int, before: PublicView, after: PublicView) -> list[dict[s
                     paid[resource] -= count
     elif kind.name.startswith("BUILD_"):
         events.append(dict(kind="build", piece=kind.name[6:].lower(), site=a, player=p))
+        if kind.name == "BUILD_ROAD" and before.phase.name == "MAIN":
+            paid[0], paid[1] = paid[0] + 1, paid[1] + 1  # what the road cost
+        for tile in found(before, after):
+            resource = after.board.resources[tile]
+            events.append(dict(kind="reveal", tile=tile, resource=resource, number=after.board.numbers[tile]))
+            if kind.name == "BUILD_ROAD" and resource >= 0 and paid[resource] > 0:
+                events.append(dict(kind="production", tile=tile, player=p, resource=resource, count=1))
+                paid[resource] -= 1
         if before.phase.name == "SETUP_SETTLEMENT":  # The second one brings the first cards.
-            for tile in before.board.vertex_tiles[a]:
-                resource = before.board.resources[tile]
+            for tile in after.board.vertex_tiles[a]:
+                resource = after.board.resources[tile]
                 if resource >= 0 and paid[resource] > 0:
                     events.append(dict(kind="production", tile=tile, player=p, resource=resource, count=1))
                     paid[resource] -= 1
@@ -145,6 +158,9 @@ def describe(i: int, before: PublicView, after: PublicView) -> str:
         return "traded" + action_data(i, before)["label"][5:]
     if kind.name == "MOVE_ROBBER":
         return "moved the robber" + (f" and stole from seat {b+1}" if b >= 0 else "")
+    if kind.name == "BUILD_ROAD" and (tiles := found(before, after)):
+        land = [after.board.resources[t] for t in tiles]
+        return "built a road and found " + " and ".join(RESOURCES[r] if r >= 0 else "desert" for r in land)
     return {
         "ACCEPT": "accepted the offer", "DECLINE": "declined the offer",
         "CANCEL": "withdrew the offer",

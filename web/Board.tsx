@@ -24,11 +24,12 @@ function Token({ n }: { n: number }) {
   )
 }
 
-function Port({ a, b, r }: { a: XY; b: XY; r: number }) {
+/** On islands of other shapes a harbor can lie on a lake, so its sign points away from its own `land`. */
+function Port({ a, b, r, land = [0, 0] }: { a: XY; b: XY; r: number; land?: XY }) {
   const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const f = 1 + 49 / Math.hypot(x, y)
-  const hx = x * f,
-    hy = y * f
+  const f = 49 / Math.hypot(x - land[0], y - land[1])
+  const hx = x + (x - land[0]) * f,
+    hy = y + (y - land[1]) * f
   const name = r === 5 ? 'Any resource' : resources[r]
   const ratio = r === 5 ? '3:1' : '2:1'
   return (
@@ -70,6 +71,12 @@ function Port({ a, b, r }: { a: XY; b: XY; r: number }) {
       </g>
     </g>
   )
+}
+
+/** The only tile on this stretch of coast. */
+const landOf = (b: BoardData, edge: number) => {
+  const [u, v] = b.edge_vertices[edge]
+  return b.vertex_tiles[u].find((t) => b.vertex_tiles[v].includes(t))!
 }
 
 // Move in screen coordinates so keyboard navigation follows the hex layout.
@@ -122,7 +129,7 @@ type Props = {
   state?: Pick<
     Frame,
     'player' | 'seats' | 'colors' | 'owners' | 'roads' | 'buildings' | 'robber' | 'roll'
-  > & { people?: string[] }
+  > & { people?: string[]; fog?: number[] }
   moves?: Move[]
   choose?: (moves: Move[]) => void
 }
@@ -136,7 +143,9 @@ export function Board({
   selected = 0,
 }: Props) {
   const [focused, setFocused] = useState<number>()
-  const zoom = useBoardZoom()
+  const width = Math.ceil(Math.max(...b.tile_xy.map((xy) => point(xy)[0])) + 138)
+  const height = Math.ceil(Math.max(...b.tile_xy.map((xy) => point(xy)[1])) + 121)
+  const zoom = useBoardZoom(width, height)
   const spots = moves.filter(
     (m, i) =>
       m.kind.startsWith('BUILD_') ||
@@ -180,16 +189,21 @@ export function Board({
   const vertices = b.vertex_xy.map(point)
   const edges = b.edge_vertices.map(([u, v]) => [vertices[u], vertices[v]])
   const tiles = b.tile_xy.map(point)
-  const robber = s?.robber ?? b.resources.indexOf(-1)
+  const fog = new Set(s?.fog ?? b.fog)
+  const robber = s?.robber ?? b.resources.findIndex((r, t) => r < 0 && !fog.has(t))
   const [rx, ry] = tiles[robber]
   const offset = b.numbers[robber] ? 1 : 0
   const terrain = (t: number) =>
-    b.numbers[t] ? resources[b.resources[t]] + ' ' + b.numbers[t] : 'Desert'
+    fog.has(t)
+      ? 'Hidden land'
+      : b.numbers[t]
+        ? resources[b.resources[t]] + ' ' + b.numbers[t]
+        : 'Desert'
   const color = (p: number) => colors[s?.colors[p] ?? 0]
   return (
     <>
       <svg
-        {...(s ? zoom.handlers : { viewBox: '-360 -313 720 626' })}
+        {...(s ? zoom.handlers : { viewBox: [-width, -height, 2 * width, 2 * height].join(' ') })}
         className="island"
         textAnchor="middle"
         role="group"
@@ -229,13 +243,11 @@ export function Board({
             strokeWidth={[49, 30, 15, 12, 10][i]}
             transform={`translate(0 ${[0, 0, 7, 5, 0][i]})`}
           >
-            {tiles.map(([x, y], j) => (
-              <use key={j} x={x} y={y} href="#hex" />
-            ))}
+            {tiles.map(([x, y], j) => !fog.has(j) && <use key={j} x={x} y={y} href="#hex" />)}
           </g>
         ))}
         {tiles.map(([x, y], i) => {
-          const n = b.numbers[i],
+          const n = fog.has(i) ? 0 : b.numbers[i],
             title = `Tile ${i + 1}, ${terrain(i)}${robber === i ? ', robber' : ''}`
           const options = moves.filter((m) => onTile(m) && m.a === i)
           return (
@@ -248,7 +260,10 @@ export function Board({
                 : { role: 'img', 'aria-label': title })}
             >
               <title>{title}</title>
-              <use href={'#land' + (b.resources[i] < 0 ? 5 : b.resources[i])} />
+              <use
+                className={fog.has(i) ? 'cloud' : 'land'}
+                href={fog.has(i) ? '#cloud' : '#land' + (b.resources[i] < 0 ? 5 : b.resources[i])}
+              />
               {n > 0 && <Token n={n} />}
               {n > 0 && (
                 <g className="terrain-key" aria-hidden="true" pointerEvents="none">
@@ -304,7 +319,13 @@ export function Board({
           />
         )}
         {b.harbor_edges.map((e, i) => (
-          <Port key={e} a={edges[e][0]} b={edges[e][1]} r={b.harbors[i]} />
+          <Port
+            key={e}
+            a={edges[e][0]}
+            b={edges[e][1]}
+            r={b.harbors[i]}
+            land={b.name ? tiles[landOf(b, e)] : undefined}
+          />
         ))}
         {s &&
           edges.map(([[x, y], [u, v]], i) => {

@@ -21,6 +21,7 @@ Windows may warn that it doesn't recognise the installer, as it isn't signed: ch
 Open **Catan AI**, choose who sits at the table and press **Start game**. New to the game? **How to play** has the rules and a guided first game.
 
 - **Opponents** from Easy to Expert, and five styles with habits of their own. Friends can take a seat on the same screen.
+- **Other islands** with lakes, inner harbors and [hidden land to discover](docs/custom_maps.md), against the easier bots for now.
 - **Trades** with the bank, the harbors and the other players. The AIs make offers too, and you see the whole table while you decide.
 - **A coach** that suggests moves with your estimated chance to win, while you play.
 - **A recap** of every game: a win chance graph, the key moments, your costliest decisions and [how lucky the dice were](docs/dice_luck.md).

@@ -80,7 +80,8 @@ function Comparison({ game, item, close }: { game: Archive; item: Item; close: (
   )
 }
 
-const unavailable = 'Decision review needs four seats and a working Hard model.'
+const unavailable = 
+  'Decision review needs the standard island, four seats and a working Hard model.'
 
 function Decisions({ game, token }: { game: Archive; token: string }) {
   const practice = useContext(OpenMistakes)

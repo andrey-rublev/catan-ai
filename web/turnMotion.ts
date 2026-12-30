@@ -423,6 +423,40 @@ export function animateTurn(previous: Frame, s: Frame, duration: number): Animat
         )
         break
       }
+      case 'reveal': {
+        const tile = `[data-tile="${e.tile}"]`
+        const at = position(tile)
+        const [from, to] = [SINGLE.build - 260, SINGLE.build + 340]
+        const cloud = make('found')
+        const box = query(tile + ' .land')?.getBoundingClientRect()
+        cloud.innerHTML = '<svg viewBox="-55 -64 110 128"><use href="#cloud"/></svg>'
+        if (box) cloud.style.width = box.width + 'px'
+        show(cloud, at, 0, to, () =>
+          play(
+            cloud,
+            [
+              { transform: 'translate(-50%,-50%)', opacity: 1 },
+              { transform: 'translate(-50%,-50%)', opacity: 1, offset: from / to },
+              { transform: 'translate(-50%,-50%) scale(1.7)', opacity: 0 },
+            ],
+            0,
+            to,
+          ),
+        )
+        for (const part of [' .land', ' .number-token', ' .terrain-key'])
+          play(
+            query(tile + part),
+            [
+              { transform: 'scale(.4)', opacity: 0 },
+              { transform: 'scale(1.08)', opacity: 1, offset: 0.7 },
+              { transform: 'none', opacity: 1 },
+            ],
+            from,
+            to,
+          )
+        ring(at, '#eaf4f6', 0, from, to)
+        break
+      }
       case 'robber': {
         const [x, y, size] = pawn(s, e.origin)
         const [u, v, small] = pawn(s, e.tile)

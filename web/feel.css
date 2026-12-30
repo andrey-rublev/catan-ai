@@ -440,3 +440,18 @@ dialog .handoff {
   padding: 10px;
   box-shadow: none;
 }
+
+/* Islands of other shapes */
+.island-choice .entry {
+  width: auto;
+  min-width: 150px;
+}
+.island-choice small {
+  display: block;
+  margin-top: 6px;
+}
+.found {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+}

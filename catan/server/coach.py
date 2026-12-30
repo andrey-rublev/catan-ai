@@ -22,8 +22,8 @@ def _load(path: str | None, files: tuple[tuple[str, int], ...], trades: bool) ->
     return Policy("neural", path, trades=trades)
 
 
-def advisor(count: int, trades: bool, path: str | None = None) -> Policy:
-    if count == 4:
+def advisor(count: int, trades: bool, path: str | None = None, island: str | None = None) -> Policy:
+    if count == 4 and not island:
         # Preserve automatic selection on a failed load. Cache invalidation also
         # includes the manifest, which can change without changing any tensor.
         files = []
@@ -62,6 +62,8 @@ def reason(v: PublicView, move: int) -> str:
         return f"Convert spare {RESOURCES[a]} into {RESOURCES[b]} at your best bank rate."
     if k == "BUILD_ROAD":
         ends = v.board.edge_vertices[a]
+        if any(t in v.board.fog for u in ends for t in v.board.vertex_tiles[u]):
+            return "Uncover the hidden land here and take a card of it."
         tiles = sorted({v.board.numbers[t] for u in ends for t in v.board.vertex_tiles[u]} - {0})
         return ("Extend your route near " + ", ".join(map(str, tiles)) + "." if tiles
                 else "Extend your route along the coast.")

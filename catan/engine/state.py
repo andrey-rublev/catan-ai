@@ -7,7 +7,7 @@ from enum import IntEnum
 from random import Random
 from typing import NamedTuple
 
-from .board import DESERT, Board
+from .board import Board
 
 
 class Phase(IntEnum):
@@ -103,13 +103,15 @@ class State:
         self.bought_this_turn = [0] * 5
         self.dev_played = False
         self.knights = [0] * n
-        self.owners = [-1] * 54
-        self.buildings = [0] * 54
-        self.roads = [-1] * 72
+        self.owners = [-1] * len(board.vertex_xy)
+        self.buildings = [0] * len(board.vertex_xy)
+        self.roads = [-1] * len(board.edge_vertices)
         self.road_lengths = [0] * n
         self.longest_road: int | None = None
         self.largest_army: int | None = None
-        self.robber = board.resources.index(DESERT)
+        self.robber = board.first_robber()
+        # What lies under the clouds of maps.py. Never part of a public view.
+        self.hidden = board.hide(rng) if board.fog else {}
         self.pending_discards = [0] * n
         self.phase = Phase.SETUP_SETTLEMENT
         self.turn = self.turn_player = self.current_player = 0

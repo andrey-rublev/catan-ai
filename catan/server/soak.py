@@ -193,6 +193,7 @@ async def play(seed: int, directory: Path) -> Counter:
         replay = history.Replay.model_validate_json(replay.model_dump_json())
         assert replay.scores == final["scores"] and replay.winner == final["winner"]
         assert len(replay.steps) == rev + 1
+        final["fog"] = final["board"]["fog"]
         for key, value in replay.steps[-1].model_dump(exclude={"event", "chances", "coach"}).items():
             assert value == (list(final[key]) if isinstance(value, list) else final[key]), key
         stats["draw" if replay.winner is None else "win"] += 1

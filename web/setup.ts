@@ -9,6 +9,8 @@ export type Lineup = {
   touch: boolean
   trades: boolean
   model: string
+  /** The kind of island. Empty for the standard one. */
+  map: string
 }
 
 const KEY = 'tidehold:lineup'
@@ -21,10 +23,11 @@ const fresh: Lineup = {
   touch: false,
   trades: true,
   model: '',
+  map: '',
 }
 
 /** A finished game's island, to start another game on. */
-export type Island = { seed: number; touch: boolean }
+export type Island = { seed: number; touch: boolean; map?: string | null }
 
 /** Imported games can hold any whole number, but the lobby's seed field takes up to 12 digits. */
 export const reusable = (seed: number) => seed >= 0 && seed < 1e12
@@ -43,7 +46,8 @@ export function loadLineup(known: string[]): Lineup {
       people === (x.watch ? 0 : 1) &&
       (!x.watch || !x.roles.some((r) => r === 'local' || r === 'remote')) &&
       [...x.palette].sort().join() === '0,1,2,3' &&
-      typeof x.model === 'string'
+      typeof x.model === 'string' &&
+      typeof x.map === 'string'
     return usable ? x : fresh
   } catch {
     return fresh

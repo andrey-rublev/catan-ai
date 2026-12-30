@@ -14,7 +14,8 @@ from typing import Annotated, Callable, Iterator, Literal, TYPE_CHECKING, TypeVa
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from catan.engine import Board, Game, Phase, PublicView, State, TRADE_ACTION_SPACE_SIZE, decode
+from catan.engine import (ISLANDS, MAP_ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE, Game, Phase, PublicView, State,
+                          decode, make_board)
 
 from .coach import advisor, network, reason, suggest
 from .luck import dice_luck
@@ -50,7 +51,7 @@ class Record(BaseModel):
 
 
 class Tip(Record):
-    id: int = Field(ge=0, lt=TRADE_ACTION_SPACE_SIZE)
+    id: int = Field(ge=0, lt=MAP_ACTION_SPACE_SIZE)
     kind: Text
     label: Text
     reason: Text
@@ -75,10 +76,11 @@ class Step(Record):
     turn: int
     current_player: int
     phase: Text
-    owners: list[int] = Field(min_length=54, max_length=54)
-    buildings: list[int] = Field(min_length=54, max_length=54)
-    roads: list[int] = Field(min_length=72, max_length=72)
-    robber: int = Field(ge=0, lt=19)
+    owners: list[int]
+    buildings: list[int]
+    roads: list[int]
+    robber: int = Field(ge=0)
+    fog: list[int] = []
     visible_vp: list[int]
     dice_roll: int
     event: Text
@@ -112,6 +114,9 @@ class Replay(Record):
     date: Text
     seed: int
     separate_red: bool
+    island: str | None = None
+    # What was found under the clouds: tile, resource and number.
+    land: dict[int, tuple[Annotated[int, Field(ge=-1, le=4)], Annotated[int, Field(ge=0, le=12)]]] = {}
     player_trades: bool
     seats: list[Seat] = Field(min_length=2, max_length=4)
     colors: list[int]
@@ -127,6 +132,13 @@ class Replay(Record):
                 or self.winner is not None and self.winner not in range(n)
                 or self.steps[-1].phase != "OVER"):
             raise ValueError("Invalid result")
+        if self.island is not None and self.island not in ISLANDS:
+            raise ValueError("Unknown island")
+        board = make_board(self.island, 0)
+        hidden, sites, edges = set(board.fog), len(board.vertex_xy), len(board.edge_vertices)
+        moves = MAP_ACTION_SPACE_SIZE if self.island else TRADE_ACTION_SPACE_SIZE
+        if not set(self.land) <= hidden:
+            raise ValueError("Invalid land")
         if recap := self.recap:
             if (len(recap.earned) != n
                     or [sum(row.model_dump().values()) for row in recap.vp] != self.scores
@@ -137,6 +149,9 @@ class Replay(Record):
         for step in self.steps:
             if (step.phase not in Phase.__members__ or step.current_player not in range(n)
                     or len(step.visible_vp) != n
+                    or len(step.owners) != sites or len(step.buildings) != sites or len(step.roads) != edges
+                    or step.robber >= len(board.tile_xy) or not hidden - set(self.land) <= set(step.fog) <= hidden
+                    or step.coach is not None and any(tip.id >= moves for tip in step.coach.candidates)
                     or step.chances is not None and len(step.chances) != n
                     or any(p < -1 or p >= n for p in step.owners + step.roads)):
                 raise ValueError("Invalid step")
@@ -157,7 +172,7 @@ class Replay(Record):
 def initial_game(room: Room) -> Game:
     cfg = room.config
     n = len(cfg.seats)
-    return Game(State(Board.generate(cfg.seed, separate_red=cfg.separate_red),
+    return Game(State(make_board(cfg.island, cfg.seed, separate_red=cfg.separate_red),
                       n, Random(room.entropy), 500, player_trades=cfg.player_trades))
 
 
@@ -176,7 +191,7 @@ def capture(room: Room) -> tuple[Replay, list[Decision]]:
         v = views[game.current_player]
         steps.append(Step(turn=v.turn, current_player=v.current_player, phase=v.phase.name,
                           owners=list(v.owners), buildings=list(v.buildings), roads=list(v.roads),
-                          robber=v.robber, visible_vp=list(v.visible_vp), dice_roll=v.dice_roll,
+                          robber=v.robber, fog=list(v.board.fog), visible_vp=list(v.visible_vp), dice_roll=v.dice_roll,
                           event=event))
         if move is None:
             break
@@ -199,7 +214,9 @@ def capture(room: Room) -> tuple[Replay, list[Decision]]:
                              cards=view.my_vp - view.visible_vp[p],
                              longest_road=2 * (view.longest_road == p),
                              largest_army=2 * (view.largest_army == p)))
-    replay = Replay(date=datetime.now(timezone.utc).isoformat(), seed=cfg.seed,
+    last = views[0].board
+    land = {t: (last.resources[t], last.numbers[t]) for t in initial_game(room).state.board.fog if t not in last.fog}
+    replay = Replay(island=cfg.island, land=land, date=datetime.now(timezone.utc).isoformat(), seed=cfg.seed,
                     recap=Recap(vp=points, earned=earned, rolls=rolls, awards=awards),
                     seats=room.message(None)["seats"], colors=cfg.colors,
                     separate_red=cfg.separate_red, player_trades=cfg.player_trades,
@@ -209,7 +226,7 @@ def capture(room: Room) -> tuple[Replay, list[Decision]]:
 
 def analyze(replay: Replay, decisions: list[Decision], directory: Path, code: str, path: str | None) -> None:
     n = len(replay.seats)
-    policy = advisor(n, replay.player_trades, path)
+    policy = advisor(n, replay.player_trades, path, replay.island)
     if policy.kind == "neural":
         for start in range(0, len(decisions), 64):
             batch = [v for views, _, _ in decisions[start:start+64] for v in views]
@@ -286,7 +303,9 @@ def routes(directory: Path, pending: dict[str, asyncio.Task]) -> APIRouter:
     def read(code: str) -> dict:
         analyzing = code in pending
         data, _ = load(code)
-        board = Board.generate(data.seed, separate_red=data.separate_red)
+        board = make_board(data.island, data.seed, separate_red=data.separate_red)
+        if data.land:
+            board = board.reveal(data.land)
         return dict(**data.model_dump(), id=code, board=board_data(board), pending=analyzing,
                     luck=dice_luck(data.steps, board))
 

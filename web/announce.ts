@@ -34,6 +34,14 @@ export function describeMove(before: Frame, after: Frame) {
             '.',
         )
         break
+      case 'reveal':
+        lines.push(
+          'New land: ' +
+            (resources[event.resource] ?? 'desert').toLowerCase() +
+            (event.number ? ' ' + event.number : '') +
+            '.',
+        )
+        break
       case 'robber': {
         const { numbers, resources: land } = after.board
         lines.push(

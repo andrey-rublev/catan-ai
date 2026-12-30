@@ -175,6 +175,23 @@ export function Artwork() {
           <use href="#hex" stroke="#fff2b8" opacity=".65" strokeWidth="2" fill="none" />
         </g>
       ))}
+      <g id="cloud">
+        <path
+          fill="#7f9bab"
+          d="M-36 33a18 18 0 0 1-13-28 20 20 0 0 1 8-32 23 23 0 0 1 35-18 23 23 0 0 1 36 13 20 20 0 0 1 17 30 19 19 0 0 1-13 34 24 24 0 0 1-36 11 23 23 0 0 1-34-10Z"
+        />
+        <path
+          fill="#c3d3da"
+          d="M-36 28a18 18 0 0 1-13-27 20 20 0 0 1 8-31 23 23 0 0 1 35-17 23 23 0 0 1 36 13 20 20 0 0 1 17 29 19 19 0 0 1-13 33 24 24 0 0 1-36 10 23 23 0 0 1-34-10Z"
+        />
+        <path
+          stroke="#e6eff2"
+          strokeWidth="5"
+          strokeLinecap="round"
+          fill="none"
+          d="M-37-16a15 15 0 0 1 13-13M-15-34a17 17 0 0 1 23-1M-30 12a16 16 0 0 0 14 6M12 10a16 16 0 0 0 19-10"
+        />
+      </g>
       <g id="pawn">
         <path
           fill="#253346"

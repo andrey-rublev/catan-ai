@@ -58,7 +58,7 @@ def test_codec_and_invalid_moves():
         with pytest.raises(ValueError):
             decode(i)
     with pytest.raises(ValueError):
-        encode(Action(ActionType.BUILD_CITY, 54))
+        encode(Action(ActionType.BUILD_CITY, 160))
     for n in (1, 5):
         with pytest.raises(ValueError):
             Game.new(n)

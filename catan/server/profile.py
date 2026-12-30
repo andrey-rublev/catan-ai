@@ -19,7 +19,8 @@ def profile(directory: Path) -> dict:
     # Retain only result metadata while ordering the archive.
     results = {}
     for _, game in archives(directory):
-        if game.seats.count("human") != 1:
+        # The rating is about the standard island. The other maps have no Hard AI yet.
+        if game.seats.count("human") != 1 or game.island is not None:
             continue
         try:
             date = datetime.fromisoformat(game.date)

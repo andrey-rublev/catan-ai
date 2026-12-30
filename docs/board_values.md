@@ -89,3 +89,7 @@ The bar was 0.4 with the whole interval above zero, so it goes on.
 
 **One match decides**, as before: `tools/lesson_match.py --teacher`, one seat with these values against three of the next Hard, 40,000 games on fresh boards. PC queue job
 `catan-teacher-match`, results in `runs/teacher_match/result.json`.
+
+**Missed.** It won 10,112 of 40,000 games = 25.3% (95% 24.9 to 25.7), so an equal player is not ruled out. v12a-taught stays Hard. Two better teachers in a row judged
+positions better, and only the first won more games: with these games to learn from, teaching the same fast network has little left to give. Next come new games between four of the
+best Hards (`tools/strong_games.py`, PC queue job `catan-strong-games`).

@@ -8,6 +8,9 @@ export type BoardData = {
   resources: number[]
   numbers: number[]
   vertex_tiles: number[][]
+  /** Tiles that nobody has seen yet. Only islands with a name have any. */
+  fog?: number[]
+  name?: string
 }
 export type Move = { id: number; kind: string; a: number; b: number; label: string }
 /** What the server needs to open a table. */
@@ -18,6 +21,7 @@ export type Setup = {
   delay_ms: number
   seed: number
   separate_red: boolean
+  island?: string | null
   player_trades: boolean
   checkpoint: string | null
 }
@@ -32,6 +36,7 @@ export type TurnEvent =
   | { kind: 'dice'; total: number }
   | { kind: 'production'; tile: number; player: number; resource: number; count: number }
   | { kind: 'build'; piece: 'road' | 'settlement' | 'city'; site: number; player: number }
+  | { kind: 'reveal'; tile: number; resource: number; number: number }
   | { kind: 'robber'; origin: number; tile: number }
   | { kind: 'steal'; source: number; player: number; count: number }
   | { kind: 'trade'; player: number; partner: number | null; give: XY; take: XY }

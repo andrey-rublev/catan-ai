@@ -12,7 +12,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, model_validator
 
-from catan.engine import ActionType, Board, Game, State, decode
+from catan.engine import ISLANDS, ActionType, Game, State, decode, make_board
 
 from .history import _archive_io
 from .policies import Policy, Seat, TRAINED
@@ -30,6 +30,7 @@ class Config(BaseModel):
     remote: list[int] = []
     seed: int | None = None
     separate_red: bool = True
+    island: str | None = None
     delay_ms: int = Field(default=1100, ge=0, le=5000)
     checkpoint: str | None = None
     player_trades: bool = True
@@ -42,6 +43,8 @@ class Config(BaseModel):
             raise ValueError("A human host must keep a local seat")
         if sorted(self.colors) != list(range(4)):
             raise ValueError("Choose four unique colors")
+        if self.island is not None and self.island not in ISLANDS:
+            raise ValueError("Unknown island")
         return self
 
 
@@ -52,10 +55,12 @@ def _now() -> str:
 class Room:
     def __init__(self, config: Config, code: str, entropy: int):
         self.config, self.code, self.entropy = config, code, entropy
-        board = Board.generate(config.seed, separate_red=config.separate_red)
+        board = make_board(config.island, config.seed, separate_red=config.separate_red)
         self.game = Game(State(board, len(config.seats), Random(entropy), 500,
                                player_trades=config.player_trades))
-        self.policies = {i: Policy("heuristic" if k in TRAINED and len(config.seats) != 4 else k,
+        # The trained networks only know the standard island with four players.
+        untrained = config.island is not None or len(config.seats) != 4
+        self.policies = {i: Policy("heuristic" if k in TRAINED and untrained else k,
                                   config.checkpoint, trades=config.player_trades)
                          for i, k in enumerate(config.seats)
                          if k != "human"}
@@ -103,7 +108,8 @@ class Room:
         self.events = turn_events(move, before, after)
         self.log.append((seat, describe(move, before, after)))
         self.took_back = False
-        if earlier and self.game.current_player == seat and not self.game.is_over:
+        found = before.board is not after.board  # Land that was hidden can't be hidden again.
+        if earlier and not found and self.game.current_player == seat and not self.game.is_over:
             self.earlier.append(earlier)
         else:
             self.earlier.clear()

@@ -9,7 +9,7 @@ from stat import S_ISREG
 import sys
 from typing import Any, Literal
 
-from catan.engine import ACTION_SPACE_SIZE, Game, decode
+from catan.engine import Game, actions as A, decode
 from catan.rl.trader_install_config import HARD_ORDER
 
 CHECKPOINTS = (Path(__file__).resolve().parents[2] / "checkpoints"
@@ -158,7 +158,7 @@ class Policy:
         # Let players establish their opening before interrupting with AI offers.
         # Uniform sampling over 80 offers would also swamp Easy's build choices.
         if s.pending_offer is None and (self.kind == "random" or s.turn <= 3 * s.num_players):
-            legal = [i for i in legal if i < ACTION_SPACE_SIZE]
+            legal = [i for i in legal if not A.OFFER <= i < A.DECLINE]
         if len(legal) == 1:
             return legal[0]
         if self.bot is not None:

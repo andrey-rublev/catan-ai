@@ -71,7 +71,7 @@ def analyze(policy: Policy, choices: list[Decision], seed: int = 7301) -> Iterat
 
 def review(room: Room, seat: int) -> Iterator[dict]:
     cfg = room.config
-    policy = coach.advisor(len(cfg.seats), cfg.player_trades, cfg.checkpoint)
+    policy = coach.advisor(len(cfg.seats), cfg.player_trades, cfg.checkpoint, cfg.island)
     if policy.kind != "neural":
         yield dict(status="medium")
         return

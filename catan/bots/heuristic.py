@@ -12,6 +12,7 @@ CITY = (0, 0, 0, 2, 3)
 SETTLEMENT = (1, 1, 1, 1, 0)
 DEV = (0, 0, 1, 1, 1)
 ROAD = (1, 1, 0, 0, 0)
+UNKNOWN = 12.0  # what a hidden tile adds to the worth of a corner, see docs/custom_maps.md
 PIPS = (0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1)
 
 
@@ -61,6 +62,8 @@ class _Position:
         if upgrade:
             return score
         score += w.diversity * len(production)
+        if board.fog:
+            score += UNKNOWN * sum(t in board.fog for t in board.vertex_tiles[vertex])
         port = board.vertex_harbor[vertex]
         if port == GENERIC and max(self.rates) > 3:
             score += w.generic_port

@@ -6,7 +6,8 @@ const clamp = (value: number, max: number) => Math.max(-max, Math.min(max, value
 
 // Pan is measured in unscaled SVG units. Keep the point under the midpoint
 // of the two fingers stationary as the distance between them changes.
-export function useBoardZoom() {
+/** Half the width and height of the whole picture, in SVG units. */
+export function useBoardZoom(width: number, height: number) {
   const [view, setView] = useState(fit)
   const pointers = useRef(new Map<number, XY>()).current
   const dragged = useRef(false)
@@ -22,10 +23,10 @@ export function useBoardZoom() {
     zoomed: view.scale > 1,
     handlers: {
       viewBox: [
-        view.x - 360 / view.scale,
-        view.y - 313 / view.scale,
-        720 / view.scale,
-        626 / view.scale,
+        view.x - width / view.scale,
+        view.y - height / view.scale,
+        (2 * width) / view.scale,
+        (2 * height) / view.scale,
       ].join(' '),
       onPointerDown(e: PointerEvent<SVGSVGElement>) {
         if (!pointers.size) dragged.current = false
@@ -44,7 +45,7 @@ export function useBoardZoom() {
         pointers.set(e.pointerId, [e.clientX, e.clientY])
         const to = metrics()
         const box = e.currentTarget.getBoundingClientRect()
-        const unit = Math.max(720 / box.width, 626 / box.height)
+        const unit = Math.max((2 * width) / box.width, (2 * height) / box.height)
         setView((old) => {
           const scale = Math.max(1, Math.min(4, old.scale * (from.span ? to.span / from.span : 1)))
           const axis = (key: 'x' | 'y', center: number, half: number) =>
@@ -54,8 +55,8 @@ export function useBoardZoom() {
             )
           return {
             scale,
-            x: axis('x', box.left + box.width / 2, 360),
-            y: axis('y', box.top + box.height / 2, 313),
+            x: axis('x', box.left + box.width / 2, width),
+            y: axis('y', box.top + box.height / 2, height),
           }
         })
       },

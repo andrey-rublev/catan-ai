@@ -1,5 +1,5 @@
 """Incremental board indices and award resolution."""
-from .board import EDGE_VERTICES, VERTEX_EDGES, VERTEX_NEIGHBORS, VERTEX_TILES
+from .board import Table
 from .state import State
 
 
@@ -15,14 +15,14 @@ def holder(scores: list[int], incumbent: int | None, threshold: int) -> int | No
 Graph = dict[int, list[tuple[int, int]]]
 
 
-def _connect(graph: Graph, edge: int) -> None:
-    u, v = EDGE_VERTICES[edge]
+def _connect(graph: Graph, edge: int, ends: Table) -> None:
+    u, v = ends[edge]
     bit = 1 << edge
     graph.setdefault(u, []).append((v, bit))
     graph.setdefault(v, []).append((u, bit))
 
 
-def _length(graph: Graph, owners: list[int], player: int,
+def _length(graph: Graph, owners: list[int], player: int, ends: Table,
             added: int | None = None, previous: int = 0) -> int:
     # A maximal trail can end at an odd-degree or blocked vertex, or be
     # closed. Try one extra start per all-degree-two component (a cycle).
@@ -40,7 +40,7 @@ def _length(graph: Graph, owners: list[int], player: int,
     # If the new edge has a dead end, every improved trail must start
     # there (up to reversal). Closures, bridges and cuts use a full search.
     if added is not None:
-        u, v = EDGE_VERTICES[added]
+        u, v = ends[added]
         if len(graph[u]) == 1 or owners[u] not in (-1, player):
             return max(previous, 1 + walk(v, 1 << added))
         if len(graph[v]) == 1 or owners[v] not in (-1, player):
@@ -63,8 +63,8 @@ def longest_road_length(s: State, player: int) -> int:
     graph: Graph = {}
     for e, owner in enumerate(s.roads):
         if owner == player:
-            _connect(graph, e)
-    return _length(graph, s.owners, player)
+            _connect(graph, e, s.board.edge_vertices)
+    return _length(graph, s.owners, player, s.board.edge_vertices)
 
 
 class BoardIndex:
@@ -73,10 +73,10 @@ class BoardIndex:
         seats = range(s.num_players)
         self.graphs: list[Graph] = [{} for _ in seats]
         self.frontiers: list[set[int]] = [set() for _ in seats]
-        self.available = set(range(54))
+        self.available = set(range(len(s.owners)))
         self.settlements: list[set[int]] = [set() for _ in seats]
         self.cities = [0] * s.num_players
-        self.tile_players = [0] * 19
+        self.tile_players = [0] * len(s.board.tile_xy)
         self.production: list[list[tuple[int, int, int]]] = [[] for _ in range(13)]
         for v, p in enumerate(s.owners):
             if p != -1:
@@ -99,18 +99,19 @@ class BoardIndex:
         return other
 
     def settle(self, s: State, p: int, v: int) -> None:
+        links = s.board
         self.available.discard(v)
-        self.available.difference_update(VERTEX_NEIGHBORS[v])
+        self.available.difference_update(links.vertex_neighbors[v])
         self.settlements[p].add(v)
-        for t in VERTEX_TILES[v]:
+        for t in links.vertex_tiles[v]:
             self.tile_players[t] |= 1 << p
-            if roll := s.board.numbers[t]:
+            if roll := links.numbers[t]:
                 self.production[roll].append((t, v, p))
-        for e in VERTEX_EDGES[v]:
+        for e in links.vertex_edges[v]:
             if s.roads[e] == -1:
                 self.frontiers[p].add(e)
                 # Opponents may still reach this edge from its far end.
-                u = sum(EDGE_VERTICES[e]) - v
+                u = sum(links.edge_vertices[e]) - v
                 for q, edges in enumerate(self.frontiers):
                     if q != p and e in edges and u not in self.graphs[q]:
                         edges.remove(e)
@@ -120,17 +121,18 @@ class BoardIndex:
         self.cities[p] += 1
 
     def connect(self, s: State, p: int, e: int) -> None:
-        _connect(self.graphs[p], e)
+        links = s.board
+        _connect(self.graphs[p], e, links.edge_vertices)
         for edges in self.frontiers:
             edges.discard(e)
-        for v in EDGE_VERTICES[e]:
+        for v in links.edge_vertices[e]:
             if s.owners[v] in (-1, p):
-                for neighbor in VERTEX_EDGES[v]:
+                for neighbor in links.vertex_edges[v]:
                     if s.roads[neighbor] == -1:
                         self.frontiers[p].add(neighbor)
 
     def update_roads(self, s: State, p: int, added: int | None = None) -> None:
-        s.road_lengths[p] = _length(self.graphs[p], s.owners, p, added, s.road_lengths[p])
+        s.road_lengths[p] = _length(self.graphs[p], s.owners, p, s.board.edge_vertices, added, s.road_lengths[p])
         s.longest_road = holder(s.road_lengths, s.longest_road, 5)
 
     def won(self, s: State, p: int) -> bool:

@@ -8,7 +8,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import actions as A
-from .board import Board, DESERT, GENERIC, VERTEX_EDGES, VERTEX_TILES
+from .board import Board, DESERT, GENERIC
+from .maps import ISLANDS
 from .roads import BoardIndex, holder
 from .state import DevCard, Exchange, Phase, State
 
@@ -84,9 +85,9 @@ def _roll(s: State, board: BoardIndex) -> None:
 
 # For each tile and 4-bit victim set, precompute legal (tile, victim) IDs.
 _ROBBER_MOVES = tuple(
-    tuple(tuple(A.ROBBER + 5 * t + q + 1 for q in range(4) if mask & (1 << q))
-          or (A.ROBBER + 5 * t,) for mask in range(16))
-    for t in range(19)
+    tuple(tuple(A.robber_id(t, q) for q in range(4) if mask & (1 << q))
+          or (A.robber_id(t),) for mask in range(16))
+    for t in range(64)
 )
 
 
@@ -97,12 +98,27 @@ def _robber_actions(s: State, board: BoardIndex, p: int) -> list[int]:
             eligible |= 1 << q
     moves = []
     for t, players in enumerate(board.tile_players):
-        if t != s.robber:
+        if t != s.robber and t not in s.board.fog:
             moves.extend(_ROBBER_MOVES[t][players & eligible])
     return moves
 
 
+def _reveal(s: State, p: int, sites: tuple[int, ...], card: bool) -> None:
+    """Turn over the hidden tiles at these corners. Whoever finds land by road takes one card of it."""
+    found = {t: s.hidden[t] for v in sites for t in s.board.vertex_tiles[v] if t in s.board.fog}
+    if not found:
+        return
+    s.board = s.board.reveal(found)
+    s.hidden = {t: land for t, land in s.hidden.items() if t not in found}
+    for r, _ in found.values():
+        if card and r != DESERT and s.bank[r]:
+            s.resources[p][r] += 1
+            s.bank[r] -= 1
+
+
 def _settle(s: State, board: BoardIndex, p: int, v: int) -> None:
+    if s.board.fog:
+        _reveal(s, p, (v,), card=False)
     s.owners[v], s.buildings[v] = p, 1
     board.settle(s, p, v)
     port = s.board.vertex_harbor[v]
@@ -113,7 +129,7 @@ def _settle(s: State, board: BoardIndex, p: int, v: int) -> None:
 
     if s.phase == SETUP:
         if s.setup_index >= s.num_players:
-            for t in VERTEX_TILES[v]:
+            for t in s.board.vertex_tiles[v]:
                 r = s.board.resources[t]
                 if r != DESERT:
                     s.resources[p][r] += 1
@@ -121,7 +137,7 @@ def _settle(s: State, board: BoardIndex, p: int, v: int) -> None:
         s.phase, s.setup_vertex = INITIAL_ROAD, v
     else:
         # Degree at most three, so only one opponent can have a through road.
-        incident = [s.roads[e] for e in VERTEX_EDGES[v]]
+        incident = [s.roads[e] for e in s.board.vertex_edges[v]]
         for q in incident:
             if q != -1 and q != p and incident.count(q) >= 2:
                 board.update_roads(s, q)
@@ -142,7 +158,7 @@ def _advance_setup(s: State) -> None:
 def _road_moves(s: State, board: BoardIndex, p: int) -> list[int]:
     if s.roads.count(p) == 15:
         return []
-    return [A.ROAD + e for e in sorted(board.frontiers[p])]
+    return [A.ROADS[e] for e in sorted(board.frontiers[p])]
 
 
 def _replies(s: State, p: int, offer: int) -> list[int]:
@@ -199,9 +215,9 @@ def _legal(s: State, board: BoardIndex) -> list[int]:
             moves.extend(_road_moves(s, board, p))
             if sheep and wheat and len(board.settlements[p]) < 5:
                 sites = board.available.intersection(board.graphs[p])
-                moves.extend(A.SETTLEMENT + v for v in sorted(sites))
+                moves.extend(A.SETTLEMENTS[v] for v in sorted(sites))
         if ore >= 3 and wheat >= 2 and board.cities[p] < 4:
-            moves.extend(A.CITY + v for v in sorted(board.settlements[p]))
+            moves.extend(A.CITIES[v] for v in sorted(board.settlements[p]))
         if sheep and wheat and ore and s.dev_deck:
             moves.append(A.BUY_DEV)
         rates = s.trade_rates[p]
@@ -218,9 +234,10 @@ def _legal(s: State, board: BoardIndex) -> list[int]:
     elif phase == FREE:
         return _road_moves(s, board, p)
     elif phase == SETUP:
-        return [A.SETTLEMENT + v for v in sorted(board.available)]
+        free = s.board.sites(board.available) if s.board.name else board.available
+        return [A.SETTLEMENTS[v] for v in sorted(free)]
     elif phase == INITIAL_ROAD:
-        return [A.ROAD + e for e in VERTEX_EDGES[s.setup_vertex] if s.roads[e] == -1]
+        return [A.ROADS[e] for e in s.board.vertex_edges[s.setup_vertex] if s.roads[e] == -1]
     else:
         return []
 
@@ -276,7 +293,7 @@ def _play_card(s: State, p: int, i: int, a: int, b: int) -> None:
 
 def _apply(s: State, board: BoardIndex, i: int) -> None:
     p = s.current_player
-    if i >= A.OFFER:
+    if A.OFFER <= i < A.TRADE_ACTION_SPACE_SIZE:
         _negotiate(s, p, i)
         return
     if i == A.ROLL:
@@ -297,7 +314,10 @@ def _apply(s: State, board: BoardIndex, i: int) -> None:
         if s.longest_road == s.turn_player and board.won(s, s.turn_player):
             s.phase, s.winner = OVER, s.turn_player
         return
-    _, a, b = A.ACTIONS[i]
+    if i < A.OFFER:
+        _, a, b = A.ACTIONS[i]
+    else:
+        i, a, b = A.MORE[i]
     if s.phase == DISCARD:
         s.resources[p][a] -= 1
         s.bank[a] += 1
@@ -331,6 +351,8 @@ def _apply(s: State, board: BoardIndex, i: int) -> None:
         s.roads[a] = p
         board.connect(s, p, a)
         board.update_roads(s, p, a)
+        if s.board.fog:
+            _reveal(s, p, s.board.edge_vertices[a], card=True)
         if s.phase == INITIAL_ROAD:
             _advance_setup(s)
             return
@@ -369,11 +391,11 @@ class Game:
     @classmethod
     def new(cls, num_players: int = 4, seed: int | None = None, *,
             beginner: bool = False, separate_red: bool = True, max_turns: int = 500,
-            player_trades: bool = False) -> Game:
+            player_trades: bool = False, island: str | None = None) -> Game:
         if not 2 <= index(num_players) <= 4 or index(max_turns) < 1:
             raise ValueError("Expected 2 to 4 players and a positive turn limit")
         rng = Random(seed)
-        board = Board._generate(rng, beginner, separate_red)
+        board = ISLANDS[island].make(rng, separate_red) if island else Board._generate(rng, beginner, separate_red)
         return cls(State(board, num_players, rng, max_turns, player_trades=player_trades))
 
     @property
@@ -401,7 +423,8 @@ class Game:
         return self._moves.copy()
 
     def legal_mask(self) -> NDArray[np.bool_]:
-        size = A.TRADE_ACTION_SPACE_SIZE if self.state.player_trades else A.ACTION_SPACE_SIZE
+        size = (A.MAP_ACTION_SPACE_SIZE if self.state.board.name else
+                A.TRADE_ACTION_SPACE_SIZE if self.state.player_trades else A.ACTION_SPACE_SIZE)
         mask = np.zeros(size, dtype=np.bool_)
         mask[self.legal_actions()] = True
         return mask
