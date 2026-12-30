@@ -105,8 +105,10 @@ class ReplyModel:
 def search_offers(trader: TradeBot, ask: Ask | None = None, *, fast: bool = False) -> None:
     """Let ``trader`` find its own offers by search. It goes on answering other players' offers with its own settings."""
     policy = trader.negotiator.policy
+    # Hard may leave players out of trades from another number of points on. Its model of the rivals keeps their own limit.
+    rivals = getattr(getattr(trader.negotiator, "ask", None), "policy", policy)
     search, replies = (FastOfferSearch, FastReplies) if fast else (OfferSearch, ReplyModel)
-    trader.negotiator = search(trader.planner, "selective", None, ask or replies(trader.planner, policy))
+    trader.negotiator = search(trader.planner, "selective", None, ask or replies(trader.planner, rivals))
     trader.negotiator.policy = policy
     # A trader that searched the fast way before must also plan its turns as usual again.
     trader.planner.leaves, trader.planner.ranker = (trader.negotiator.values, trader.negotiator.rank) if fast else (None, None)

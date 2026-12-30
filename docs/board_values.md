@@ -70,4 +70,22 @@ against three of today's Hard (27.0% to 29.5%), 1,689 against 1,657 wins of the 
 for offers and 1.48 for builds, of at most 1.9. So `runs/settings-lesson/best.pt` replaces `runs/settings-v11a/best.pt` as the candidate for the next Hard. That it is the
 better of the two rests on the 40,000 games above: the two gates used different boards and are too small to tell them apart.
 
-**Not installed.** Expert's own check and the laptop's timing are still open (docs/settings_screen.md).
+**Not installed.** Expert's own check passed; the laptop's timing is still open (docs/settings_screen.md).
+
+## A better teacher (2026-12-29)
+
+`tools/board_teacher.py` (rules at its top, PC queue job `catan-board-teacher`, 3 hours on the graphics card, results in `runs/board_teacher/result.json`) trained three
+more board networks and averaged each with the flat values. Leads on the checking games, in thousandths:
+
+| Teacher, each with + flat | Over the old teacher (medium + flat) | Over the next Hard's values |
+| --- | ---: | ---: |
+| twin: medium's shape, 5 passes | -0.10 (-0.23 to 0.02) | +0.11 (-0.07 to 0.28) |
+| **long: medium's shape, 12 passes**, picked by the choosing games | **+0.52** (0.35 to 0.69) | **+0.73** (0.51 to 0.95) |
+| big: 128 wide, 6 rounds, 8 passes | +0.39 (0.23 to 0.54) | +0.60 (0.40 to 0.79) |
+| all of them | +0.34 (0.25 to 0.43) | +0.55 (0.39 to 0.72) |
+
+Hard's fast network then learned from long + flat: +0.44 (0.30 to 0.58) over the next Hard's values after 20 passes and **+0.47** (0.32 to 0.61) after 60, the one picked.
+The bar was 0.4 with the whole interval above zero, so it goes on.
+
+**One match decides**, as before: `tools/lesson_match.py --teacher`, one seat with these values against three of the next Hard, 40,000 games on fresh boards. PC queue job
+`catan-teacher-match`, results in `runs/teacher_match/result.json`.

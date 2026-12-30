@@ -7,7 +7,11 @@
   * It passes if the whole 95% interval, boards resampled, lies above 25%. The values then still need the release gate
     against today's Hard before they are installed.
 
+The second match, --teacher, has the same rule and size on boards of its own: the values of tools/board_teacher.py against
+three of the next Hard, which has the values that won the first match (runs/settings-lesson). Fixed before its first game too.
+
     .venv\\Scripts\\python.exe -u tools/lesson_match.py --workers 26            resumes
+    .venv\\Scripts\\python.exe -u tools/lesson_match.py --teacher --workers 26
     .venv\\Scripts\\python.exe -u tools/lesson_match.py --smoke --workers 4
 """
 import argparse
@@ -28,6 +32,7 @@ from catan.rl.rollout import check_values
 
 LESSON, OUT = S.ROOT / "runs/value_lesson/value.npz", S.ROOT / "runs/lesson_match"
 FIRST, BOARDS = 2_878_000_000_000, 10_000
+TEACHER, TEACHER_OUT, TEACHER_FIRST = S.ROOT / "runs/board_teacher/value.npz", S.ROOT / "runs/teacher_match", 2_883_000_000_000
 
 
 def levels() -> tuple[int, ...]:
@@ -43,14 +48,15 @@ def lesson(path: Path) -> dict:
     return loaded
 
 
-def play(seed: int, path: Path) -> dict:
-    chosen = levels()
-    return dict(seed=seed, rows=[S.play([S.build(chosen, lesson(path) if p == seat else None) for p in range(4)], seed) == seat
+def play(seed: int, path: Path, rivals: Path | None = None) -> dict:
+    """``rivals`` holds the values of the other three. Without it they keep their own."""
+    chosen, theirs = levels(), rivals and lesson(rivals)
+    return dict(seed=seed, rows=[S.play([S.build(chosen, lesson(path) if p == seat else theirs) for p in range(4)], seed) == seat
                                  for seat in range(4)])
 
 
-def match(first: int, boards: int, workers: int, out: Path, path: Path) -> dict:
-    rows = refit.spread(range(first, first + boards), workers, out / "match.jsonl", play, path)
+def match(first: int, boards: int, workers: int, out: Path, path: Path, rivals: Path | None = None) -> dict:
+    rows = refit.spread(range(first, first + boards), workers, out / "match.jsonl", play, path, rivals)
     wins = np.array([sum(row["rows"]) for row in rows]) / 4
     ids = np.random.default_rng(first).integers(boards, size=(10_000, boards))
     ci = np.percentile(np.concatenate([wins[part].mean(1) for part in np.split(ids, 100)]), [2.5, 97.5]).tolist()
@@ -62,14 +68,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--workers", type=int, default=26)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--teacher", action="store_true", help="the second match")
     args = parser.parse_args()
     if native._LIB is None:
         raise SystemExit("Needs the compiled library")
-    lesson(LESSON)
-    out = OUT.with_name("lesson_match_smoke") if args.smoke else OUT
+    path, rivals, out, start = (TEACHER, LESSON, TEACHER_OUT, TEACHER_FIRST) if args.teacher else (LESSON, None, OUT, FIRST)
+    [lesson(p) for p in (path, rivals) if p]
+    out = out.with_name(out.name + "_smoke") if args.smoke else out
     out.mkdir(parents=True, exist_ok=True)
-    first, boards = (FIRST + S.SMOKE, 4) if args.smoke else (FIRST, BOARDS)
-    result = hard.step("result", match, first, boards, args.workers, out, LESSON, out=out)
+    first, boards = (start + S.SMOKE, 4) if args.smoke else (start, BOARDS)
+    result = hard.step("result", match, first, boards, args.workers, out, path, rivals, out=out)
     return 0 if result["passed"] or args.smoke else hard.UNLUCKY
 
 

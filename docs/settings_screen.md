@@ -52,8 +52,18 @@ and 1.47 times for builds, of at most 1.9.
 
 **Newer candidate** (2026-12-29): the same settings with values taught by the board network, `runs/settings-lesson/best.pt`, passed as well (docs/board_values.md).
 
-**Still open:** the time on an idle laptop core (45 ms p95), and Expert. Expert is built from Hard's file, so it needs its own check before that file changes. A trade limit of 9 would
-also reach the model of the rivals' replies inside Expert's search, which must stay at 8.
+**Expert passed its own check** (2026-12-29, `tools/expert_check.py`, `runs/expert_check/result.json`). It is built from Hard's file, so that file changes it too. Each version played
+every seat of the same fresh boards against three of the next Hard:
+
+| | Expert from the next Hard | Today's Expert | Lead (95%, boards resampled) |
+|---|---|---|---|
+| with player trades, 20,000 games each | 25.8% (25.3 to 26.3) | 23.3% | +2.5 points (1.8 to 3.3) |
+| without, 8,000 games each | 25.4% (24.8 to 26.1) | 23.1% | +2.3 points (1.3 to 3.4) |
+
+So Expert must be renewed together with Hard: today's Expert would lose to the next Hard. The new one is stronger than the next Hard, but only by a little (an equal player wins 25%).
+The trade limit of 9 no longer reaches the model of the rivals' replies inside Expert's search; it keeps their own 8 (`catan/rl/offers.py`).
+
+**Still open:** the time on an idle laptop core (45 ms p95). `tools/laptop_timing.py --pack` writes a folder with everything the test needs, which the laptop copies and runs.
 
 How speed was judged: two rounds and offers3 both cost time. `tools/settings_timing.py` compares today's Hard with all winners and with versions
 without one or both of those, on the PC. Fixed before it ran: more than 1.9 times today's Hard in p95, for offers or for builds, is too slow. That is an estimate until the laptop has timed it.

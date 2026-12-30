@@ -329,7 +329,10 @@ def run_gate(name: str, candidate: Path, candidate_sha: str, champion: Path, cha
                 raise ValueError("Gate inputs changed")
             report["passed"] = _passed(report)
             if report["passed"]:
-                pending.replace(best)
+                # A copy, because a file moved out of a temporary folder stays closed to other programs on Windows.
+                copy = best.with_suffix(".tmp")
+                copy.write_bytes(pending.read_bytes())
+                copy.replace(best)
                 report["checkpoint_sha256"] = digest
             save_json(report, result)
             return report
