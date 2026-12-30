@@ -327,7 +327,11 @@ export function ScreenCoach() {
             <fieldset className="coach-now">
               <legend>What do you have to do?</legend>
               {choices.map(([id, label]) => (
-                <button key={id} aria-pressed={now === id} onClick={() => (setNow(id), setAdvice(undefined))}>
+                <button
+                  key={id}
+                  aria-pressed={now === id}
+                  onClick={() => (setNow(id), setAdvice(undefined))}
+                >
                   {label}
                 </button>
               ))}
