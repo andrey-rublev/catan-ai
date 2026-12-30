@@ -33,6 +33,9 @@ Pictures stay in memory for one reading. Nothing is saved or trained on. **Keep 
   and 3 have a mistake (two swapped numbers, a missed harbor). Before 2026-12-30 it was 41, 8 and 17. No mistake above 1,700 pixels.
 - A real offer in the log, at 8 sizes with three kinds of scaling: always right.
 - 70 drawn screens of games between bots: 66 read without a mistake, and in the other 4 the robber hid a city and the coach said so.
+- 12 whole drawn games (`tools/coach_games.py --first 9100 --games 12`), with one move in ten never shown: 34 of 3,150 looks had a mistake. In 29 a city was
+  built behind the robber, which the page says it can't see. The other 5: the same dice twice in a row, a quick 7, and a discard. It asked whether the
+  viewer had rolled in 15 of 779 looks at their own turn. The first run, before the fixes of version 1.1.2, had 53 mistakes in 1,630 looks with three moves in ten missed.
 - 192 drawn pictures of openings, at every step: all right, including whose turn it is and which settlement paid the first cards.
 - In Edge, with a shared tab that shows a screenshot: a whole turn (before the roll, a 7, the robber, a normal move) and an offer, each about 2 s after the picture changed on a busy PC, the small window, desktop and phone width.
 - **Not yet tried in a live game.** Unknown: white and purple pieces, the robber without its winter costume, and other window themes.

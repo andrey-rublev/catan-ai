@@ -80,6 +80,8 @@ def _figures(ink: np.ndarray, level: float) -> list[tuple[int, ...]]:
     found: list[tuple[int, ...]] = []
     for x0, y0, x1, y1, _ in blobs(ink > level):
         tall, wide = y1 - y0 + 1, x1 - x0 + 1
+        if tall > .85 * h and wide > .3 * h:
+            return []  # A figure runs into the card behind the corner. The others alone would be another number.
         if not .33 * h <= tall <= .85 * h or y0 < 2:
             continue
         if wide > .95 * tall:  # Two figures that touch: cut where the ink is thinnest.
@@ -132,7 +134,14 @@ def _badge(image: np.ndarray, right: float, top: float, w: float) -> int | None:
     best, answer = .3, None
     for dx, dy in ((0, 0), (-.06, 0), (.06, 0), (0, -.06), (0, .06), (-.12, 0), (.12, 0)):
         score, value = _corner(image, right + dx * w, top + dy * w, w)
-        if value is not None and score < best:
+        if value is None:
+            continue
+        # A window that cuts off one of two figures may like the other one better.
+        if answer is not None and value != answer and (str(value) in str(answer) or str(answer) in str(value)):
+            if (value > answer) and score < best + .1 or value < answer and best < score + .1:
+                best, answer = min(best, score), max(value, answer)
+                continue
+        if score < best:
             best, answer = score, value
         if best < CLEAR:
             break

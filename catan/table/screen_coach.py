@@ -121,7 +121,8 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
     n = len(colors)
     opening = not board["cities"] and (len(board["towns"]) < 2 * n or len(board["roads"]) < 2 * n)
     player = colors[playing[0]]
-    watch.turn(player, opening)
+    last = colors.index(watch.player) if watch.player in colors else None
+    watch.turn(player, opening, last is None or (last + 1) % n == playing[0])
     counts = [seat.cards for seat in side.seats]
     devs = [seat.dev_cards for seat in side.seats]
     if counts[-1] is not None:
@@ -161,9 +162,9 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
         notes.append("I could not read every player's knights.")
     knights = [seat.knights or 0 for seat in side.seats]
     watch.table(counts, sum(c == player for c in [*board["towns"].values(), *board["roads"].values()]) + sum(
-        board["towns"][v] == player for v in board["cities"]), devs[playing[0]], knights[playing[0]], board["robber"])
-    if now in ("main", "roll"):
-        watch.rolled = now == "main"
+        board["towns"][v] == player for v in board["cities"]), devs[playing[0]],
+                {c: seat.knights for c, seat in zip(colors, side.seats) if seat.knights is not None}, board["robber"])
+    watch.say(dict(main=True, roll=False).get(now))
     mine = dev_cards if dev_cards and sum(dev_cards) == devs[-1] else None
     if mine is None and devs[-1]:
         notes.append("Say below which development cards you hold.")

@@ -164,3 +164,46 @@ def test_a_hidden_number_is_remembered():
     other = play(9, 12)
     turns = watch.turns
     assert look(other, 0, watch).tracker.start.island.numbers == list(other.board.numbers) and watch.turns > turns
+
+
+def step(watch, player, dice, follows=True, times=2):
+    for _ in range(times):
+        watch.dice(dice)
+        watch.turn(player, False, follows)
+    return watch.rolled
+
+
+def test_a_missed_roll_is_not_taken_for_the_viewers():
+    watch = Watch()
+    step(watch, "red", (1, 2)), step(watch, "blue", (1, 2))
+    assert step(watch, "green", (4, 4)) is None  # Blue's roll was missed, or Green was quick.
+    assert step(watch, "green", (3, 4)) and watch.roll == (3, 4)
+
+
+def test_a_missed_player_is_noticed():
+    watch = Watch()
+    step(watch, "red", (1, 2)), step(watch, "blue", (1, 2))
+    assert step(watch, "blue", (2, 2))
+    assert step(watch, "red", (5, 5), follows=False) is None
+
+
+def test_a_quick_roll_after_a_whole_turn_counts():
+    watch = Watch()
+    step(watch, "red", (1, 2)), step(watch, "blue", (1, 2))
+    assert step(watch, "blue", (2, 2)) and step(watch, "green", (4, 4))
+
+
+def test_a_roll_shows_that_a_started_watch_was_before_it():
+    watch = Watch()
+    assert step(watch, "red", (1, 2)) is None
+    assert step(watch, "red", (6, 1)) and watch.robber
+
+
+def test_the_viewers_word_holds_until_the_dice_change():
+    watch = Watch()
+    step(watch, "red", (1, 2)), step(watch, "blue", (3, 3))
+    for _ in range(3):
+        step(watch, "blue", (3, 3), times=1), watch.say(False)
+        assert watch.rolled is False
+    step(watch, "blue", (5, 2)), watch.say(False)
+    assert watch.rolled and watch.robber

@@ -46,7 +46,7 @@ def card(image, right, top, w, color, count):
     figures(image, right - 3, top + 5, round(.32 * w), count, (255, 255, 255))
 
 
-def screen(state, me=3, blank=()):
+def screen(state, me=3, blank=(), dice=None):
     """A picture of the game. The seats are listed so that ``me`` is the last."""
     seats = [(me + 1 + i) % 4 for i in range(4)]
     paint = {seat: COLORS[i] for i, seat in enumerate(seats)}
@@ -54,7 +54,7 @@ def screen(state, me=3, blank=()):
     cities = {v for v, b in enumerate(state.buildings) if b == 2}
     roads = {e: paint[o] for e, o in enumerate(state.roads) if o >= 0}
     total = max(2, state.dice_roll)
-    dice = (max(1, total - 6), total - max(1, total - 6))
+    dice = dice or (max(1, total - 6), total - max(1, total - 6))
     left = draw(state.board, 60, (590, 420), towns, roads, state.robber, (1000, 1180), cities, dice)
     image = np.concatenate([left, np.full((1000, 440, 3), CREAM, np.uint8)], 1)
     for i, count in enumerate([*state.bank, len(state.dev_deck)]):
@@ -175,3 +175,11 @@ def test_the_web_side(tmp_path):
         advice = web.get(f"/api/screen/{got['key']}/advice").json()
         assert 1 <= len(advice["moves"]) <= 3 and not advice["ahead"]
     assert not [p for p in tmp_path.rglob("*") if p.is_file() and p.stat().st_size > 100_000]  # No picture is kept.
+
+
+@pytest.mark.parametrize("w", [30, 36, 41, 47])
+def test_no_figure_of_a_count_is_lost(w):
+    image = np.full((120, 120, 3), CREAM, np.uint8)
+    for n in range(26):
+        card(image, 90, 20, w, (120, 150, 200), n)
+        assert panels._badge(image, 90, 20, w) in (n, None)

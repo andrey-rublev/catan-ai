@@ -78,27 +78,42 @@ def codebook(paths: list[Path]) -> tuple[np.ndarray, np.ndarray]:
     return book, np.where(every - book[left] <= book[right] - every, left, right).astype(np.uint8)
 
 
-def pack(out: Path, limit: int) -> None:
-    """Write the training, choosing and held-out positions in one byte per number. A finished file is kept."""
+def split(limit: int) -> dict[str, list[Path]]:
+    """The training, choosing and held-out games of tools/hard_values.py."""
     games = sorted((hard.OUT / "games").glob("*.npz"), key=lambda p: int(p.stem))
     games = games[:limit] if limit else games
-    groups = dict(train=[p for p in games if int(p.stem) % hard.CHOOSING], held=[p for p in games if int(p.stem) % hard.CHOOSING == 0],
-                  check=sorted((hard.OUT / "check").glob("*.npz")))
+    return dict(train=[p for p in games if int(p.stem) % hard.CHOOSING], held=[p for p in games if int(p.stem) % hard.CHOOSING == 0],
+                check=sorted((hard.OUT / "check").glob("*.npz")))
+
+
+def pack(out: Path, groups: dict[str, list[Path]], most: int = 0) -> None:
+    """Write the positions of each group in one byte per number. A finished file is kept.
+
+    ``most`` limits the training positions of one game, picked at random: they share one result.
+    """
     if (out / "book.npz").exists():
         with np.load(out / "book.npz") as data:
             book, nearest = data["book"], data["nearest"]
     else:
-        book, nearest = codebook(games[::max(1, len(games) // 1500)])
+        book, nearest = codebook(groups["train"][::max(1, len(groups["train"]) // 1500)])
         np.savez(out / "book.part.npz", book=book, nearest=nearest)
         os.replace(out / "book.part.npz", out / "book.npz")
-
-    def results(path: Path) -> tuple[np.ndarray, np.ndarray]:
-        with np.load(path) as data:
-            return data["won"], np.full(len(data["won"]), int(path.stem))
 
     for name, paths in groups.items():
         if (out / f"{name}.npz").exists():
             continue
+
+        def picked(path: Path, n: int) -> np.ndarray:
+            if name != "train" or not most or n <= most:
+                return np.arange(n)
+            return np.sort(np.random.default_rng(int(path.stem)).permutation(n)[:most])
+
+        def results(path: Path) -> tuple[np.ndarray, np.ndarray]:
+            with np.load(path) as data:
+                won = data["won"]
+            won = won[picked(path, len(won))]
+            return won, np.full(len(won), int(path.stem))
+
         began = monotonic()
         with ThreadPoolExecutor(4) as pool:
             parts = list(pool.map(results, paths))
@@ -108,6 +123,7 @@ def pack(out: Path, limit: int) -> None:
             def positions(path: Path, last: int) -> float:
                 with np.load(path) as data:
                     obs = data["obs"].astype(np.float16)
+                obs = obs[picked(path, len(obs))]
                 code = nearest[obs.view(np.uint16)]
                 codes[last - len(obs):last] = code
                 return float(np.abs(book[code] - obs).max())
@@ -154,15 +170,16 @@ class Flat(nn.Module):
         return torch.logit(self.net(x, mask)[1], 1e-6)
 
 
-def fit(name: str, model: nn.Module, obs: Positions, target: Tensor, held: dict, passes: int, seed: int, out: Path, decay: str) -> nn.Module:
+def fit(name: str, model: nn.Module, obs: Positions, target: Tensor, held: dict, passes: int, seed: int, out: Path, decay: str,
+        lr: float = LR) -> nn.Module:
     """Train and return the best pass by the choosing games. Goes on from its last save, with the same steps."""
     device = obs.codes.device
     model.to(device)
     params = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(params, lr=LR, weight_decay=.01)
+    optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=.01)
     each = len(obs) // BATCH
     steps = passes * each
-    schedule = (torch.optim.lr_scheduler.OneCycleLR(optimizer, LR, total_steps=steps, pct_start=.05) if decay == "cycle"
+    schedule = (torch.optim.lr_scheduler.OneCycleLR(optimizer, lr, total_steps=steps, pct_start=.05) if decay == "cycle"
                 else torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps))
     columns = torch.from_numpy(gaps.symmetries()).to(device)
     state, done, history, best = out / f"{name}.pt", 0, [], None
@@ -211,7 +228,7 @@ def error(value: np.ndarray, data: dict) -> float:
 
 
 def run(args: argparse.Namespace) -> dict:
-    pack(args.out, args.limit)
+    pack(args.out, split(args.limit))
     train, held, check = (unpack(args.out, name, args.device) for name in ("train", "held", "check"))
     print(len(train["won"]), "positions", len(held["won"]), "choosing", len(check["won"]), "check", flush=True)
     won = torch.from_numpy(train["won"].astype(np.float32)).to(args.device)

@@ -32,7 +32,7 @@ def test_packed_positions_are_the_same(tmp_path, monkeypatch):
     monkeypatch.setattr(hard, "OUT", tmp_path / "data")
     made = games(tmp_path / "data" / "games", range(1, 26))
     judged = games(tmp_path / "data" / "check", (100, 101))
-    teacher.pack(tmp_path, 0)
+    teacher.pack(tmp_path, teacher.split(0))
     parts = {name: teacher.unpack(tmp_path, name, "cpu") for name in ("train", "held", "check")}
     assert set(parts["held"]["game"]) == {12, 24} and set(parts["check"]["game"]) == {100, 101}
     assert not set(parts["train"]["game"]) & {12, 24}

@@ -2,6 +2,10 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.1.2
+
+- **The coach keeps better track of whole games.** It reads two-figure card counts correctly (11 could become 1), remembers the robber when you play a knight before rolling, and asks whether you rolled when it can't tell.
+
 ## New in 1.1.1
 
 - **The coach follows your turn.** Before you roll, it only says to roll. It asks for the robber only after a 7 or a knight, and for a discard when you have to.
