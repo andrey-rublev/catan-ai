@@ -166,3 +166,10 @@
   font-weight: 750;
   margin-bottom: 6px;
 }
+
+.coach-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

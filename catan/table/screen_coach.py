@@ -26,6 +26,27 @@ class Unclear(ValueError):
 
 
 @dataclass
+class Layout:
+    """Where things are in the picture, in pixels. Corners, tiles and edges count as on the engine's board."""
+
+    side: float  # Of a tile.
+    origin: tuple[float, float]  # Where (0, 0) of VERTEX_XY and TILE_XY lies.
+    own: tuple[float, float, float]  # The viewer's row: left edge, middle and width of its purple card.
+    left: float  # Where the panels begin.
+    hand: dict[int, tuple[float, float]]  # Right and top edge of each pile of cards. 5: development cards.
+    dice: tuple[int, int, int, int] | None
+
+    def at(self, xy: tuple[float, float]) -> tuple[float, float]:
+        return self.origin[0] + xy[0] * self.side * 3 ** .5 / 2, self.origin[1] + xy[1] * self.side / 2
+
+
+def _layout(found: screen.Screen, side: panels.Panels) -> Layout:
+    first = min(found.land, key=lambda c: (c[1], c[0]))
+    shift = first[0] - TILE_XY[0][0], first[1] - TILE_XY[0][1]
+    return Layout(found.side, found.at(*shift), side.own, side.own[0] - 4.6 * side.own[2], side.spots, found.dice_box)
+
+
+@dataclass
 class Sight:
     tracker: Tracker
     colors: list[str]
@@ -36,6 +57,7 @@ class Sight:
     notes: list[str] = field(default_factory=list)
     rolled: bool | None = True  # None: nobody saw whether the viewer rolled this turn.
     moment: str = ""
+    layout: Layout | None = None
 
     def ahead(self) -> Tracker | None:
         """The same position as if it were the viewer's turn now, to plan the next one."""
@@ -152,7 +174,7 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
     if opening:
         tracker = _opening(island, colors, towns, roads, playing[0], counts, side.hand)
         colors = tracker.start.colors
-        return Sight(tracker, colors, side.hand, 0, None, {}, notes, moment=watch.moment)
+        return Sight(tracker, colors, side.hand, 0, None, {}, notes, moment=watch.moment, layout=_layout(found, side))
     bank = side.bank[:5]
     _complete(bank, 95 - sum(counts))
     if None in bank or sum(bank) + sum(counts) != 95:
@@ -189,7 +211,7 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
     elif offered := _offer(image, side, colors, playing[0], counts, offer):
         tracker.now.offer = offered
     return Sight(tracker, colors, side.hand, side.seats[-1].dev_cards or 0, board["dice"],
-                 {v: board["towns"][v] for v in board["cities"]}, notes, watch.rolled, watch.moment)
+                 {v: board["towns"][v] for v in board["cities"]}, notes, watch.rolled, watch.moment, _layout(found, side))
 
 
 def _opening(island: Island, colors: list[str], towns: dict[int, int], roads: dict[int, int], playing: int, counts: list[int],

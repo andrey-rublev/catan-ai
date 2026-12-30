@@ -20,6 +20,25 @@ bots, or games where every player knows about it and agreed; the page asks for t
 
 Pictures stay in memory for one reading. Nothing is saved or trained on. **Keep on top** shows the advice in a small window above the game.
 
+## Over the game, on one screen
+
+A web page cannot draw above other programs, so **Show it over my game** starts `catan/overlay` inside the app (Windows only, only from the same computer,
+only with the same consent). It looks at the whole screen the mouse is on, without the browser's screen sharing.
+
+- `windows.py` copies the screen into memory and shows pictures above other programs. The frames let every click through; the panel takes clicks but never
+  becomes the active window. Both are left out of screen captures (`WDA_EXCLUDEFROMCAPTURE`), because the coach would otherwise read its own marks. So
+  recordings and shared screens do not show the coach either, and the page says so.
+- `guide.py` finds what belongs to a move: the six buttons under the board, the cards, the dice, and the place on the island. It puts the panel in a free
+  area, and moves it only if something else needs that place. The player can drag it.
+- `coach.py` follows the game like the page does. A frame disappears as soon as the position changes, or 1.5 s after the board can no longer be read.
+  On another player's turn it shows a plan and no frames, unless the player clicks a move in the panel.
+- **Accept and decline** are framed only if exactly one green and one red sign stand side by side on a light ground. No real picture of such an offer was
+  available, so this is a guess from drawn ones. Otherwise the panel gives the advice and says that it marks no button.
+- The button that rolls has not been seen either. The coach frames the dice.
+
+`packaging/over_check.py` runs before every release on GitHub's Windows computer: it shows a drawn game on the real screen, checks that the coach reads it,
+marks its move and stays out of its own pictures, and keeps a photograph with the run.
+
 ## What it cannot know
 
 - **Which development cards the viewer holds.** The page asks. Until then they count as victory points.

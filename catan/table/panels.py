@@ -59,6 +59,8 @@ class Panels:
     bank: list[int | None]  # Five resources, then development cards.
     hand: list[int | None] = field(default_factory=lambda: [0] * 5)
     strange: int = 0  # Development cards in the viewer's row.
+    own: tuple[float, float, float] = (0, 0, 0)  # The viewer's row: left edge, middle and width of its purple card.
+    spots: dict[int, tuple[float, float]] = field(default_factory=dict)  # Right and top edge of each pile in hand. 5: development cards.
     corner: tuple[int, int] = (0, 0)  # Just inside the left edge of the panels, above the bank.
 
 
@@ -205,6 +207,7 @@ def read(image: np.ndarray, left: float) -> Panels | None:
                           number((shade - tiny) / max(30., .62 * shade)) if tiny.size else None,
                           bool(ground.min() > 200)))
     out = Panels(seats, bank, corner=(round(x0 - 4.35 * w), round(cards[0][0] - 1.95 * small)))
+    out.own = float(x0), top + height / 2, w
     _hand(image, out, top, x0 - 4.5 * w, w)
     return out
 
@@ -254,5 +257,7 @@ def _hand(image: np.ndarray, out: Panels, top: float, right: float, w: float) ->
         count = _badge(image, edge, head, w)
         if far.min() < 60:
             out.hand[int(far.argmin())] = count
+            out.spots[int(far.argmin())] = float(edge), float(head)
         elif np.linalg.norm(np.median(ground, 0) - PURPLE) < 60:
             out.strange += count or 1
+            out.spots[5] = float(edge), float(head)

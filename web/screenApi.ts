@@ -98,6 +98,16 @@ export function look(picture: ImageData, watch: string, now: Now, dev: number[],
 export const advise = (key: string) =>
   answer<Advice>(fetch(`/api/screen/${key}/advice`, { cache: 'no-store' }))
 
+export type Over = { running: boolean; error: string | null }
+/** The coach above the game, on this computer's own screen. */
+export const over = (method: 'GET' | 'POST' | 'DELETE') =>
+  answer<Over>(
+    fetch('/api/screen/over' + (method === 'POST' ? '?agreed=true' : ''), {
+      method,
+      cache: 'no-store',
+    }),
+  )
+
 /** A clock that keeps ticking while the page lies behind the game. Browsers slow normal timers down there. */
 export function ticker(every: number, tick: () => void) {
   const code = `setInterval(() => postMessage(0), ${every})`

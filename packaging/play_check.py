@@ -51,6 +51,16 @@ def coach(url: str = URL) -> None:
         advice = json.load(answer)
     assert advice["source"] == "Expert" and advice["moves"], advice
     print(f"The screen coach read a drawn game and advised in {perf_counter() - start:.1f} s", flush=True)
+    # The coach over the game: only that the installed app has all it needs. over_check.py looks at what it shows.
+    with urlopen(Request(url + "api/screen/over?agreed=true", b""), timeout=30) as answer:
+        assert json.load(answer)["running"]
+    sleep(3)
+    with urlopen(url + "api/screen/over", timeout=10) as answer:
+        state = json.load(answer)
+    assert state == dict(running=True, error=None), state
+    with urlopen(Request(url + "api/screen/over", method="DELETE"), timeout=10) as answer:
+        assert not json.load(answer)["running"]
+    print("The coach over the game started and stopped", flush=True)
 
 
 def main() -> int:

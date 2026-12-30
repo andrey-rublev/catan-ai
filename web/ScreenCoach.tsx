@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MonitorUp, PictureInPicture2, Square } from 'lucide-react'
+import { Layers, MonitorUp, PictureInPicture2, Square } from 'lucide-react'
 import { Board } from './Board'
 import { ResourceIcon } from './ResourceIcon'
 import {
   advise,
   look,
+  over,
   same,
   snap,
   ticker,
@@ -114,6 +115,8 @@ export function ScreenCoach() {
   const [dev, setDev] = useState(nothing)
   const [swap, setSwap] = useState(noSwap)
   const [pop, setPop] = useState<Window>()
+  const [above, setAbove] = useState(false)
+  const [starting, setStarting] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
   const wish = useRef({ now, dev, swap })
   useEffect(() => {
@@ -129,6 +132,37 @@ export function ScreenCoach() {
     setAdvice(undefined)
     setUnclear('')
   }, [])
+
+  async function lay() {
+    setError('')
+    setStarting(true)
+    try {
+      setAbove((await over('POST')).running)
+    } catch (reason) {
+      setError((reason as Error).message)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  // The coach above the game has its own close button, and may have been started before this page opened.
+  useEffect(() => {
+    let open = true
+    const ask = () =>
+      over('GET')
+        .then((now) => {
+          if (!open) return
+          setAbove(now.running)
+          if (above && now.error) setError(now.error)
+        })
+        .catch(() => open && setAbove(false))
+    void ask()
+    const clock = above ? setInterval(ask, 1500) : undefined
+    return () => {
+      open = false
+      clearInterval(clock)
+    }
+  }, [above])
 
   async function share() {
     setError('')
@@ -303,16 +337,39 @@ export function ScreenCoach() {
           </span>
         )}
       </header>
-      {!stream ? (
+      {above && !stream ? (
+        <main className="coach-start">
+          <h1>The coach is over your game</h1>
+          <p role="status">
+            Switch to your game now. Your best moves appear in a small panel beside the board, and
+            gold frames show where to click.
+          </p>
+          <ul>
+            <li>Click a move in the panel to see its place. Drag the panel by its top edge.</li>
+            <li>Keep Catan AI open. You can minimize this window.</li>
+            <li>To stop, close the panel or use the button here.</li>
+          </ul>
+          <button
+            className="primary"
+            onClick={() => over('DELETE').then((s) => setAbove(s.running))}
+          >
+            <Square /> Stop the coach
+          </button>
+        </main>
+      ) : !stream ? (
         <main className="coach-start">
           <h1>Coach for your screen</h1>
           <p>
-            Share the window with your game. Catan AI reads the board and your cards, and shows your
-            three best moves.
+            Catan AI reads the board and your cards from the screen, and shows your three best
+            moves.
           </p>
           <ul>
             <li>It never clicks anything. You make every move yourself.</li>
             <li>Pictures stay on this computer and are not saved.</li>
+            <li>
+              Over the game, it looks at the whole screen this window is on. People you share your
+              screen with see the game without the coach.
+            </li>
             <li>
               It works on the normal island with 19 tiles. Keep the game window large, at least
               1,700 pixels wide.
@@ -327,9 +384,14 @@ export function ScreenCoach() {
               {error}
             </p>
           )}
-          <button className="primary" disabled={!agreed} onClick={share}>
-            <MonitorUp /> Share the game window
-          </button>
+          <div className="coach-ways">
+            <button className="primary" disabled={!agreed || starting} onClick={lay}>
+              <Layers /> Show it over my game
+            </button>
+            <button className="glass" disabled={!agreed} onClick={share}>
+              <MonitorUp size={18} /> Use a second screen
+            </button>
+          </div>
         </main>
       ) : (
         <main className="coach-live">

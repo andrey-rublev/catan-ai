@@ -22,7 +22,7 @@ Open **Catan AI**, choose who sits at the table and press **Start game**. New to
 
 - **Opponents** from Easy to Expert, and five styles with habits of their own. Friends can take a seat on the same screen.
 - **Other islands** with lakes, inner harbors and [hidden land to discover](docs/custom_maps.md), against the easier bots for now.
-- **[Coach for a game on your screen](docs/screen_coach.md):** share the window, and it shows your three best moves. It never clicks. Only for games against bots, or when every player agreed.
+- **[Coach for a game on your screen](docs/screen_coach.md):** it shows your three best moves over the game and frames what to click. It never clicks itself. Only for games against bots, or when every player agreed.
 - **Trades** with the bank, the harbors and the other players. The AIs make offers too, and you see the whole table while you decide.
 - **A coach** that suggests moves with your estimated chance to win, while you play.
 - **A recap** of every game: a win chance graph, the key moments, your costliest decisions and [how lucky the dice were](docs/dice_luck.md).

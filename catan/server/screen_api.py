@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from pathlib import Path
+import sys
 from threading import Lock
 from typing import Literal
 
@@ -105,17 +106,34 @@ def routes(dist: Path) -> APIRouter:
         if sight is None:
             raise HTTPException(410, "The game has moved on")
 
-        def work() -> dict:
-            result = advice.advise(sight.tracker)
-            ahead = None if result["moves"] else sight.ahead()
-            if ahead:  # Win chances stay those of the real turn.
-                result = dict(advice.advise(ahead), chances=result["chances"])
-                for move in result["moves"]:
-                    if move["kind"] == "END_TURN":
-                        move.update(label="Keep your cards", reason="Nothing you can do with them now is worth it.")
-            return dict(result, moves=result["moves"][:3], key=key, ahead=ahead is not None)
+        return await asyncio.to_thread(advice.for_screen, sight)
 
-        return await asyncio.to_thread(work)
+    @api.post("/over")
+    async def begin(request: Request, agreed: bool = False) -> dict:
+        """Show the coach above the game on this computer's screen, for a player with a single one."""
+        if not agreed:
+            raise HTTPException(403, "Confirm first that this game is against bots, or that every player agreed")
+        if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
+            raise HTTPException(403, "Start this on the computer you play on")
+        try:
+            from catan.overlay import coach
+            await asyncio.to_thread(coach.start)
+        except (ImportError, AttributeError):
+            raise HTTPException(501, "The coach over the game needs Windows")
+        except OSError as why:
+            raise HTTPException(501, str(why))
+        return coach.status()
+
+    @api.get("/over")
+    def state() -> dict:
+        module = sys.modules.get("catan.overlay.coach")
+        return module.status() if module else dict(running=False, error=None)
+
+    @api.delete("/over")
+    async def end() -> dict:
+        if module := sys.modules.get("catan.overlay.coach"):
+            await asyncio.to_thread(module.stop)
+        return state()
 
     router.include_router(api)
     return router

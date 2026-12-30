@@ -2,6 +2,10 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.2
+
+- **The coach works on a single screen.** Choose **Show it over my game**, then switch to your game. A small panel beside the board shows your three best moves, and gold frames show where to click: the button first, then the road, corner or tile. It still never clicks for you. Your own screen shows it, but recordings and people you share the screen with don't.
+
 ## New in 1.1.2
 
 - **The coach keeps better track of whole games.** It reads two-figure card counts correctly (11 could become 1), remembers the robber when you play a knight before rolling, and asks whether you rolled when it can't tell.

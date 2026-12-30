@@ -244,3 +244,15 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
             data["event"] = event and event.model_dump(exclude_defaults=True)
             out["moves"].append(data)
         return out
+
+
+def for_screen(sight) -> dict:
+    """The three best moves for what the screen coach saw. While others play, a plan for the viewer's next turn."""
+    result = advise(sight.tracker)
+    ahead = None if result["moves"] else sight.ahead()
+    if ahead:  # Win chances stay those of the real turn.
+        result = dict(advise(ahead), chances=result["chances"])
+        for move in result["moves"]:
+            if move["kind"] == "END_TURN":
+                move.update(label="Keep your cards", reason="Nothing you can do with them now is worth it.")
+    return dict(result, moves=result["moves"][:3], key=sight.key, ahead=ahead is not None)

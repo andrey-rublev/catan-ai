@@ -62,6 +62,13 @@ jobs:
           python -m pip install -e ".[test]"
           python -m playwright install chromium
           python packaging/play_check.py
+      - name: Put the coach over a game on the real screen
+        run: python packaging/over_check.py over-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Coach over a game
+          path: over-check
       - name: Release it
         if: github.ref_type == 'tag'
         env:

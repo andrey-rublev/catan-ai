@@ -45,6 +45,7 @@ class Screen:
     cities: set[Cell] = field(default_factory=set)  # Those of the towns that are cities.
     harbors: dict[Cell, str] = field(default_factory=dict)  # Twice the middle of a coast edge to a resource or "any".
     dice: tuple[int, int] | None = None
+    dice_box: tuple[int, int, int, int] | None = None  # Left, top, right and bottom of both together.
 
     def at(self, x: float, y: float) -> tuple[float, float]:
         return self.origin[0] + x * self.side * SQRT3 / 2, self.origin[1] + y * self.side / 2
@@ -223,7 +224,8 @@ def read(image: np.ndarray) -> Screen | None:
         _latest = image.shape, area, image[area].copy(), out
     if out:  # The dice lie on the right, sometimes far from the island.
         middle = int(out.at(sum(x for x, _ in out.land) / len(out.land), 0)[0])
-        out.dice = _dice(*extremes(image[:, max(0, middle):]), out.side)
+        out.dice, box = _dice(*extremes(image[:, max(0, middle):]), out.side) or (None, None)
+        out.dice_box = box and (box[0] + max(0, middle), box[1], box[2] + max(0, middle), box[3])
     return out
 
 
@@ -367,8 +369,8 @@ def _harbors(image: np.ndarray, s: Screen) -> None:
                 s.harbors[2 * x + dx, 2 * y + dy] = name
 
 
-def _dice(low: np.ndarray, high: np.ndarray, side: float) -> tuple[int, int] | None:
-    """Two light grey squares side by side, with dark pips."""
+def _dice(low: np.ndarray, high: np.ndarray, side: float) -> tuple[tuple[int, int], tuple[int, int, int, int]] | None:
+    """Two light grey squares side by side, with dark pips: what they show, and where they are."""
     squares = []
     for x0, y0, x1, y1, size in blobs((low > 150) & (high < 225)):
         w, h = x1 - x0 + 1, y1 - y0 + 1
@@ -378,7 +380,10 @@ def _dice(low: np.ndarray, high: np.ndarray, side: float) -> tuple[int, int] | N
             if 1 <= len(pips) <= 6:
                 squares.append((x0, y0, w, len(pips)))
     pairs = [(a, b) for a in squares for b in squares if 0 < b[0] - a[0] < 1.4 * a[2] and abs(a[1] - b[1]) < .1 * a[2] + 1]
-    return (pairs[0][0][3], pairs[0][1][3]) if len(pairs) == 1 else None
+    if len(pairs) != 1:
+        return None
+    a, b = pairs[0]
+    return (a[3], b[3]), (a[0], min(a[1], b[1]), b[0] + b[2], max(a[1] + a[2], b[1] + b[2]))
 
 
 def _robber(image: np.ndarray, s: Screen) -> Cell | None:
