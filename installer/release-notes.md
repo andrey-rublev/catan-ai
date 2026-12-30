@@ -1,6 +1,12 @@
-**Download `Catan-AI-Setup.exe` below and run it.** It needs Windows 10 or 11 and no administrator, Python or account, and it plays offline. If you have version 1.0.0, it updates that one and keeps your games and settings.
+**Download `Catan-AI-Setup.exe` below and run it.** It needs Windows 10 or 11 and no administrator, Python or account, and it plays offline. If you have an older version, it updates that one and keeps your games and settings.
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
+
+## New in 1.1.1
+
+- **The coach follows your turn.** Before you roll, it only says to roll. It asks for the robber only after a 7 or a knight, and for a discard when you have to.
+- **It sees trade offers** in the game log and tells you to accept or decline. You can also enter a trade by hand.
+- **Fewer misread numbers and card counts**, above all in smaller windows, and advice in about half the time.
 
 ## New in 1.1
 

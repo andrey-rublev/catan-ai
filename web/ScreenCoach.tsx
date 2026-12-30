@@ -3,7 +3,17 @@ import { createPortal } from 'react-dom'
 import { MonitorUp, PictureInPicture2, Square } from 'lucide-react'
 import { Board } from './Board'
 import { ResourceIcon } from './ResourceIcon'
-import { advise, look, snap, ticker, type Advice, type Now, type Sight } from './screenApi'
+import {
+  advise,
+  look,
+  same,
+  snap,
+  ticker,
+  type Advice,
+  type Now,
+  type Sight,
+  type Swap,
+} from './screenApi'
 import { cardNames, kinds, paints } from './tableApi'
 import { palette, Stepper } from './TableSetup'
 import './tablemode.css'
@@ -14,14 +24,25 @@ const floating = (window as unknown as { documentPictureInPicture?: Floating })
   .documentPictureInPicture
 const nothing = [0, 0, 0, 0, 0]
 const choices: [Now, string][] = [
-  ['main', 'My normal turn'],
+  ['main', 'I have rolled'],
+  ['roll', 'I still have to roll'],
   ['robber', 'Move the robber'],
   ['discard', 'Discard half'],
 ]
+const noSwap: Swap = { get: nothing, give: nothing }
+const cards = (counts: number[]) =>
+  counts.flatMap((n, r) => (n ? [`${n} ${kinds[r].toLowerCase()}`] : [])).join(' and ')
+/** What the viewer has to do, as the coach understands it. */
+function task(s: Sight) {
+  if (s.discard) return `Discard ${s.discard} cards`
+  if (s.turn !== s.me) return `${s.players[s.turn]} is playing`
+  if (s.phase === 'ROBBER') return 'Your turn: move the robber'
+  if (s.phase === 'PRE_ROLL') return 'Your turn: roll the dice'
+  return 'Your turn'
+}
 const percent = (x: number) => Math.round(x * 100) + '%'
 
 function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
-  const mine = sight.turn === sight.me
   if (!advice)
     return (
       <p className="muted" role="status">
@@ -30,7 +51,13 @@ function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
     )
   return (
     <>
-      <h2>{advice.ahead ? 'If it were your turn now' : 'Your best moves'}</h2>
+      <h2>
+        {advice.ahead
+          ? 'Plan for your next turn'
+          : advice.moves.some((m) => m.kind === 'ACCEPT' || m.kind === 'DECLINE')
+            ? 'This offer'
+            : 'Your best moves'}
+      </h2>
       {advice.moves.length ? (
         <ol className="moves">
           {advice.moves.map((m, i) => (
@@ -71,9 +98,7 @@ function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
           ))}
         </div>
       )}
-      {mine && (
-        <p className="muted">Chosen by {advice.source}. Roll first if you have not rolled yet.</p>
-      )}
+      {!advice.ahead && <p className="muted">Chosen by {advice.source}</p>}
     </>
   )
 }
@@ -85,12 +110,15 @@ export function ScreenCoach() {
   const [unclear, setUnclear] = useState('')
   const [sight, setSight] = useState<Sight>()
   const [advice, setAdvice] = useState<Advice>()
-  const [now, setNow] = useState<Now>('main')
+  const [now, setNow] = useState<Now>('auto')
   const [dev, setDev] = useState(nothing)
+  const [swap, setSwap] = useState(noSwap)
   const [pop, setPop] = useState<Window>()
   const video = useRef<HTMLVideoElement>(null)
-  const wish = useRef({ now, dev })
-  wish.current = { now, dev }
+  const wish = useRef({ now, dev, swap })
+  useEffect(() => {
+    wish.current = { now, dev, swap }
+  }, [now, dev, swap])
 
   const stop = useCallback(() => {
     setStream((old) => {
@@ -109,7 +137,12 @@ export function ScreenCoach() {
     try {
       const next = await navigator.mediaDevices.getDisplayMedia({
         audio: false,
-        video: { frameRate: 4 },
+        // Without a size, the browser may hand over a shrunken picture.
+        video: {
+          frameRate: 8,
+          width: { ideal: Math.max(1920, Math.round(screen.width * devicePixelRatio)) },
+          height: { ideal: Math.max(1080, Math.round(screen.height * devicePixelRatio)) },
+        },
         selfBrowserSurface: 'exclude',
       } as DisplayMediaStreamOptions)
       next.getVideoTracks()[0].addEventListener('ended', stop)
@@ -127,25 +160,44 @@ export function ScreenCoach() {
     let open = true
     let seen = ''
     let asked = ''
+    let calm = false
+    let last: ImageData | undefined
+    let told = wish.current
+    let moment = ''
+    let turn = ''
+    const watch = crypto.randomUUID()
     video.current!.srcObject = stream
     void video.current!.play().catch(() => {})
-    const stopClock = ticker(1000, async () => {
+    const stopClock = ticker(150, async () => {
       if (busy || !video.current) return
       busy = true
       try {
         const picture = snap(video.current, canvas)
         if (!picture) return
-        const found = await look(picture, wish.current.now, wish.current.dev)
+        const said = wish.current
+        const still = same(last, picture)
+        if (still && calm && said === told) return
+        last = picture
+        told = said
+        calm = false
+        const found = await look(picture, watch, said.now, said.dev, said.swap)
         if (!open) return
         setError('')
         if ('unclear' in found) {
+          calm = still
           setUnclear(found.unclear)
           return
         }
         setUnclear('')
+        // What the viewer said by hand holds until the game moves on.
+        if (moment && moment !== found.moment) setNow('auto')
+        if (turn && turn !== found.turn + '/' + found.hand) setSwap(noSwap)
+        moment = found.moment
+        turn = found.turn + '/' + found.hand
         // Cards and pieces move. Only judge a position that stays the same for two pictures.
-        const settled = found.key === seen
-        seen = found.key
+        const settled = found.look === seen
+        seen = found.look
+        calm = settled
         if (!settled || asked === found.key) return
         asked = found.key
         setSight(found)
@@ -154,6 +206,7 @@ export function ScreenCoach() {
         if (open) setAdvice(result)
       } catch (reason) {
         asked = ''
+        calm = false
         if (open) setError((reason as Error).message)
       } finally {
         busy = false
@@ -202,8 +255,21 @@ export function ScreenCoach() {
         <>
           <p className="coach-turn">
             <i className="dot" style={{ background: paints[sight.colors[sight.turn]] }} />
-            {mine ? 'Your turn' : `${sight.players[sight.turn]} is playing`}
+            {task(sight)}
           </p>
+          {mine && sight.rolled === null && (
+            <div className="coach-ask" role="group" aria-label="Have you rolled yet?">
+              <span>Have you rolled yet?</span>
+              <button onClick={() => setNow('main')}>Yes</button>
+              <button onClick={() => setNow('roll')}>No</button>
+            </div>
+          )}
+          {sight.offer && (
+            <p>
+              {sight.players[sight.offer.seat]} offers you {cards(sight.offer.get)} for{' '}
+              {cards(sight.offer.give)}.
+            </p>
+          )}
           <Moves sight={sight} advice={advice} />
           {sight.notes.map((note) => (
             <p key={note} className="muted">
@@ -325,17 +391,40 @@ export function ScreenCoach() {
               </div>
             )}
             <fieldset className="coach-now">
-              <legend>What do you have to do?</legend>
+              <legend>Is the coach wrong about your turn?</legend>
               {choices.map(([id, label]) => (
                 <button
                   key={id}
                   aria-pressed={now === id}
-                  onClick={() => (setNow(id), setAdvice(undefined))}
+                  onClick={() => setNow(now === id ? 'auto' : id)}
                 >
                   {label}
                 </button>
               ))}
             </fieldset>
+            <details className="coach-swap">
+              <summary>Judge a trade the coach did not see</summary>
+              {(['get', 'give'] as const).map((side) => (
+                <fieldset key={side}>
+                  <legend>{side === 'get' ? 'You would get' : 'You would give'}</legend>
+                  {kinds.map((name, r) => (
+                    <Stepper
+                      key={name}
+                      label={name}
+                      value={swap[side][r]}
+                      max={9}
+                      change={(n) =>
+                        setSwap({
+                          ...swap,
+                          [side]: swap[side].map((old, i) => (i === r ? n : old)),
+                        })
+                      }
+                    />
+                  ))}
+                </fieldset>
+              ))}
+              <button onClick={() => setSwap(noSwap)}>Clear</button>
+            </details>
           </aside>
         </main>
       )}

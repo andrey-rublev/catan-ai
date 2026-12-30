@@ -6,7 +6,7 @@ kept and nothing is learned from one.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -22,6 +22,7 @@ PAINT = dict(red=(225, 0, 0), blue=(20, 115, 240), green=(15, 235, 40), black=(1
              white=(235, 235, 235), purple=(135, 60, 190))
 SIGN = dict(wood=(20, 146, 60), brick=(225, 97, 38), sheep=(147, 182, 10), wheat=(240, 184, 27), ore=(160, 163, 160), any=(55, 100, 225))
 ROADS = {**PAINT, "green": (42, 205, 65), "blue": (45, 112, 250)}  # Roads are paler along the middle.
+NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12]
 PAIRS = {5: (6, 8), 4: (5, 9), 3: (4, 10), 2: (3, 11), 1: (2, 12)}
 BACK = {**LAND, "path": (225, 180, 110), "sea": (9, 103, 166), "foam": (100, 190, 235), "cloud": CLOUD}
 PIER = (160, 115, 80)
@@ -47,6 +48,12 @@ class Screen:
 
     def at(self, x: float, y: float) -> tuple[float, float]:
         return self.origin[0] + x * self.side * SQRT3 / 2, self.origin[1] + y * self.side / 2
+
+
+def extremes(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The darkest and the brightest channel of each pixel. Much faster than min(2) and max(2)."""
+    a, b, c = image[..., 0], image[..., 1], image[..., 2]
+    return np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)
 
 
 def blobs(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
@@ -108,31 +115,75 @@ def _grid(tokens: np.ndarray, width: float) -> tuple[float, np.ndarray, np.ndarr
     return best and best[1:]
 
 
-def _digits(token: np.ndarray) -> int | None:
-    """The number on a token, from its pips and the shape of its figures."""
+def _digits(token: np.ndarray) -> np.ndarray | None:
+    """How badly each number from 0 to 12 fits a token, from its pips, its color and the shape of its figures."""
     h, w = token.shape[:2]
     shade = token.astype(int).min(2)
     low, high = np.percentile(shade, 3), np.percentile(shade, 90)
     if high - low < 60:
         return None
     ink = np.clip((high - shade) / (high - low), 0, 1)
-    strip = ink[int(.73 * h):int(.87 * h) + 1, int(.08 * w):int(.92 * w)].max(0)  # A piece can cover the rim below.
-    dots = np.flatnonzero(strip > .3)  # Small ones run together, so go by how wide the row is.
-    pips = round((dots[-1] - dots[0] + 1 - .06 * w) / (.14 * w)) + 1 if len(dots) else 0
-    if pips not in PAIRS:
-        return None
     figure = ink[int(.06 * h):int(.74 * h), int(.09 * w):int(.91 * w)] > .5
     ys, xs = np.nonzero(figure)
     if len(ys) < 8:
         return None
     figure = figure[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    small, large = PAIRS[pips]
-    if pips < 4:
-        return large if figure.shape[1] > .95 * figure.shape[0] else small
-    # 8 and 9 have ink on the right above the middle, where 6 and 5 are open.
+    strip = ink[int(.73 * h):int(.87 * h) + 1, int(.08 * w):int(.92 * w)].max(0)  # A piece can cover the rim below.
+    dots = np.flatnonzero(strip > .3)  # Small ones run together, so go by how wide the row is.
+    pips = (dots[-1] - dots[0] + 1 - .06 * w) / (.14 * w) + 1 if len(dots) else 3.
+    part = token[int(.06 * h):int(.74 * h), int(.09 * w):int(.91 * w)].astype(int)
+    dark = part[ink[int(.06 * h):int(.74 * h), int(.09 * w):int(.91 * w)] > .6]
+    red = np.median(dark[:, 0] - dark[:, 1]) > 50  # 6 and 8 are red.
     fh, fw = figure.shape
     top = round(.31 * fh)
-    return large if figure[top:max(round(.42 * fh), top + 1), int(.68 * fw):].mean() > .5 else small
+    # 8 and 9 have ink on the right above the middle, where 6 and 5 are open.
+    closed = figure[top:max(round(.42 * fh), top + 1), int(.68 * fw):].mean() > .5
+    fit = np.full(13, 99.)
+    for count, pair in PAIRS.items():
+        for n in pair:
+            fit[n] = (pips - count) ** 2 + 4 * (red != (n in (6, 8)))
+            if n in (5, 6, 8, 9):
+                fit[n] += closed != (n > 7)
+            fit[n] += 1.5 * ((fw > .95 * fh) != (n > 9))
+    return fit
+
+
+def _assign(cost: np.ndarray) -> list[int]:
+    """The cheapest way to give every row a column of its own."""
+    n = len(cost)
+    u, v, match, way = np.zeros(n + 1), np.zeros(n + 1), np.zeros(n + 1, int), np.zeros(n + 1, int)
+    for i in range(1, n + 1):
+        match[0], j = i, 0
+        least, used = np.full(n + 1, np.inf), np.zeros(n + 1, bool)
+        while match[j]:
+            used[j] = True
+            row = match[j]
+            free = np.flatnonzero(~used[1:]) + 1
+            now = cost[row - 1, free - 1] - u[row] - v[free]
+            better = now < least[free]
+            least[free[better]], way[free[better]] = now[better], j
+            step = least[free].min()
+            u[match[used]] += step
+            v[used] -= step
+            least[free] -= step
+            j = int(free[least[free].argmin()])
+        while j:
+            match[j], j = match[way[j]], int(way[j])
+    out = [0] * n
+    for j in range(1, n + 1):
+        out[match[j] - 1] = j - 1
+    return out
+
+
+def _numbers(fits: dict[Cell, np.ndarray | None]) -> dict[Cell, int]:
+    """The normal island always holds the same 18 numbers. That settles the doubtful ones."""
+    alone = {c: int(f.argmin()) for c, f in fits.items() if f is not None and f.min() < 3}
+    if len(fits) != len(NUMBERS) or sorted(alone.values()) == NUMBERS:
+        return alone
+    cost = np.stack([np.full(18, 2.) if f is None else f[NUMBERS] for f in fits.values()])
+    got = [NUMBERS[j] for j in _assign(cost)]
+    # Too many corrections mean that this is another set of numbers.
+    return dict(zip(fits, got)) if sum(alone.get(c) != n for c, n in zip(fits, got)) <= 5 else alone
 
 
 def _patch(image: np.ndarray, x: float, y: float, rx: float, ry: float) -> np.ndarray:
@@ -154,10 +205,33 @@ def _named(pixels: np.ndarray, colors: dict[str, tuple]) -> tuple[str | None, fl
     return list(colors)[key], n / len(pixels)
 
 
+_latest: tuple[tuple[int, ...], tuple[slice, slice], np.ndarray, Screen] | None = None
+
+
 def read(image: np.ndarray) -> Screen | None:
-    """The board in a picture (height x width x RGB), or None if there is none."""
+    """The board in a picture (height x width x RGB), or None if there is none. An unchanged board is not read again."""
+    global _latest
+    last = _latest
+    if last and last[0] == image.shape and np.array_equal(image[last[1]], last[2]):
+        out = replace(last[3])
+    elif out := _read(image):
+        xs, ys = zip(*out.land)
+        (x0, y0), (x1, y1) = out.at(min(xs), min(ys)), out.at(max(xs), max(ys))
+        # The island with its harbors.
+        area = (slice(max(0, int(y0 - 2.6 * out.side)), int(y1 + 2 * out.side)),
+                slice(max(0, int(x0 - 2.6 * out.side)), int(x1 + 2.6 * out.side)))
+        _latest = image.shape, area, image[area].copy(), out
+    if out:  # The dice lie on the right, sometimes far from the island.
+        middle = int(out.at(sum(x for x, _ in out.land) / len(out.land), 0)[0])
+        out.dice = _dice(*extremes(image[:, max(0, middle):]), out.side)
+    return out
+
+
+def _read(image: np.ndarray) -> Screen | None:
+    image = np.ascontiguousarray(image)
+    low, high = extremes(image)
     found = []
-    for x0, y0, x1, y1, size in blobs(image.min(2) > 215):
+    for x0, y0, x1, y1, size in blobs(low > 215):
         w, h = x1 - x0 + 1, y1 - y0 + 1
         if w >= 16 and abs(w - h) <= .12 * w + 1 and .45 < size / (w * h) < .93:
             found.append((x0, y0, w, h))
@@ -175,25 +249,26 @@ def read(image: np.ndarray) -> Screen | None:
         return None
     side, origin, cells = grid
     out = Screen(side, (float(origin[0]), float(origin[1] - DROP * side)))
+    fits = {}
     for (x, y, w, h), cell in zip(found.astype(int), cells.tolist()):
         if cell[0] == 999:
             continue
-        number = _digits(image[y:y + h, x:x + w])
-        if number:
-            out.numbers[tuple(cell)] = number
+        fits[tuple(cell)] = _digits(image[y:y + h, x:x + w])
         out.land[tuple(cell)] = "ore"
     for cell in list(out.land):
         out.land[cell] = _terrain(image, out, cell, token=True) or "ore"
-    # A desert has no token, so look on every free cell next to the known ones and in between.
+    # A desert has no token, and one token may have been missed. So look on every free cell next to the known ones and in between.
     xs, ys = zip(*out.land)
     for y in range(min(ys) - 3, max(ys) + 4, 3):
         for x in range(min(xs) - 2, max(xs) + 3):
-            if (x + y // 3) % 2 == 0 and (x, y) not in out.land and _terrain(image, out, (x, y)) == "desert":
-                out.land[x, y] = "desert"
+            if (x + y // 3) % 2 == 0 and (x, y) not in out.land and (land := _terrain(image, out, (x, y))) in LAND:
+                out.land[x, y] = land
+                if land != "desert":
+                    fits[x, y] = None
+    out.numbers = _numbers(fits)
     _pieces(image, out)
     out.robber = _robber(image, out)
     _harbors(image, out)
-    out.dice = _dice(image, side)
     return out
 
 
@@ -292,9 +367,8 @@ def _harbors(image: np.ndarray, s: Screen) -> None:
                 s.harbors[2 * x + dx, 2 * y + dy] = name
 
 
-def _dice(image: np.ndarray, side: float) -> tuple[int, int] | None:
+def _dice(low: np.ndarray, high: np.ndarray, side: float) -> tuple[int, int] | None:
     """Two light grey squares side by side, with dark pips."""
-    low, high = image.min(2), image.max(2)
     squares = []
     for x0, y0, x1, y1, size in blobs((low > 150) & (high < 225)):
         w, h = x1 - x0 + 1, y1 - y0 + 1

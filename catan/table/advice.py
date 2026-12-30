@@ -4,6 +4,7 @@ Only the seat's ``PublicView`` and the tracker's belief reach the model. Nothing
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from functools import lru_cache
 import logging
@@ -12,7 +13,7 @@ from threading import Lock
 
 import numpy as np
 
-from catan.engine import Game, Phase, PublicView, bundle, decode
+from catan.engine import Game, Phase, PublicView, actions, bundle, decode
 from catan.rl.search import determinize
 from catan.server import coach
 from catan.server.policies import Policy, candidates
@@ -72,18 +73,43 @@ def dealer(tracker: Tracker) -> coach.Deal:
     return deal
 
 
-def chances(tracker: Tracker, model: Policy) -> tuple[list[float] | None, float]:
-    """Every seat's chance to win, averaged over the possible hands and scaled to add up to one. Also the scale."""
+def chances(tracker: Tracker, model: Policy, change: Callable | None = None) -> tuple[list[float] | None, float]:
+    """Every seat's chance to win, averaged over the possible hands and scaled to add up to one. Also the scale.
+
+    ``change`` alters the cards on hands first.
+    """
     s = tracker.state
     if tracker.over:
         return [float(q == s.winner) for q in range(len(tracker.names))], 1.
     if model.kind not in ("neural", "expert"):
         return None, 1.
-    views = [tracker.view(q, hands) for hands in _worlds(tracker, Random(len(tracker.log)))
+    views = [tracker.view(q, change(hands) if change else hands) for hands in _worlds(tracker, Random(len(tracker.log)))
              for q in range(len(tracker.names))]
     values = coach.network(model, views)[1].reshape(WORLDS, -1).mean(0).clip(1e-4)
     scale = 1 / float(values.sum())
     return [round(float(x) * scale, 4) for x in values], scale
+
+
+def _mixed(tracker: Tracker, model: Policy, now: list[float]) -> list[dict]:
+    """Accept or decline an offer of several kinds of cards, which the search has no word for: compare the chances to win."""
+    offer, me = tracker.now.offer, tracker.me
+    take, give = np.array(offer.give), np.array(offer.take)  # As the advised seat sees it.
+    chance = dict(DECLINE=now[me])
+    if (tracker.belief.best()[me] >= give).all():
+        def swap(hands: np.ndarray) -> np.ndarray:
+            after = hands.copy()
+            after[me] += take - give
+            after[offer.seat] = np.maximum(0, after[offer.seat] - take) + give
+            return after
+        after, _ = chances(tracker, model, swap)
+        chance["ACCEPT"] = after[me]
+    labels = dict(ACCEPT="Accept the offer", DECLINE="Decline the offer")
+    reasons = dict(ACCEPT="The cards you get help you more than they help the others.",
+                   DECLINE="Keep your cards and avoid helping the proposer.")
+    ranked = sorted(chance, key=chance.get, reverse=True)
+    return [dict(id=getattr(actions, kind), kind=kind, a=-1, b=-1, label=labels[kind], reason="You do not have these cards." if len(ranked) == 1 else reasons[kind] if i == 0 else "",
+                 chance=round(chance[kind], 4) if len(ranked) > 1 else None, event=dict(kind=kind.lower(), seat=me))
+            for i, kind in enumerate(ranked)]
 
 
 def _usable(view: PublicView) -> PublicView:
@@ -110,6 +136,8 @@ def _words(tracker: Tracker, move: int, label: str) -> str:
             return f"Move the robber to {tracker.place(a)}" + (f" and steal from {tracker.names[b]}" if b >= 0 else "")
         case "CONFIRM":
             return f"Trade with {tracker.names[a]}"
+        case "ROLL":
+            return "Roll the dice"
         case "PLAY_MONOPOLY":
             return f"Play monopoly on {RESOURCES[a]}"
     return label
@@ -184,6 +212,10 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
             out["chances"], scale = chances(tracker, model)
         except Exception:
             logging.exception("No win chances for this position")
+        offer = tracker.now.offer
+        if (out["note"] and offer and offer.seat != tracker.me and offer.to in (None, tracker.me) and any(offer.give) and any(offer.take)
+                and tracker.offer_code() is None and tracker.state.phase == Phase.MAIN and out["chances"]):
+            return dict(out, note=None, moves=_mixed(tracker, model, out["chances"]))
         if out["note"]:
             return out
         view = _usable(tracker.view())
@@ -191,14 +223,16 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
         legal = deal(view, Random(0)).legal_actions()
         if not legal:
             return dict(out, note="No move is possible")
-        if model.kind in ("neural", "expert"):
+        if len(legal) == 1:
+            picks = [(legal[0], None)]
+        elif model.kind in ("neural", "expert"):
             try:
                 picks = coach.compare(model, view, legal, deal, samples=SAMPLES)
             except Exception:
                 logging.exception("Expert could not analyse this position")
                 picks, model = [], Policy("heuristic", None, trades=True)
                 out["source"] = "Medium"
-        if model.kind not in ("neural", "expert"):
+        if len(legal) > 1 and model.kind not in ("neural", "expert"):
             picks = [(m["id"], None) for m in coach.suggest(view, legal, model)["candidates"]]
         for move, chance in picks:
             if len(legal) == 1:

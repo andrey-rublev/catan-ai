@@ -5,6 +5,7 @@ Everything is measured from the purple development cards, because each player's 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -39,6 +40,7 @@ DIGITS = (
     (0.618, "027997202862378177000185950000678600006969200299179778780045416700000085000004922422594028997300"),
 )
 SHAPES = np.array([[int(c) for c in cells] for _, cells in DIGITS], float).reshape(-1, 12, 8) / 9
+CLEAR = .13  # Figures this close to a stored shape need no second look.
 WIDTHS = np.array([w for w, _ in DIGITS])
 
 
@@ -57,6 +59,7 @@ class Panels:
     bank: list[int | None]  # Five resources, then development cards.
     hand: list[int | None] = field(default_factory=lambda: [0] * 5)
     strange: int = 0  # Development cards in the viewer's row.
+    corner: tuple[int, int] = (0, 0)  # Just inside the left edge of the panels, above the bank.
 
 
 def _shape(ink: np.ndarray, box: tuple[int, ...]) -> np.ndarray:
@@ -90,8 +93,23 @@ def _figures(ink: np.ndarray, level: float) -> list[tuple[int, ...]]:
 
 def number(ink: np.ndarray) -> int | None:
     """The number written in a small area, given how much ink (0 to 1) is on each pixel."""
+    return _number(ink)[1]
+
+
+@lru_cache(maxsize=2000)
+def _known(ink: bytes, shape: tuple[int, int]) -> tuple[float, int | None]:
+    return _figure(np.frombuffer(ink).reshape(shape))
+
+
+def _number(ink: np.ndarray) -> tuple[float, int | None]:
+    """Most counts look the same as in the picture before, so remember them."""
+    return _known(ink.astype(float).tobytes(), ink.shape)
+
+
+def _figure(ink: np.ndarray) -> tuple[float, int | None]:
+    """How far the figures are from the stored shapes, and the number."""
     if min(ink.shape) < 6 or ink.max() < .3:
-        return None
+        return .3, None
     ink = np.pad(np.clip(ink / min(1., ink.max()), 0, 1), 1)  # Thin figures are paler.
     best, answer = .3, None
     for level in (.35, .45, .55, .65, .75):
@@ -106,37 +124,57 @@ def number(ink: np.ndarray) -> int | None:
         value = int("".join(str(int(s.argmin()) % 10) for s in scores))
         if worst < best and value <= 25:  # There are never more cards of a kind.
             best, answer = worst, value
-    return answer
+    return best, answer
 
 
 def _badge(image: np.ndarray, right: float, top: float, w: float) -> int | None:
-    """White figures on the blue corner of a card."""
+    """White figures on the blue corner of a card. If they fit badly, look again a little to the side."""
+    best, answer = .3, None
+    for dx, dy in ((0, 0), (-.06, 0), (.06, 0), (0, -.06), (0, .06), (-.12, 0), (.12, 0)):
+        score, value = _corner(image, right + dx * w, top + dy * w, w)
+        if value is not None and score < best:
+            best, answer = score, value
+        if best < CLEAR:
+            break
+    return answer
+
+
+def _corner(image: np.ndarray, right: float, top: float, w: float) -> tuple[float, int | None]:
     x0, x1, y0, y1 = round(right - .72 * w), round(right) + 1, round(top) - 1, round(top + .52 * w)
     part = image[max(0, y0):y1, max(0, x0):x1].astype(float)
     if not part.size:
-        return None
+        return .3, None
     # The blue corner itself says where the figures can be.
     blue = _close(part, BADGE, 45)
     columns, rows = np.flatnonzero(blue.sum(0) >= 2), np.flatnonzero(blue.sum(1) >= 2)
     if len(columns) < 6 or len(rows) < 6:
-        return None
+        return .3, None
     part = part[rows[0]:rows[-1] + 1, max(0, columns[0] - round(.1 * w)):columns[-1] + 1]
     # Ink runs from the corner's blue to white. Any other color is the card behind it.
     way = 255. - np.array(BADGE)
     ink = (part - BADGE) @ way / (way @ way)
     off = np.linalg.norm(part - BADGE - ink[..., None] * way, axis=2)
-    return number(np.where(off < 40, ink, 0))
+    return _number(np.where(off < 40, ink, 0))
 
 
 def _close(image: np.ndarray, color: tuple[int, ...], within: float) -> np.ndarray:
-    return ((image.astype(np.int32) - color) ** 2).sum(2) < within ** 2
+    a, b, c = (image[..., k].astype(np.int32) - color[k] for k in range(3))
+    return a * a + b * b + c * c < within ** 2
 
 
 def read(image: np.ndarray, left: float) -> Panels | None:
     """The panels to the right of ``left``, which is the middle of the board."""
     start = max(0, int(left))
     cards = []
-    for x0, y0, x1, y1, size in blobs(_close(image[:, start:], PURPLE, 48)):
+    parts: list[list[int]] = []
+    for x0, y0, x1, y1, size in sorted((b for b in blobs(_close(image[:, start:], PURPLE, 48)) if b[2] - b[0] > 8), key=lambda b: b[1]):
+        # The picture on a card can cut its purple into an upper and a lower part.
+        above = next((p for p in parts if -.2 * (x1 - x0) < y0 - p[3] < .3 * (x1 - x0) and abs(p[0] - x0) < 4 and y1 - p[1] < 1.85 * (max(p[2], x1) - p[0])), None)
+        if above:
+            above[2:] = [max(above[2], x1), y1, above[4] + size]
+        else:
+            parts.append([x0, y0, x1, y1, size])
+    for x0, y0, x1, y1, size in parts:
         w, h = x1 - x0 + 1, y1 - y0 + 1
         if w >= 18 and 1.25 < h / w < 1.85 and size > .15 * w * h:
             cards.append((y1, x0 + start, x1 + start, w))
@@ -150,24 +188,30 @@ def read(image: np.ndarray, left: float) -> Panels | None:
     seats = []
     for bottom, x0, x1, _ in cards[1:]:
         top = bottom - height
-        votes = {name: 0. for name in AVATAR}
-        for name, color in AVATAR.items():
-            for dy in (.3, .9):  # The viewer's circle is larger and sits higher.
-                ring = np.concatenate([_patch(image, x0 + a * w, top + dy * w, .05 * w, .05 * w)
-                                       for a in (-3.52, -3.45, -2.85, -2.78)])
-                votes[name] += float((np.linalg.norm(ring - color, axis=1) < 50).mean()) if len(ring) else 0.
-        if max(v for name, v in votes.items() if name != "white") > .5:
-            votes["white"] = 0.  # The circle has a white rim.
         ground = np.median(_patch(image, x0 + 1.25 * w, top + .2 * w, .05 * w, .1 * w), 0)
         tiny = image[max(0, round(top + .95 * w)):round(top + 1.7 * w), round(x0 + 1.65 * w):round(x0 + 2.35 * w)].astype(float).max(2)
         shade = np.median(tiny) if tiny.size else 0
-        seats.append(Seat(max(votes, key=votes.get) if max(votes.values()) > .3 else None,
+        seats.append(Seat(_avatar(image, x0 - 3.15 * w, top + .55 * w, w),
                           _badge(image, x1 - 1.31 * w, top, w), _badge(image, x1, top, w),
                           number((shade - tiny) / max(30., .62 * shade)) if tiny.size else None,
                           bool(ground.min() > 200)))
-    out = Panels(seats, bank)
+    out = Panels(seats, bank, corner=(round(x0 - 4.35 * w), round(cards[0][0] - 1.95 * small)))
     _hand(image, out, top, x0 - 4.5 * w, w)
     return out
+
+
+def _avatar(image: np.ndarray, x: float, y: float, w: float) -> str | None:
+    """The color of the circle around a player's figure."""
+    spot = _patch(image, x, y, .5 * w, .55 * w)
+    if not len(spot):
+        return None
+    far = np.linalg.norm(spot[:, None] - np.array(list(AVATAR.values()), float), axis=2)
+    share = dict(zip(AVATAR, ((far.argmin(1)[:, None] == np.arange(len(AVATAR))) & (far < 50)).mean(0).tolist()))
+    vivid = max((c for c in share if c not in ("black", "white")), key=share.get)
+    # The figure itself is black and white, so those two only count if there is no other color.
+    if share[vivid] > .1:
+        return vivid
+    return "black" if share["black"] > .2 else "white" if share["white"] > .3 else None
 
 
 def _corners(image: np.ndarray, x0: float, y0: float, x1: float, y1: float, w: float) -> list[tuple[int, int, int]]:

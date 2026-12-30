@@ -107,7 +107,9 @@
   font-weight: 750;
   margin-bottom: 8px;
 }
-.coach-now button {
+.coach-now button,
+.coach-ask button,
+.coach-swap button:last-child {
   min-height: 44px;
   padding: 8px 14px;
   border-radius: 12px;
@@ -140,4 +142,27 @@
   .coach-live aside {
     order: -1;
   }
+}
+.coach-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+}
+.coach-swap summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 750;
+  cursor: pointer;
+}
+.coach-swap fieldset {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.coach-swap legend {
+  font-weight: 750;
+  margin-bottom: 6px;
 }

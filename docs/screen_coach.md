@@ -6,29 +6,35 @@ bots, or games where every player knows about it and agreed; the page asks for t
 
 ## How it works
 
-1. The page shares one window (`getDisplayMedia`), takes a picture each second and sends its plain pixels to Catan AI on the same computer.
+1. The page shares one window (`getDisplayMedia`), takes a picture several times a second and sends each changed one as plain pixels to Catan AI on the same computer.
 2. `catan/table/screen.py` finds the island from the white number tiles: land, numbers, harbors, buildings, roads, robber, dice.
 3. `catan/table/panels.py` reads the bank, each player's colour, cards, development cards, knights and turn, and the viewer's own cards.
    Figures are matched with twenty stored shapes. It is NumPy only, about 0.2 s a picture.
-4. `catan/table/screen_coach.py` turns this into a table-mode position, and `advice.py` (Expert) judges it. Every picture stands alone.
-5. A position is judged once it looks the same in two pictures. On another player's turn, the moves shown are for the viewer, as if it were their turn.
+4. `catan/table/screen_coach.py` turns this into a table-mode position, and `advice.py` (Expert) judges it.
+5. `catan/table/follow.py` compares each picture with those before it: whether the viewer has rolled since the turn began (new dice, or new cards,
+   pieces or development cards), whether a 7 or a played knight still asks for the robber, and whether cards must be discarded. It also remembers
+   the island, so a covered number does no harm. Buttons correct it, and they hold until the game moves on.
+6. `catan/table/screen_log.py` reads a trade offer when it is the newest line of the game log. Words are told apart by their length. Offers of one
+   kind for another go through the search; mixed ones are judged by the chance to win with and without the swap.
+7. A position is judged once it looks the same in two pictures. On another player's turn, the moves shown are for the viewer, as if it were their turn.
 
 Pictures stay in memory for one reading. Nothing is saved or trained on. **Keep on top** shows the advice in a small window above the game.
 
 ## What it cannot know
 
 - **Which development cards the viewer holds.** The page asks. Until then they count as victory points.
-- **Whether the robber must be moved or cards discarded.** Three buttons under the advice say so.
+- **Whether the viewer rolled, if the coach starts in the middle of their turn.** The page asks. The same dice twice in a row are only noticed once somebody gets cards.
 - **A building behind the robber.** The robber hides what makes a city. The coach remembers a city seen there before, and otherwise says it is unsure.
-- Offers from other players are not read. The other maps are not supported, because Hard and Expert do not know them.
+- Offers that the log does not show, or shows in other words. They can be entered by hand. The other maps are not supported, because Hard and Expert do not know them.
 
 ## Checked
 
-- Three real screenshots: every tile, number, harbor, building, road, die, card count and turn right. The bank reads at the original size.
-  Scaled copies work from 1,700 pixels wide, apart from the bank; narrower ones can fail.
+- Three real screenshots. Two of them at 11 sizes from 1,280 to 2,560 pixels with three kinds of scaling: 60 of 66 can be judged, 3 are refused
+  and 3 have a mistake (two swapped numbers, a missed harbor). Before 2026-12-30 it was 41, 8 and 17. No mistake above 1,700 pixels.
+- A real offer in the log, at 8 sizes with three kinds of scaling: always right.
 - 70 drawn screens of games between bots: 66 read without a mistake, and in the other 4 the robber hid a city and the coach said so.
 - 192 drawn pictures of openings, at every step: all right, including whose turn it is and which settlement paid the first cards.
-- In Edge, with a shared tab that shows a screenshot: advice about 4 s after sharing, robber advice, the small window, desktop and phone width.
+- In Edge, with a shared tab that shows a screenshot: a whole turn (before the roll, a 7, the robber, a normal move) and an offer, each about 2 s after the picture changed on a busy PC, the small window, desktop and phone width.
 - **Not yet tried in a live game.** Unknown: white and purple pieces, the robber without its winter costume, and other window themes.
 
 `tests/screen/` draws its own boards and panels. The project holds no pictures from other sites, and no names.

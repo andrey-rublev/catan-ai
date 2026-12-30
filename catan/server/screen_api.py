@@ -12,9 +12,11 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from starlette.requests import ClientDisconnect
 import numpy as np
 
 from catan.table import advice
+from catan.table.follow import Watch
 from catan.table.screen_coach import Sight, Unclear, see
 
 from .table_api import guard
@@ -34,16 +36,19 @@ def describe(sight: Sight) -> dict:
     tracker = sight.tracker
     s, seats = tracker.state, range(len(tracker.names))
     return dict(
-        key=sight.key, board=dict(board_data(tracker.board), harbor_edges=tracker.start.island.harbor_edges), players=tracker.names, colors=tracker.start.colors, me=tracker.me,
+        key=sight.key, look=sight.look, board=dict(board_data(tracker.board), harbor_edges=tracker.start.island.harbor_edges), players=tracker.names, colors=tracker.start.colors, me=tracker.me,
         turn=s.current_player, owners=s.owners, buildings=s.buildings, roads=s.roads, robber=s.robber,
         points=[tracker.points(q) for q in seats], cards=[int(x) for x in tracker.belief.totals()], hand=sight.hand,
-        dev_cards=sight.dev_cards, dice=sight.dice, notes=sight.notes)
+        dev_cards=sight.dev_cards, dice=sight.dice, notes=sight.notes,
+        rolled=sight.rolled, moment=sight.moment, phase=s.phase.name, discard=tracker.now.pending[tracker.me],
+        offer=(o := tracker.now.offer) and dict(seat=o.seat, get=o.give, give=o.take))
 
 
 def routes(dist: Path) -> APIRouter:
     router = APIRouter()
     api = APIRouter(prefix="/api/screen", dependencies=[Depends(guard)])
     seen: OrderedDict[str, Sight] = OrderedDict()
+    watches: OrderedDict[str, Watch] = OrderedDict()
     lock = Lock()
 
     @router.get("/coach", include_in_schema=False)
@@ -56,22 +61,32 @@ def routes(dist: Path) -> APIRouter:
     @api.post("")
     async def look(
             request: Request, width: int = Query(ge=200, le=WIDEST), height: int = Query(ge=200, le=TALLEST),
-            now: Literal["main", "robber", "discard"] = "main", dev: str = Query(default="", pattern=r"^(\d{1,2}(,\d{1,2}){4})?$"),
-            agreed: bool = False) -> dict:
-        """The position in one picture, sent as plain RGBA pixels."""
+            now: Literal["auto", "main", "roll", "robber", "discard"] = "auto", dev: str = Query(default="", pattern=r"^(\d{1,2}(,\d{1,2}){4})?$"),
+            offer: str = Query(default="", pattern=r"^(\d{1,2}(,\d{1,2}){9})?$"),
+            watch: str = Query(default="", pattern=r"^[\w-]{0,40}$"), agreed: bool = False) -> dict:
+        """The position in one picture, sent as plain RGBA pixels. Pictures with the same ``watch`` show one game after another."""
         if not agreed:
             raise HTTPException(403, "Confirm first that this game is against bots, or that every player agreed")
         data = bytearray()
-        async for part in request.stream():
-            data += part
-            if len(data) > 4 * width * height:
-                raise HTTPException(413, "That picture is too large")
+        try:
+            async for part in request.stream():
+                data += part
+                if len(data) > 4 * width * height:
+                    raise HTTPException(413, "That picture is too large")
+        except ClientDisconnect:
+            raise HTTPException(400, "That picture is not complete")
 
         def work() -> dict:
             with lock:
                 before = next(reversed(seen.values()), None)
+                following = watches.setdefault(watch, Watch()) if watch else Watch()
+                while len(watches) > KEPT:
+                    watches.popitem(last=False)
+            cards = [int(x) for x in offer.split(",")] if offer else None
+            swap = (cards[:5], cards[5:]) if cards and any(cards[:5]) and any(cards[5:]) else None
             try:
-                sight = see(picture(bytes(data), width, height), now, [int(x) for x in dev.split(",")] if dev else None, before)
+                sight = see(picture(bytes(data), width, height), now, [int(x) for x in dev.split(",")] if dev else None, before,
+                            following, swap)
             except Unclear as why:
                 return {"unclear": str(why)}
             with lock:
@@ -91,9 +106,13 @@ def routes(dist: Path) -> APIRouter:
             raise HTTPException(410, "The game has moved on")
 
         def work() -> dict:
-            result, ahead = advice.advise(sight.tracker), sight.ahead()
+            result = advice.advise(sight.tracker)
+            ahead = None if result["moves"] else sight.ahead()
             if ahead:  # Win chances stay those of the real turn.
                 result = dict(advice.advise(ahead), chances=result["chances"])
+                for move in result["moves"]:
+                    if move["kind"] == "END_TURN":
+                        move.update(label="Keep your cards", reason="Nothing you can do with them now is worth it.")
             return dict(result, moves=result["moves"][:3], key=key, ahead=ahead is not None)
 
         return await asyncio.to_thread(work)

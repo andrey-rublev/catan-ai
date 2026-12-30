@@ -2,6 +2,8 @@ import type { BoardData, Move } from './types'
 
 export type Sight = {
   key: string
+  /** What the picture shows. It is the same twice in a row once nothing moves any more. */
+  look: string
   board: BoardData
   players: string[]
   colors: string[]
@@ -17,6 +19,13 @@ export type Sight = {
   dev_cards: number
   dice: [number, number] | null
   notes: string[]
+  /** null: the coach started watching in the middle of the turn. */
+  rolled: boolean | null
+  /** Changes when something happened that ends what the viewer said by hand. */
+  moment: string
+  phase: string
+  discard: number
+  offer: { seat: number; get: number[]; give: number[] } | null
 }
 export type Pick = Move & { chance: number | null; reason: string }
 export type Advice = {
@@ -28,7 +37,7 @@ export type Advice = {
   /** The moves are for the viewer's next turn. Somebody else is playing. */
   ahead: boolean
 }
-export type Now = 'main' | 'robber' | 'discard'
+export type Now = 'auto' | 'main' | 'roll' | 'robber' | 'discard'
 
 async function answer<T>(request: Promise<Response>): Promise<T> {
   const response = await request.catch(() => {
@@ -42,6 +51,15 @@ async function answer<T>(request: Promise<Response>): Promise<T> {
 /** The widest picture that is sent. Larger ones are shrunk first. */
 const widest = 2560
 
+/** Whether two pictures are the same, pixel by pixel. */
+export function same(a: ImageData | undefined, b: ImageData) {
+  if (!a || a.width !== b.width || a.height !== b.height) return false
+  const x = new Uint32Array(a.data.buffer)
+  const y = new Uint32Array(b.data.buffer)
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false
+  return true
+}
+
 /** Plain pixels of the shared window. They go to Catan AI on this computer only. */
 export function snap(video: HTMLVideoElement, canvas: HTMLCanvasElement): ImageData | null {
   if (!video.videoWidth || !video.videoHeight) return null
@@ -54,14 +72,19 @@ export function snap(video: HTMLVideoElement, canvas: HTMLCanvasElement): ImageD
   return pen.getImageData(0, 0, canvas.width, canvas.height)
 }
 
-export function look(picture: ImageData, now: Now, dev: number[]) {
+export type Swap = { get: number[]; give: number[] }
+
+export function look(picture: ImageData, watch: string, now: Now, dev: number[], swap: Swap) {
   const query = new URLSearchParams({
     width: String(picture.width),
     height: String(picture.height),
     now,
+    watch,
     agreed: 'true',
   })
   if (dev.some(Boolean)) query.set('dev', dev.join(','))
+  if (swap.get.some(Boolean) && swap.give.some(Boolean))
+    query.set('offer', [...swap.get, ...swap.give].join(','))
   return answer<Sight | { unclear: string }>(
     fetch('/api/screen?' + query, {
       method: 'POST',
