@@ -21,6 +21,8 @@ In **Settings**, choose **Full**, **Quick** or **Off**. Full is the default. A d
 | Development cards | A face-down card when bought, the card itself when played |
 
 A line above the island says who does what. Your own moves never make you wait. A question about a move, such as which cards to discard after a 7, opens after the move has been shown.
+
+Questions (offers, choosing a partner, discards, who to steal from, trades, card choices and ending a turn) stand where the turn bar was, not in a pop-up. Nothing is dimmed, blurred or covered while you decide, and the lists of players, cards and costs still open.
 **AI move speed** in Settings also scales these times for the AIs. Quick takes 0.4 of them; Off applies incoming frames at once. When 12 moves are waiting (3 at a table without people), they are shown faster.
 Changing motion or hiding the tab clears what is waiting. The Web Animations API changes only transforms and opacity.
 

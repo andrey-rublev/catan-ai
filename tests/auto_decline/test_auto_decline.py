@@ -146,6 +146,27 @@ def test_asks_with_the_cards(table: Table) -> None:
     expect(table.page.get_by_role("dialog").get_by_role("button", name="Accept")).to_be_visible()
 
 
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720), (390, 844)])
+def test_an_offer_hides_nothing(table: Table, width: int, height: int) -> None:
+    page = table.page
+    page.set_viewport_size(dict(width=width, height=height))
+    table.open(offered((0, 0, 0, 0, 1)))
+    question = page.get_by_role("dialog", name="Offer from")
+    expect(question).to_be_visible()
+    assert not question.evaluate("d => d.matches(':modal')")  # so the page has no backdrop and stays usable
+    covered = question.evaluate("""d => { const q = d.getBoundingClientRect()
+        return [...document.querySelectorAll('.island, .hand, .player, .cost, .bank, .roll, .quick, header')].filter(e => {
+            const r = e.getBoundingClientRect()
+            return r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top }).map(e => e.className) }""")
+    assert not covered
+    if width < 500:  # The other players are one tap away, also while the offer waits.
+        page.get_by_role("button", name="Players", exact=True).click()
+        expect(page.get_by_role("dialog", name="Players")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog", name="Players")).to_have_count(0)
+    page.get_by_role("dialog").get_by_role("button", name="Decline").click()
+
+
 def test_discarding_waits_for_the_dice(table: Table) -> None:
     room = Room(Config(seats=["human", "random", "random", "random"], seed=7), "7A000000", 7)
     while room.game.state.turn < 9 or room.game.current_player or room.game.state.phase.name != "PRE_ROLL":

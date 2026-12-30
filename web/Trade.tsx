@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { ArrowRight, Landmark, UsersRound } from 'lucide-react'
-import { QuickRules } from './Rules'
-import { Modal } from './Modal'
+import { ArrowRight, Landmark, Plus, UsersRound } from 'lucide-react'
+import { Question } from './Modal'
 import { label, resources, type Frame, type Move } from './types'
 
 type Props = { s: Frame; act: (move: Move) => void }
@@ -51,7 +50,17 @@ export function Trade({ s, act, close }: Props & { close: () => void }) {
     setOffer(options.find((m) => m.b === offer.b) ?? options[0])
   }
   return (
-    <Modal title="Trade" close={close}>
+    <Question
+      title="Trade"
+      close={close}
+      note={
+        players && (
+          <span aria-live="polite">
+            {s.offers_left} {s.offers_left === 1 ? 'offer' : 'offers'} left
+          </span>
+        )
+      }
+    >
       <div className="tabs" role="group" aria-label="Trade with">
         <button aria-pressed={players} disabled={!offers.length} onClick={() => setPlayers(true)}>
           <UsersRound /> Players
@@ -77,16 +86,12 @@ export function Trade({ s, act, close }: Props & { close: () => void }) {
               change={(b) => setOffer(wants.find((m) => m.b === b)!)}
             />
           </div>
-          <p className="trade-note" aria-live="polite">
-            {s.offers_left} {s.offers_left === 1 ? 'offer' : 'offers'} left this turn. Everyone sees
-            your offer. You choose who to trade with.
-          </p>
           <button className="primary" onClick={() => act(offer)}>
             Send offer
           </button>
         </>
       ) : (
-        <div className="grid gap-2 mt-4">
+        <div className="question-actions">
           {bank.map((m) => (
             <button className="secondary" key={m.id} onClick={() => act(m)}>
               {m.label}
@@ -94,38 +99,67 @@ export function Trade({ s, act, close }: Props & { close: () => void }) {
           ))}
         </div>
       )}
-      <QuickRules />
-    </Modal>
+    </Question>
   )
 }
 
-export function TradeReply({
-  s,
+/** Year of Plenty: two cards from the bank, as far as it has them. */
+export function Plenty({
+  moves,
   act,
-  offer,
-  tips,
-}: Props & { offer: Move; tips?: React.ReactNode }) {
+  close,
+}: {
+  moves: Move[]
+  act: Props['act']
+  close: () => void
+}) {
+  const [first, setFirst] = useState(moves[0].a)
+  const [second, setSecond] = useState(moves[0].b)
+  const pair = (a: number, b: number) =>
+    moves.find((m) => (m.a === a && m.b === b) || (m.a === b && m.b === a))
+  const partners = (a: number) => resources.flatMap((_, b) => (pair(a, b) ? [b] : []))
+  return (
+    <Question title="Year of Plenty" close={close}>
+      <div className="trade-pair">
+        <Bundle
+          title="First card"
+          value={first}
+          choices={resources.flatMap((_, a) => (partners(a).length ? [a] : []))}
+          change={(a) => {
+            setFirst(a)
+            if (!pair(a, second)) setSecond(partners(a)[0])
+          }}
+        />
+        <Plus aria-hidden />
+        <Bundle title="Second card" value={second} choices={partners(first)} change={setSecond} />
+      </div>
+      <button className="primary" onClick={() => act(pair(first, second)!)}>
+        Take cards
+      </button>
+    </Question>
+  )
+}
+
+export function TradeReply({ s, act, offer }: Props & { offer: Move }) {
   const owner = s.turn_player === s.player
   const give = owner ? offer.a : offer.b
   const get = owner ? offer.b : offer.a
   const accept = s.actions.find((m) => m.kind === 'ACCEPT')
   const cancel = s.actions.find((m) => m.kind === (owner ? 'CANCEL' : 'DECLINE'))!
   return (
-    <Modal title={owner ? 'Choose a partner' : 'Offer from ' + label(s, s.turn_player)}>
-      {tips}
+    <Question
+      title={owner ? 'Choose a partner' : 'Offer from ' + label(s, s.turn_player)}
+      note={
+        !owner &&
+        `You ${accept ? '' : 'only '}have ${s.resources[give % 5]} ${resources[give % 5]} and ${s.resources[get % 5]} ${resources[get % 5]}.`
+      }
+    >
       <div className="trade-pair">
         <Bundle title="You give" value={give} />
         <ArrowRight aria-hidden />
         <Bundle title="You get" value={get} />
       </div>
-      <p className="trade-note">
-        {owner
-          ? 'Pick one player to complete the trade.'
-          : accept
-            ? `You have ${s.resources[give % 5]} ${resources[give % 5]}. The proposer chooses who to trade with.`
-            : `You only have ${s.resources[give % 5]} ${resources[give % 5]} in hand.`}
-      </p>
-      <div className={owner ? 'grid gap-3' : 'flex gap-3'}>
+      <div className="question-actions">
         <button className="secondary" onClick={() => act(cancel)}>
           {cancel.label}
         </button>
@@ -142,7 +176,6 @@ export function TradeReply({
             </button>
           ))}
       </div>
-      <QuickRules />
-    </Modal>
+    </Question>
   )
 }

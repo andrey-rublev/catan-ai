@@ -70,7 +70,7 @@ against three of today's Hard (27.0% to 29.5%), 1,689 against 1,657 wins of the 
 for offers and 1.48 for builds, of at most 1.9. So `runs/settings-lesson/best.pt` replaces `runs/settings-v11a/best.pt` as the candidate for the next Hard. That it is the
 better of the two rests on the 40,000 games above: the two gates used different boards and are too small to tell them apart.
 
-**Not installed.** Expert's own check passed; the laptop's timing is still open (docs/settings_screen.md).
+**Installed** on 2026-12-29 as `v12a-taught`, after Expert's own check and the laptop's timing (docs/settings_screen.md).
 
 ## A better teacher (2026-12-29)
 

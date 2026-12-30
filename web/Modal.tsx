@@ -44,3 +44,47 @@ export function Modal({
     </dialog>
   )
 }
+
+/** A question about the game. It takes the place of the turn bar and hides nothing: the island,
+ *  your cards and the other players stay readable and usable while you decide. */
+export function Question({
+  title,
+  note,
+  close,
+  children,
+}: {
+  title: string
+  note?: ReactNode
+  close?: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const d = ref.current!
+    d.show()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      aria-label={title}
+      ref={ref}
+      className="question"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !close) return
+        e.stopPropagation()
+        close()
+      }}
+    >
+      <div className="question-title">
+        <h2>{title}</h2>
+        {note && <p>{note}</p>}
+      </div>
+      {children}
+      {close && (
+        <button className="icon question-close" aria-label="Close" onClick={close}>
+          <X size={18} />
+        </button>
+      )}
+    </dialog>
+  )
+}

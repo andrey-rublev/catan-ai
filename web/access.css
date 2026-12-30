@@ -162,7 +162,7 @@ dialog .builds h3 {
   }
 }
 @media (max-width: 760px) {
-  html:has(dialog[open]) {
+  html:has(dialog:modal) {
     overflow: hidden;
   }
   header {

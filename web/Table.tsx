@@ -28,9 +28,8 @@ import { Handoff } from './GameReview'
 import { Analysis, type Open } from './History'
 import { Players, Journal, Finish } from './Standings'
 import { Board } from './Board'
-import { QuickRules } from './Rules'
-import { Modal, Announcer } from './Modal'
-import { Trade, TradeReply, cardName } from './Trade'
+import { Modal, Question, Announcer } from './Modal'
+import { Plenty, Trade, TradeReply, cardName } from './Trade'
 import {
   colors,
   dicePips,
@@ -50,7 +49,12 @@ const cards = ['Knight', 'Road Building', 'Year of Plenty', 'Monopoly', 'Victory
 const devKinds = ['PLAY_KNIGHT', 'PLAY_ROAD_BUILDING', 'PLAY_YEAR_OF_PLENTY', 'PLAY_MONOPOLY']
 const costs = [
   { name: 'Road', kind: 'BUILD_ROAD', icon: Route, cost: [1, 1, 0, 0, 0] },
-  { name: 'Settlement', kind: 'BUILD_SETTLEMENT', icon: House, cost: [1, 1, 1, 1, 0] },
+  {
+    name: 'Settlement',
+    kind: 'BUILD_SETTLEMENT',
+    icon: House,
+    cost: [1, 1, 1, 1, 0],
+  },
   { name: 'City', kind: 'BUILD_CITY', icon: Castle, cost: [0, 0, 0, 2, 3] },
   { name: 'Dev card', kind: 'BUY_DEV', icon: Layers, cost: [0, 0, 1, 1, 1] },
 ]
@@ -405,14 +409,12 @@ function Playback({ s, send }: { s: Frame; send: Send }) {
 }
 
 function Choices({
-  tips,
   s,
   moves,
   act,
   close,
 }: {
   s: Frame
-  tips?: React.ReactNode
   moves: Move[]
   act: Act
   close?: () => void
@@ -425,18 +427,20 @@ function Choices({
         ? 'Choose who to steal from'
         : cards[devKinds.indexOf(kind)]
   return (
-    <Modal title={title} close={close}>
-      {tips}
-      <div className="grid gap-2">
-        {kind === 'DISCARD' && <Stock values={s.resources} />}
+    <Question title={title} close={close}>
+      <div className="question-actions">
         {moves.map((m) => (
-          <button className="secondary" key={m.id} onClick={() => act(m)}>
-            {kind === 'MOVE_ROBBER' ? label(s, m.b) : m.label}
+          <button
+            className="secondary capitalize"
+            key={m.id}
+            aria-label={kind === 'MOVE_ROBBER' ? undefined : m.label}
+            onClick={() => act(m)}
+          >
+            {kind === 'MOVE_ROBBER' ? label(s, m.b) : m.label.replace(/^(Discard|Monopoly) /, '')}
           </button>
         ))}
       </div>
-      <QuickRules />
-    </Modal>
+    </Question>
   )
 }
 
@@ -642,12 +646,24 @@ export function Game({
     setChoices([])
   }
   const choose = (moves: Move[]) => {
-    if (moves[0].kind === 'MOVE_ROBBER' && moves[0].b >= 0) setChoices(moves)
+    if (moves[0].kind === 'MOVE_ROBBER' && moves[0].b >= 0) ask({ choices: moves })
     else act(moves[0])
   }
   const [panel, setPanel] = useState('')
   const [tradeRev, setTradeRev] = useState<number>()
   const [showSummary, setShowSummary] = useState(true)
+  const asked = current && !busy && ((!!s.offer && !s.forced) || s.phase === 'DISCARD')
+  // The game waits for this answer, so don't leave it behind an open list.
+  useEffect(() => {
+    if (asked) setPanel('')
+  }, [asked])
+  /** Only one of these is open at a time. */
+  const ask = (next: { trade?: boolean; end?: boolean; choices?: Move[] } = {}) => {
+    setKind('')
+    setTradeRev(next.trade ? s.rev : undefined)
+    setConfirmRev(next.end ? s.rev : undefined)
+    setChoices(next.choices ?? [])
+  }
   const main = useRef<HTMLElement>(null)
   const placements = s.phase === 'MAIN' ? find(kind) : s.actions
   const cancel = () => {
@@ -684,7 +700,7 @@ export function Game({
   // bots play, without interrupting a reader exploring other controls.
   useLayoutEffect(() => {
     if (puzzle && !kind) return
-    const modal = document.querySelector('dialog[open]')
+    const modal = document.querySelector('dialog:modal') ?? document.querySelector('dialog[open]')
     const focus = document.activeElement
     if (modal) {
       if (focus === document.body) modal.querySelector<HTMLElement>('button:enabled')?.focus()
@@ -725,6 +741,7 @@ export function Game({
             disabled={!available}
             onClick={() => {
               setPanel('')
+              ask()
               if (k === 'BUY_DEV') act(find(k)[0])
               else setKind(kind === k ? '' : k)
             }}
@@ -768,7 +785,7 @@ export function Game({
               disabled={!options.length}
               onClick={() => {
                 setPanel('')
-                if (i >= 2) setChoices(options)
+                if (i >= 2) ask({ choices: options })
                 else act(options[0])
               }}
             >
@@ -799,6 +816,49 @@ export function Game({
     ...(puzzle ? [] : [{ title: 'Game log', icon: ScrollText, content: <Journal s={s} /> }]),
     { title: 'Bank', icon: Landmark, content: <Bank s={s} /> },
   ]
+  const question = asked ? (
+    s.offer ? (
+      <TradeReply key={s.rev} s={s} offer={s.offer} act={act} />
+    ) : (
+      <Choices key={s.rev} s={s} moves={s.actions} act={act} />
+    )
+  ) : choices[0]?.kind === 'PLAY_YEAR_OF_PLENTY' ? (
+    <Plenty moves={choices} act={act} close={() => setChoices([])} />
+  ) : choices.length ? (
+    <Choices s={s} moves={choices} act={act} close={() => setChoices([])} />
+  ) : confirmRev === s.rev ? (
+    <Question
+      title="End this turn?"
+      note={`You keep your ${s.resource_counts[s.player!]} unspent resource ${
+        s.resource_counts[s.player!] === 1 ? 'card' : 'cards'
+      } for later turns.`}
+      close={() => setConfirmRev(undefined)}
+    >
+      <div className="question-actions">
+        <button className="secondary" onClick={() => setConfirmRev(undefined)}>
+          Keep playing
+        </button>
+        <button
+          className="primary"
+          onClick={() => {
+            setConfirmRev(undefined)
+            act(find('END_TURN')[0])
+          }}
+        >
+          End turn
+        </button>
+      </div>
+    </Question>
+  ) : tradeRev === s.rev ? (
+    <Trade
+      s={s}
+      close={() => setTradeRev(undefined)}
+      act={(m) => {
+        setTradeRev(undefined)
+        act(m)
+      }}
+    />
+  ) : null
   return (
     <main
       className={
@@ -833,6 +893,7 @@ export function Game({
             summary={() => setShowSummary(true)}
           />
         )}
+        {question}
         {!watch && !s.scores && guide?.active && <Tutorial guide={guide} s={s} />}
         <Board
           lesson={!watch && !s.scores ? guide?.target : undefined}
@@ -933,7 +994,8 @@ export function Game({
                       <button
                         className="secondary"
                         disabled={!find('TRADE').length && !find('OFFER').length}
-                        onClick={() => setTradeRev(s.rev)}
+                        aria-expanded={tradeRev === s.rev}
+                        onClick={() => ask({ trade: tradeRev !== s.rev })}
                       >
                         <ArrowLeftRight size={16} />
                         Trade
@@ -943,7 +1005,7 @@ export function Game({
                         disabled={!find('END_TURN').length}
                         onClick={() =>
                           !puzzle && prefs.confirm && s.resource_counts[s.player!] > 0
-                            ? setConfirmRev(s.rev)
+                            ? ask({ end: true })
                             : act(find('END_TURN')[0])
                         }
                       >
@@ -980,40 +1042,7 @@ export function Game({
           !puzzle && <Journal s={s} />
         )}
       </aside>
-      {confirmRev === s.rev && (
-        <Modal title="End this turn?" close={() => setConfirmRev(undefined)}>
-          <p>
-            You have {s.resource_counts[s.player!]} unspent resource{' '}
-            {s.resource_counts[s.player!] === 1 ? 'card' : 'cards'}. You keep them for later turns.
-          </p>
-          <div className="actions">
-            <button className="secondary" onClick={() => setConfirmRev(undefined)}>
-              Keep playing
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                setConfirmRev(undefined)
-                act(find('END_TURN')[0])
-              }}
-            >
-              End turn
-            </button>
-          </div>
-        </Modal>
-      )}
-      {tradeRev === s.rev && (
-        <Trade
-          s={s}
-          close={() => setTradeRev(undefined)}
-          act={(m) => {
-            setTradeRev(undefined)
-            act(m)
-          }}
-        />
-      )}
-      {current && s.offer && !s.forced && !busy && <TradeReply tips={tips} s={s} offer={s.offer} act={act} />}
-      {panel && !(current && (s.offer || s.phase === 'DISCARD')) && (!s.scores || puzzle) && (
+      {panel && (!s.scores || puzzle) && (
         <Modal title={panel} close={() => setPanel('')}>
           {panel === 'Build' ? (
             builds
@@ -1026,12 +1055,6 @@ export function Game({
             menu.find((item) => item.title === panel)?.content
           )}
         </Modal>
-      )}
-      {current && s.phase === 'DISCARD' && !busy && (
-        <Choices key={s.rev} tips={tips} s={s} moves={s.actions} act={act} />
-      )}
-      {!!choices.length && (
-        <Choices tips={tips} s={s} moves={choices} act={act} close={() => setChoices([])} />
       )}
       {open && s.scores && showSummary && (
         <Finish

@@ -28,7 +28,7 @@ The two newer networks predict held-out games better but could not be told from 
 3. **After a pass:** time it on one idle laptop core (45 ms p95). Settings that make it too slow are taken out and the rest needs a new confirmation on new boards.
    Then the release gate's check against HeuristicBots (at most 24 fewer wins). A second screen around the new settings can follow.
 
-## Result: passed, release gate too; not installed yet
+## Result: passed and installed as v12a-taught
 **The screen** (105,960 games, 2026-12-28) moved four settings. In points of win chance for one such seat among three others:
 
 | Setting | Change | Effect | Standard errors |
@@ -63,7 +63,10 @@ every seat of the same fresh boards against three of the next Hard:
 So Expert must be renewed together with Hard: today's Expert would lose to the next Hard. The new one is stronger than the next Hard, but only by a little (an equal player wins 25%).
 The trade limit of 9 no longer reaches the model of the rivals' replies inside Expert's search; it keeps their own 8 (`catan/rl/offers.py`).
 
-**Still open:** the time on an idle laptop core (45 ms p95). `tools/laptop_timing.py --pack` writes a folder with everything the test needs, which the laptop copies and runs.
+**The laptop is fast enough** (2026-12-29, `tools/laptop_timing.py`, 30 games, 2,186 decisions): 32.7 ms for offers and 37.8 ms for builds in p95, of 45 allowed. Today's Hard took 20.9 and 24.6 ms
+in the same run. `--pack` writes a folder with everything the test needs, which the laptop copies and runs.
+
+**Installed** the same evening: `checkpoints/v12a-taught` is first in `HARD_ORDER`, so Hard, Expert and the coach use it. `checkpoints/v11a-offers` stays, because the tools measure against it.
 
 How speed was judged: two rounds and offers3 both cost time. `tools/settings_timing.py` compares today's Hard with all winners and with versions
 without one or both of those, on the PC. Fixed before it ran: more than 1.9 times today's Hard in p95, for offers or for builds, is too slow. That is an estimate until the laptop has timed it.

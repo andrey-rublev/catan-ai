@@ -10,7 +10,7 @@ The launcher runs npm ci if the build tools are missing, rebuilds a missing or o
 
 ## First game
 
-Select **Guided game**, choose your opponents and press **Start game**. Follow the highlighted board sites, tiles and controls. The first placements and roll advance the guide. Use **Next** or the back arrow at any time. **Skip tutorial** keeps your place. The book button opens **How to play** with resume, restart, costs, scoring and keyboard controls. Trade and card choice dialogs also have a compact reference. Use Tab to reach the board, arrows to move and Enter or Space to play.
+Select **Guided game**, choose your opponents and press **Start game**. Follow the highlighted board sites, tiles and controls. The first placements and roll advance the guide. Use **Next** or the back arrow at any time. **Skip tutorial** keeps your place. The book button opens **How to play** with resume, restart, costs, scoring and keyboard controls. Use Tab to reach the board, arrows to move and Enter or Space to play.
 
 **Hot-seat** starts with two local humans. Set two to four seats, choose **Local human** for each extra person and select bots for any remaining seats. Hard and Expert require four seats and a compatible local checkpoint. The roster identifies fallbacks. A pass screen asks the next human to reveal their hand, including after a reload or when responding to a trade. Only public board information stays visible during bot moves. The shared browser holds all local tokens. Use [separate invitations](ui.md) for players who need separate access.
 
