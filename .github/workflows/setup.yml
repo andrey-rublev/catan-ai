@@ -1,0 +1,69 @@
+# Builds Catan-AI-Setup.exe and tries it on a computer that has never seen the project. A tag like v1.0.0
+# makes a release with it; a release-* branch or a run by hand only keeps it as the run's artifact, to try before releasing.
+name: Setup
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["release-*"]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Read the version
+        shell: pwsh
+        run: |
+          $declared = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$declared") { throw "The tag says $env:GITHUB_REF_NAME, but pyproject.toml says $declared" }
+          "VERSION=$declared" >> $env:GITHUB_ENV
+      - run: python -m pip install -e ".[package]"
+      - run: python -m catan.get_model
+      - run: python packaging/build.py
+      - name: Get Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" | Select-Object -First 1).FullName
+          & $iscc "/DVersion=$env:VERSION" installer/catan-ai.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Catan-AI-Setup
+          path: installer/Output/Catan-AI-Setup.exe
+      # A release goes out only if what it installs plays.
+      - name: Install it and play a game
+        shell: pwsh
+        run: |
+          $setup = Start-Process installer/Output/Catan-AI-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=setup.log' -Wait -PassThru
+          if ($setup.ExitCode) { Get-Content setup.log -Tail 30; throw "Setup exited with $($setup.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\Catan AI"
+          python installer/try_it.py $app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Stop-Process -Name "Catan AI" -Force -ErrorAction SilentlyContinue
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$app\Catan AI.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$app\Catan AI.exe") { throw "The uninstaller left the app behind" }
+      - name: Play it by mouse, touch and keyboard
+        run: |
+          python -m pip install -e ".[test]"
+          python -m playwright install chromium
+          python packaging/play_check.py
+      - name: Release it
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" installer/Output/Catan-AI-Setup.exe --title "Catan AI $env:GITHUB_REF_NAME" --notes-file installer/release-notes.md

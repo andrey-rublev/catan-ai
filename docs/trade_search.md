@@ -236,6 +236,6 @@ synthetic weights and require no installed checkpoint.
 
 The full suite finished with 386 passes, one skip and one existing
 Starlette deprecation warning. The sandbox denied access to the shared
-`pytest-of-nikhi` directory. I pointed process-local `TMP` and `TEMP` to a
+`pytest-of-<user>` directory. I pointed process-local `TMP` and `TEMP` to a
 fresh directory under `runs/trade-search-tests-*` and used the pytest
 command above with no extra pytest settings.

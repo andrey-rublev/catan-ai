@@ -22,7 +22,19 @@ import urllib.request
 
 REPO = Path(__file__).resolve().parents[1]
 ICON = Path(__file__).with_name("desktop.ico")
-HOME = REPO / "runs" / "desktop"
+
+
+def data_folder() -> Path:
+    """Where saves and settings go: this repository, or the player's profile for the installed app."""
+    if not getattr(sys, "frozen", False):
+        return REPO
+    profile = Path(os.environ["LOCALAPPDATA"])
+    old = profile / "Tidehold"  # The app's earlier name, and games someone may still want.
+    return old if old.exists() else profile / "Catan AI"
+
+
+DATA = data_folder()
+HOME = DATA / "runs" / "desktop"
 PROFILE = HOME / "window"  # The window's own browser profile: its size, settings and seats in unfinished games.
 LOG = HOME / "app.log"
 PORTS = 8000, 8123, 8124  # The browser keeps settings per port, so the port must not change from one start to the next.
@@ -215,9 +227,9 @@ def main() -> None:
     if parser.parse_args().shortcut:
         print("\n".join(make_shortcuts()))
         return
-    os.chdir(REPO)  # Saved games and models are found from here.
     HOME.mkdir(parents=True, exist_ok=True)
-    if sys.stderr is None:  # pythonw has no terminal, so problems go to a file.
+    os.chdir(DATA)  # Saved games are found from here, and in the repository the models too.
+    if sys.stderr is None:  # pythonw and the installed app have no terminal, so problems go to a file.
         sys.stdout = sys.stderr = open(LOG, "a", encoding="utf-8", buffering=1)
     try:
         run()

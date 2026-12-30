@@ -1,10 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "catan"
-version = "0.1.0"
+version = "1.0.0"
+description = "A Catan-style board game for Windows with an AI that learned to play it from its own games"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.24", "fastapi>=0.115", "pydantic>=2.7", "uvicorn>=0.30", "websockets>=13", "PyYAML>=6"]
 
@@ -16,6 +20,9 @@ rl = ["torch>=2.6"]
 table = ["opencv-python-headless>=4.10"]
 table-speech = ["faster-whisper>=1.2"]
 table-train = ["opencv-python-headless>=4.10", "pillow>=10", "torch>=2.6", "onnx>=1.16"]
+
+[project.urls]
+Repository = "https://github.com/andrey-rublev/catan-ai"
 
 [tool.setuptools.packages.find]
 include = ["catan*"]

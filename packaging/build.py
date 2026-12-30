@@ -1,5 +1,6 @@
 """Build Catan AI with the repo venv. --dry-run only prints the input plan."""
 import argparse
+from importlib.metadata import distributions
 import json
 from pathlib import Path
 import subprocess
@@ -30,6 +31,24 @@ def files() -> list[Path]:
     return [MODEL, MODEL.with_suffix(".json"), *sorted(p.relative_to(ROOT) for p in bundle)]
 
 
+def licenses(folder: Path) -> str:
+    """The license texts of everything the app brings along. Build tools that stay out are named too, which does no harm."""
+    texts = {}
+    for package in distributions():
+        for file in package.files or []:
+            if file.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")) and (path := Path(file.locate())).is_file():
+                texts[f"{package.metadata['Name']} {package.version}: {file.name}"] = path
+    for path in sorted((folder / "node_modules").glob("**/package.json")):
+        about = json.loads(path.read_text(encoding="utf-8"))
+        if about.get("name") in ("react", "react-dom", "scheduler", "lucide-react", "@fontsource-variable/fraunces",
+                                 "@fontsource-variable/nunito-sans"):
+            for file in path.parent.glob("LICENSE*"):
+                texts[f"{about['name']} {about['version']}: {file.name}"] = file
+    texts["Python: LICENSE.txt"] = Path(sys.base_prefix, "LICENSE.txt")
+    return "\n\n".join(f"{'=' * 80}\n{name}\n{'=' * 80}\n{path.read_text(encoding='utf-8', errors='replace').strip()}"
+                       for name, path in sorted(texts.items()) if path.is_file()) + "\n"
+
+
 def run(*args: str) -> None:
     subprocess.run(args, check=True, cwd=ROOT)
 
@@ -53,7 +72,10 @@ def main() -> None:
     if not args.skip_install:
         run("npm.cmd", "--prefix", "web", "ci")
     run("npm.cmd", "--prefix", "web", "run", "build")
-    run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
+    if (ROOT / MODEL).with_name("best.pt").exists():
+        run(sys.executable, "-m", "catan.rl.portable", "--output", str(MODEL))
+    elif not (ROOT / MODEL).exists():
+        parser.error("Get the model first: python -m catan.get_model")
     # A library in use, by a running match for example, cannot be replaced. Keep it if it matches its source.
     current = "from catan.rl import native; raise SystemExit(native._LIB is None)"
     if subprocess.run([sys.executable, "-c", current], cwd=ROOT).returncode:
@@ -68,7 +90,9 @@ def main() -> None:
         options.extend(["--hidden-import", module])
     run(sys.executable, "-m", "PyInstaller", "--onedir", "--name", "Catan AI",
         "--workpath", str(work), "--specpath", str(work), "--distpath", str(output.parent),
-        "--paths", str(ROOT), "--noupx", *options, "packaging/launch.py")
+        "--paths", str(ROOT), "--noupx", "--noconfirm", "--windowed", "--icon", str(ROOT / "catan/desktop.ico"), *options, "packaging/launch.py")
+    (output / "LICENSE.txt").write_text((ROOT / "LICENSE").read_text(encoding="utf-8"), encoding="utf-8")
+    (output / "Third-party licenses.txt").write_text(licenses(ROOT / "web"), encoding="utf-8")
     size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())
     print(f"{output} ({size / 2**20:.1f} MiB)")
 

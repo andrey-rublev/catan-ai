@@ -2,16 +2,26 @@
 
 ## Give someone the game
 
-Zip the entire `dist/Catan AI` folder and send it to the player. To play, extract the ZIP and double-click **Catan AI.exe**. Leave the console open while playing. The launcher serves the table at [127.0.0.1:8000](http://127.0.0.1:8000/) and opens the default browser once ready. Press Ctrl+C in the console to quit. The folder includes Python, the web bundle and Hard AI. Players need a browser and a free local port 8000. They need no Python installation, torch, Node, account or internet connection.
+Send them [Catan-AI-Setup.exe](https://github.com/andrey-rublev/catan-ai/releases/latest/download/Catan-AI-Setup.exe). It needs no administrator, Python, torch, Node, account or internet connection, and puts Catan AI in the Start menu and, if they like, on the desktop. The app opens [in a window of its own](desktop_app.md) with Edge or Chrome, and closing the window ends it. It serves the page to that computer only.
 
-Use the browser's **Install Catan AI** option after the first visit. The shortcut opens the local address. If the server is stopped, open Catan AI.exe and follow **Try again**. Only recovery instructions and artwork enter the service worker cache. Games require a running server. Finished games and profile data stay under `%LOCALAPPDATA%\Tidehold\runs\games`. Active games are in memory unless you set `TIDEHOLD_SAVES` to a private folder. The separate online bridge is excluded from the Windows app.
+Settings, unfinished games and finished games stay under `%LOCALAPPDATA%\Catan AI\runs`, also after an update or when the app is uninstalled. A computer that has the older `%LOCALAPPDATA%\Tidehold` folder goes on using that one. The separate online bridge is not in the Windows app. `Catan AI.exe --no-browser` only starts the server, on port 8000.
+
+## Release
+
+1. Set `version` in `pyproject.toml` and write `installer/release-notes.md`.
+2. If Hard is a new model, release its `hard.npz` and `hard.json` as `hard-NAME`, and put the name and the SHA-256 of both in `catan/get_model.py`.
+3. Push to a branch that starts with `release-`. GitHub builds the installer (`.github/workflows/setup.yml`), installs it on a clean computer, plays a whole game between Hard and Expert there, three more by mouse, touch and keyboard, and uninstalls it. The installer is kept with the run.
+4. Merge, then push a tag like `v1.0.0`. The same steps run again, and the release is published only if all of them pass.
+
+[The live demo](https://andrey-rublev.github.io/catan-ai/) is the app's own page replaying a recorded game. `scripts/build_demo.py` builds it, and `.github/workflows/demo.yml` publishes it when the page changes.
 
 ## Build or export
 
-On Windows x64, start at the repo root with Node 24, the repo venv and the trusted `best.pt` of the first model in `HARD_ORDER`. Only the build machine needs the RL and packaging extras.
+On Windows x64, start at the repo root with Node 24 and the repo venv. `python -m catan.get_model` downloads the first model in `HARD_ORDER`. If its `best.pt` is there instead, the build exports it, which needs the RL extras.
 
 ```powershell
-.venv\Scripts\python.exe -m pip install -e ".[rl,package,test]"
+.venv\Scripts\python.exe -m pip install -e ".[package,test]"
+.venv\Scripts\python.exe -m catan.get_model
 .venv\Scripts\python.exe packaging/build.py --dry-run
 .venv\Scripts\python.exe packaging/build.py
 ```
@@ -37,7 +47,7 @@ $env:TIDEHOLD_BENCHMARK = "1"
 To play whole games against a build, run the command below with port 8000 free. It copies the app to a path with a space, hides Python, starts from an empty profile and plays three games at once by mouse, touch and keyboard. It takes about a minute. Add `--level expert` to play against Expert instead of Hard.
 
 ```powershell
-.venv\Scripts\python.exe packaging/play_check.py --app runs/release-2026-12-25-moves/dist/Tidehold
+.venv\Scripts\python.exe packaging/play_check.py
 ```
 
 On 2026-12-27 it was built with **Your mistakes** (`runs/release-2026-12-27-mistakes`) and passed all six whole games, three against Hard and three against Expert.

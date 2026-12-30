@@ -74,10 +74,11 @@ def main() -> int:
                 alive = process.poll() is None
             finally:
                 process.terminate()
-        saved = list((profile / "Tidehold/runs/games").glob("*.json"))
+        saved = list((profile / "Catan AI/runs/games").glob("*.json"))
         for path in saved:
             json.loads(path.read_text(encoding="utf-8"))
-        text = log.read_text(encoding="utf-8", errors="replace")
+        text = "".join(path.read_text(encoding="utf-8", errors="replace")
+                       for path in (log, profile / "Catan AI/runs/desktop/app.log") if path.exists())
         # Windows reports a browser that closes its connection abruptly. The game is unaffected.
         traces = [part[:2000] for part in text.split("Traceback")[1:]
                   if not ("_call_connection_lost" in part[:600] and "WinError 10054" in part[:600])]

@@ -54,9 +54,10 @@ def test_plays_the_measured_moves(backend: str, monkeypatch: pytest.MonkeyPatch)
 @compiled
 @pytest.mark.parametrize("backend", ["torch", "portable"])
 def test_searches_its_own_offers_when_players_trade(backend: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bot that won the match in docs/offers.md, move for move."""
+    """The bot that won the match in docs/settings_screen.md, move for move."""
     sys.path.insert(0, str(ROOT / "tools"))
-    import offers
+    import expert_check
+    from catan.rl.portable import PortableBot
 
     file = HARD if backend == "portable" else HARD.with_name("best.pt")
     if backend == "torch":
@@ -64,9 +65,9 @@ def test_searches_its_own_offers_when_players_trade(backend: str, monkeypatch: p
         if not file.exists():
             pytest.skip("needs best.pt")
     monkeypatch.setattr(policies, "candidates", lambda path=None: iter([file]))
-    expert, measured, checked = Policy("expert", None, trades=True), offers.trader("guesses"), 0
+    expert, measured, checked = Policy("expert", None, trades=True), expert_check.expert(HARD, True), 0
+    hard = PortableBot(HARD, trades=True)
     assert (expert.kind, expert.backend) == ("expert", backend)
-    measured.cache.clear(), offers.hard().cache.clear()
     game = Game.new(4, seed=2_722_000_000_010, player_trades=True)
     made = 0
     while checked < 25 or not made:
@@ -76,7 +77,7 @@ def test_searches_its_own_offers_when_players_trade(backend: str, monkeypatch: p
             assert expert.choose(game) == move
             checked, made = checked + 1, made + (move >= A.OFFER)
         else:
-            move = moves[0] if len(moves) == 1 else offers.hard().act(game, moves)
+            move = moves[0] if len(moves) == 1 else hard.act(game, moves)
         game.step(move)
 
 

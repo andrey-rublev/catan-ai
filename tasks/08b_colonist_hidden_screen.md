@@ -4,7 +4,7 @@ You were interrupted on purpose to receive this change of design. Re-check the r
 that still fits. Then carry on with the full task (`tasks/08_colonist_bridge.md`) plus the following.
 
 The owner wants to play on colonist.io **on the same PC** that runs the AI, without the AI's browser taking their screen
-or mouse. Copy the approach from the owner's other project, `C:\Users\nikhi\Downloads\GitHub\geoguessr-AI`. Read it for
+or mouse. Copy the approach from the owner's other project, `geoguessr-AI`. Read it for
 reference, but don't modify it. The relevant parts: `scripts/wsl_setup.sh`, `scripts/wsl_screen.sh`,
 `src/geoguessr_ai/desktop.py` (setup checks, `wsl --install -d Ubuntu`, the per-screen ports) and the README's "Where it plays".
 

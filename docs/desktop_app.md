@@ -16,6 +16,6 @@ A window of its own on this computer, with no terminal, tabs or address bar, mad
 - **Problems** show a message and are written to `runs/desktop/app.log`.
 - It uses the web page that is already built in `web/dist`. After changing `web/`, build it as in [the UI guide](ui.md).
 
-The app for someone without Python is a different one: [Catan AI for Windows](portable_app.md).
+The [installed app](portable_app.md), for someone without Python, opens the same way.
 
 Checked on the PC on 2026-12-28 through the desktop icon: the window was there in about 2 seconds (5 the first time), a second start and a fast double start gave one window, and the server stopped after the window was gone. Tests: `tests/desktop_app`.

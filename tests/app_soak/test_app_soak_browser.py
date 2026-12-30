@@ -170,7 +170,8 @@ def test_app_soak_browser(server: str, mode: str, width: int, height: int, seed:
     reloaded = False
     while True:
         deadline = monotonic() + 25
-        while not frames or frames[-1].get("rev") == last or not (
+        # The server itself declines an offer that this seat cannot pay for.
+        while not frames or frames[-1].get("rev") == last or frames[-1].get("forced") or not (
                 frames[-1].get("actions") or frames[-1].get("scores")):
             assert not errors, errors
             assert monotonic() < deadline, (mode, last, page.locator("body").inner_text()[:500])
