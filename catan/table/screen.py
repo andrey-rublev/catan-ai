@@ -21,6 +21,7 @@ RESOURCE = dict(wood=0, brick=1, sheep=2, wheat=3, ore=4, desert=-1)
 PAINT = dict(red=(225, 0, 0), blue=(20, 115, 240), green=(15, 235, 40), black=(100, 100, 102), orange=(245, 135, 20),
              white=(235, 235, 235), purple=(135, 60, 190))
 SIGN = dict(wood=(20, 146, 60), brick=(225, 97, 38), sheep=(147, 182, 10), wheat=(240, 184, 27), ore=(160, 163, 160), any=(55, 100, 225))
+ROADS = {**PAINT, "green": (42, 205, 65), "blue": (45, 112, 250)}  # Roads are paler along the middle.
 PAIRS = {5: (6, 8), 4: (5, 9), 3: (4, 10), 2: (3, 11), 1: (2, 12)}
 BACK = {**LAND, "path": (225, 180, 110), "sea": (9, 103, 166), "foam": (100, 190, 235), "cloud": CLOUD}
 PIER = (160, 115, 80)
@@ -234,9 +235,9 @@ def standard(s: Screen) -> dict | None:
 # ---- Pieces -----------------------------------------------------------------------------------------------------------
 
 
-def _painted(pixels: np.ndarray) -> tuple[str | None, float]:
+def _painted(pixels: np.ndarray, paint: dict[str, tuple] = PAINT) -> tuple[str | None, float]:
     """The player's colour that covers these pixels, unless they look more like the board."""
-    name, share = _named(pixels, {**PAINT, **{"-" + k: v for k, v in BACK.items()}})
+    name, share = _named(pixels, {**paint, **{"-" + k: v for k, v in BACK.items()}})
     return (None, 0.) if name is None or name[0] == "-" else (name, share)
 
 
@@ -245,7 +246,7 @@ def _pieces(image: np.ndarray, s: Screen) -> None:
     for x, y in s.land:
         ring = [(x, y - 2), (x + 1, y - 1), (x + 1, y + 1), (x, y + 2), (x - 1, y + 1), (x - 1, y - 1)]
         corners.update(ring)
-        edges.update((a[0] + b[0], a[1] + b[1]) for a, b in zip(ring, ring[1:] + ring[:1]))
+        edges.update(((a[0] + b[0], a[1] + b[1]), max(a, b)) for a, b in zip(ring, ring[1:] + ring[:1]))
     for corner in corners:
         x, y = s.at(*corner)
         color, share = _painted(_patch(image, x, y - .1 * s.side, .17 * s.side, .13 * s.side))
@@ -255,11 +256,16 @@ def _pieces(image: np.ndarray, s: Screen) -> None:
             annex, share = _painted(_patch(image, x + .29 * s.side, y + .02 * s.side, .04 * s.side, .05 * s.side))
             if annex == color and share > .5:
                 s.cities.add(corner)
-    for edge in edges:
-        x, y = s.at(edge[0] / 2, edge[1] / 2)
-        color, share = _painted(_patch(image, x, y, .05 * s.side, .05 * s.side))
-        if share > .4:  # Roads are narrow and have a dark rim.
-            s.roads[edge] = color
+    for edge, end in edges:
+        middle, (u, v) = s.at(edge[0] / 2, edge[1] / 2), s.at(*end)
+        votes: Counter = Counter()
+        for k in (-.3, -.15, 0, .15, .3):  # Along the road.
+            x, y = middle[0] + k * (u - middle[0]), middle[1] + k * (v - middle[1])
+            color, share = _painted(_patch(image, x, y, .05 * s.side, .05 * s.side), ROADS)
+            if color and share > .3:  # Roads are narrow and have a dark rim.
+                votes[color] += 1
+        if votes and votes.most_common(1)[0][1] >= 3:
+            s.roads[edge] = votes.most_common(1)[0][0]
 
 
 def _harbors(image: np.ndarray, s: Screen) -> None:

@@ -1,0 +1,184 @@
+"""From one picture of a drawn game to a position that Catan AI can judge.
+
+Every picture stands alone: the board, the panels and the viewer's own cards say all that is public. Nothing is clicked, sent to
+the game or kept.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from hashlib import sha1
+
+import numpy as np
+
+from catan.engine import Phase
+from catan.engine.board import DESERT, EDGE_VERTICES, TILE_VERTICES, TILE_XY, VERTEX_TILES, VERTEX_XY
+
+from . import panels, screen
+from .events import Event
+from .tracker import Island, Position, Rejected, Start, Tracker
+
+NAMES = dict(black="Black", red="Red", blue="Blue", green="Green", orange="Orange", white="White", purple="Purple")
+
+
+class Unclear(ValueError):
+    """The picture shows no position that can be judged. The message says why."""
+
+
+@dataclass
+class Sight:
+    tracker: Tracker
+    colors: list[str]
+    hand: list[int]
+    dev_cards: int
+    dice: tuple[int, int] | None
+    cities: dict[int, str]  # Corner and color.
+    notes: list[str] = field(default_factory=list)
+
+    def ahead(self) -> Tracker | None:
+        """The same position as if it were the viewer's turn now, to plan the next one."""
+        start, position = self.tracker.start, self.tracker.start.position
+        if position is None or position.turn_player == start.me or self.tracker.over:
+            return None
+        return Tracker(start.model_copy(update=dict(position=position.model_copy(update=dict(turn_player=start.me)))))
+
+    @property
+    def key(self) -> str:
+        t = self.tracker
+        parts = (t.start.model_dump_json(), [e.model_dump(exclude={"time"}) for e in t.log], t.state.phase.name, t.now.pending)
+        return sha1(repr(parts).encode()).hexdigest()[:16]
+
+
+def _complete(cards: list[int | None], total: int) -> None:
+    """One count that could not be read follows from the total."""
+    if cards.count(None) == 1 and 0 <= (rest := total - sum(c or 0 for c in cards)) <= 19:
+        cards[cards.index(None)] = rest
+
+
+def _behind_the_robber(board: dict) -> int | None:
+    """The corner whose building the robber partly covers. The part that makes it a city cannot be seen there."""
+    x, y = TILE_XY[board["robber"]]
+    corner = next(v for v in TILE_VERTICES[board["robber"]] if tuple(VERTEX_XY[v]) == (x - 1, y - 1))
+    return corner if corner in board["towns"] and corner not in board["cities"] else None
+
+
+def see(image: np.ndarray, now: str = "main", dev_cards: list[int] | None = None, before: Sight | None = None) -> Sight:
+    """The position in a picture (height x width x RGB). ``now`` is what the viewer has to do on their turn.
+
+    ``before`` is an earlier look at the same game. It only tells whether a building behind the robber is a city.
+    """
+    found = screen.read(image)
+    if found is None:
+        raise Unclear("I cannot see a board. Share the window with the game, and make it large.")
+    board = screen.standard(found)
+    if board is None:
+        raise Unclear("I need the whole island in the picture. Only the normal map with 19 tiles works.")
+    if any((n == 0) != (r == DESERT) for n, r in zip(board["numbers"], board["resources"])):
+        raise Unclear("Something covers a number on the island.")
+    side = panels.read(image, found.at(2, 12)[0])
+    if side is None or not 2 <= len(side.seats) <= 4:
+        raise Unclear("I cannot see the players' panels beside the board.")
+    colors = [seat.color for seat in side.seats]
+    used = {*board["towns"].values(), *board["roads"].values()}
+    if colors.count(None) == 1 and len(rest := used - set(colors)) == 1:
+        colors[colors.index(None)] = rest.pop()
+    if None in colors or len(set(colors)) < len(colors) or used - set(colors):
+        raise Unclear("I cannot match the pieces with the players' colors.")
+    counts = [seat.cards for seat in side.seats]
+    devs = [seat.dev_cards for seat in side.seats]
+    if counts[-1] is not None:
+        _complete(side.hand, counts[-1])
+    if None in counts or None in devs or None in side.hand or sum(side.hand) != counts[-1]:
+        raise Unclear("Waiting until all cards can be seen.")
+    playing = [i for i, seat in enumerate(side.seats) if seat.playing]
+    if len(playing) != 1:
+        raise Unclear("I cannot see whose turn it is.")
+    if board["robber"] is None:
+        raise Unclear("I cannot find the robber.")
+    try:
+        island = Island(resources=board["resources"], numbers=board["numbers"], harbors=list(board["harbors"].values()),
+                        harbor_edges=list(board["harbors"]))
+    except ValueError:
+        raise Unclear("I cannot read the harbors.")
+    notes = []
+    if (hidden := _behind_the_robber(board)) is not None:
+        color = board["towns"][hidden]
+        if before and before.tracker.start.island == island and before.cities.get(hidden) == color:
+            board["cities"].add(hidden)  # A city stays a city.
+        else:
+            notes.append(f"The robber covers part of {NAMES[color]}'s building. I count it as a settlement.")
+    if island.warnings():
+        notes.append("The island looks unusual: " + "; ".join(island.warnings()) + ".")
+    n = len(colors)
+    towns = {v: colors.index(c) for v, c in board["towns"].items()}
+    roads = {e: colors.index(c) for e, c in board["roads"].items()}
+    if not board["cities"] and (len(towns) < 2 * n or len(roads) < 2 * n):
+        tracker = _opening(island, colors, towns, roads, playing[0], counts, side.hand)
+        colors = tracker.start.colors
+        return Sight(tracker, colors, side.hand, 0, None, {}, notes)
+    bank = side.bank[:5]
+    _complete(bank, 95 - sum(counts))
+    if None in bank or sum(bank) + sum(counts) != 95:
+        bank = None
+        notes.append("I could not read the bank, so the others' cards are less certain.")
+    if any(seat.knights is None for seat in side.seats):
+        notes.append("I could not read every player's knights.")
+    knights = [seat.knights or 0 for seat in side.seats]
+    mine = dev_cards if dev_cards and sum(dev_cards) == devs[-1] else None
+    if mine is None and devs[-1]:
+        notes.append("Say below which development cards you hold.")
+        mine = [0, 0, 0, 0, min(5, devs[-1])]  # Nothing that could be played.
+        devs[-1] = sum(mine)
+    deck = side.bank[5]
+    played = 0 if deck is None else min(6, max(0, 25 - deck - sum(devs) - sum(knights)))
+    try:
+        start = Start(island=island, players=[NAMES[c] for c in colors], colors=colors, me=n - 1, position=Position(
+            owners=[towns.get(v, -1) for v in range(54)],
+            buildings=[0 if v not in towns else 2 if v in board["cities"] else 1 for v in range(54)],
+            roads=[roads.get(e, -1) for e in range(72)], robber=board["robber"], counts=counts, hand=side.hand, dev_counts=devs,
+            dev_cards=mine or [0] * 5, knights=knights, dev_played=played, bank=bank, turn_player=playing[0], rolled=True,
+            dice=sum(board["dice"] or (3, 3))))
+        tracker = Tracker(start)
+    except ValueError as error:
+        raise Unclear("That does not add up yet: " + str(error).split("Value error, ")[-1].split(" [type")[0])
+    if now == "discard" and sum(side.hand) > 7:
+        tracker.now.pending[n - 1] = sum(side.hand) // 2
+    elif now == "robber" and playing[0] == n - 1:
+        tracker.state.phase = Phase.ROBBER
+    return Sight(tracker, colors, side.hand, side.seats[-1].dev_cards or 0, board["dice"],
+                 {v: board["towns"][v] for v in board["cities"]}, notes)
+
+
+def _opening(island: Island, colors: list[str], towns: dict[int, int], roads: dict[int, int], playing: int, counts: list[int],
+             hand: list[int]) -> Tracker:
+    """The first two rounds, replayed in an order that fits. Who began follows from whose turn it is."""
+    n, k = len(colors), len(towns)
+    order = [*range(n), *reversed(range(n))]
+    bare = [v for v in towns if not any(v in EDGE_VERTICES[e] and roads[e] == towns[v] for e in roads)]
+    if len(roads) != k - len(bare) or len(bare) > 1:
+        raise Unclear("Waiting for the opening to go on.")
+    turn = order[k - 1 if bare else k]
+    first = (playing - turn) % n
+    seats = [(first + i) % n for i in range(n)]  # From the order of play to the panels.
+
+    def paid(seat: int, v: int) -> bool:
+        kinds = [island.resources[t] for t in VERTEX_TILES[v] if island.resources[t] != DESERT]
+        return [kinds.count(r) for r in range(5)] == hand if seat == n - 1 else len(kinds) == counts[seat]
+
+    waiting = {}
+    for seat in range(n):
+        own = [v for v in towns if towns[v] == seat]
+        # The second settlement is the one that paid the cards in hand, or the one still without a road.
+        own.sort(key=lambda v: (v in bare, paid(seat, v)))
+        waiting[seat] = own
+    tracker = Tracker(Start(island=island, players=[NAMES[colors[i]] for i in seats], colors=[colors[i] for i in seats],
+                            me=seats.index(n - 1)))
+    try:
+        for i in range(k):
+            seat = seats[order[i]]
+            town = waiting[seat].pop(0)
+            tracker.add(Event(kind="settlement", site=town))
+            if town not in bare:
+                tracker.add(Event(kind="road", site=next(e for e in roads if roads[e] == seat and town in EDGE_VERTICES[e])))
+    except (Rejected, IndexError, StopIteration):
+        raise Unclear("Waiting for the opening to go on.")
+    return tracker

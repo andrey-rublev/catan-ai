@@ -1,0 +1,102 @@
+"""The web side of the screen coach: pictures in, the position and the best moves out.
+
+A picture is read in memory and dropped. The last few positions are remembered, so that advice can follow separately.
+"""
+from __future__ import annotations
+
+import asyncio
+from collections import OrderedDict
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+import numpy as np
+
+from catan.table import advice
+from catan.table.screen_coach import Sight, Unclear, see
+
+from .table_api import guard
+from .views import board_data
+
+WIDEST, TALLEST = 5120, 2880  # Pixels.
+KEPT = 6
+
+
+def picture(data: bytes, width: int, height: int) -> np.ndarray:
+    if len(data) != 4 * width * height:
+        raise HTTPException(400, "That picture is not complete")
+    return np.frombuffer(data, np.uint8).reshape(height, width, 4)[..., :3]
+
+
+def describe(sight: Sight) -> dict:
+    tracker = sight.tracker
+    s, seats = tracker.state, range(len(tracker.names))
+    return dict(
+        key=sight.key, board=dict(board_data(tracker.board), harbor_edges=tracker.start.island.harbor_edges), players=tracker.names, colors=tracker.start.colors, me=tracker.me,
+        turn=s.current_player, owners=s.owners, buildings=s.buildings, roads=s.roads, robber=s.robber,
+        points=[tracker.points(q) for q in seats], cards=[int(x) for x in tracker.belief.totals()], hand=sight.hand,
+        dev_cards=sight.dev_cards, dice=sight.dice, notes=sight.notes)
+
+
+def routes(dist: Path) -> APIRouter:
+    router = APIRouter()
+    api = APIRouter(prefix="/api/screen", dependencies=[Depends(guard)])
+    seen: OrderedDict[str, Sight] = OrderedDict()
+    lock = Lock()
+
+    @router.get("/coach", include_in_schema=False)
+    def page() -> FileResponse:
+        if not (dist / "index.html").is_file():
+            raise HTTPException(503, "Run npm run build in web first")
+        return FileResponse(dist / "index.html", headers={
+            "X-Frame-Options": "DENY", "Permissions-Policy": "display-capture=(self)"})
+
+    @api.post("")
+    async def look(
+            request: Request, width: int = Query(ge=200, le=WIDEST), height: int = Query(ge=200, le=TALLEST),
+            now: Literal["main", "robber", "discard"] = "main", dev: str = Query(default="", pattern=r"^(\d{1,2}(,\d{1,2}){4})?$"),
+            agreed: bool = False) -> dict:
+        """The position in one picture, sent as plain RGBA pixels."""
+        if not agreed:
+            raise HTTPException(403, "Confirm first that this game is against bots, or that every player agreed")
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > 4 * width * height:
+                raise HTTPException(413, "That picture is too large")
+
+        def work() -> dict:
+            with lock:
+                before = next(reversed(seen.values()), None)
+            try:
+                sight = see(picture(bytes(data), width, height), now, [int(x) for x in dev.split(",")] if dev else None, before)
+            except Unclear as why:
+                return {"unclear": str(why)}
+            with lock:
+                seen[sight.key] = sight
+                seen.move_to_end(sight.key)
+                while len(seen) > KEPT:
+                    seen.popitem(last=False)
+            return describe(sight)
+
+        return await asyncio.to_thread(work)
+
+    @api.get("/{key}/advice")
+    async def advise(key: str) -> dict:
+        with lock:
+            sight = seen.get(key)
+        if sight is None:
+            raise HTTPException(410, "The game has moved on")
+
+        def work() -> dict:
+            result, ahead = advice.advise(sight.tracker), sight.ahead()
+            if ahead:  # Win chances stay those of the real turn.
+                result = dict(advice.advise(ahead), chances=result["chances"])
+            return dict(result, moves=result["moves"][:3], key=key, ahead=ahead is not None)
+
+        return await asyncio.to_thread(work)
+
+    router.include_router(api)
+    return router

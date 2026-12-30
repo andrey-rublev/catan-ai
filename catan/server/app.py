@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from catan.engine import ISLANDS, make_board
 
-from . import game_review, habits, history, mistakes, openings, puzzle_api, table_api
+from . import game_review, habits, history, mistakes, openings, puzzle_api, screen_api, table_api
 from .coach import advisor, suggest
 from .policies import models
 from .profile import profile
@@ -188,6 +188,7 @@ def create_app(directory: Path | None = None, *, games: Path = Path("runs/games"
     api.include_router(puzzle_api.routes(games))
     api.include_router(history.routes(games, pending))
     api.include_router(table_api.routes(games.parent / "table", DIST))
+    api.include_router(screen_api.routes(DIST))
     if not getattr(sys, "frozen", False):
         from .bridge import routes as bridge_routes
         api.include_router(bridge_routes(DIST))

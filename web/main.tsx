@@ -514,6 +514,9 @@ function Lobby({
         <a className="real-table" href="/table">
           Playing with a real set? Get advice at the table
         </a>
+        <a className="real-table" href="/coach">
+          Playing on screen? Get the three best moves
+        </a>
       </section>
     </main>
   )
@@ -801,6 +804,8 @@ function App() {
 const root = createRoot(document.getElementById('root')!)
 if (location.pathname === '/bridge') {
   void import('./Bridge').then(({ Bridge }) => root.render(<Bridge />))
+} else if (location.pathname === '/coach') {
+  void import('./ScreenCoach').then(({ ScreenCoach }) => root.render(<ScreenCoach />))
 } else if (location.pathname === '/table') {
   void import('./TableMode').then(({ TableMode }) => root.render(<TableMode />))
 } else {

@@ -1,0 +1,143 @@
+.coach-start {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: clamp(24px, 7vh, 72px) 20px 40px;
+  display: grid;
+  gap: 18px;
+  line-height: 1.5;
+}
+.coach-start h1 {
+  font: 710 clamp(2rem, 5vw, 2.8rem) / 1.1 var(--display);
+}
+.coach-start ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.coach-agree {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 750;
+}
+.coach-agree input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.coach-tools {
+  display: flex;
+  gap: 8px;
+}
+.coach-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.coach-live {
+  max-width: 1440px;
+  margin: auto;
+  padding: 20px 3% 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 32vw, 440px);
+  gap: clamp(18px, 3vw, 44px);
+  align-items: start;
+}
+.coach-map {
+  min-height: 300px;
+}
+.coach-empty {
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+}
+.coach-live aside,
+.coach-panel {
+  display: grid;
+  gap: 14px;
+}
+.screen-coach aside > *,
+.screen-coach.floating {
+  background: #fffdf6;
+  color: var(--ink);
+}
+.screen-coach aside > * {
+  border-radius: 16px;
+  padding: 16px;
+}
+.coach-turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+.screen-coach .move small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.coach-alert {
+  background: #ffebb5;
+  color: #3d2c00;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.coach-hand,
+.coach-hand p,
+.coach-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coach-hand h3,
+.coach-hand fieldset {
+  width: 100%;
+}
+.coach-hand fieldset {
+  display: grid;
+  gap: 6px;
+}
+.coach-now legend,
+.coach-hand legend {
+  /* A floated legend stays inside its box. */
+  float: left;
+  width: 100%;
+  font-weight: 750;
+  margin-bottom: 8px;
+}
+.coach-now button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #f0eee3;
+  color: var(--ink);
+  font-weight: 700;
+}
+.coach-now button[aria-pressed='true'] {
+  background: #ffebb5;
+  box-shadow: inset 0 0 0 2px #b98a1c;
+}
+/* Kept in the page: browsers may stop drawing a video that is not shown. */
+.coach-video {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.screen-coach.floating {
+  min-height: 100vh;
+  padding: 14px;
+}
+@media (max-width: 900px) {
+  .coach-live {
+    grid-template-columns: 1fr;
+  }
+  .coach-live aside {
+    order: -1;
+  }
+}

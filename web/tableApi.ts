@@ -18,6 +18,7 @@ export const paints: Record<string, string> = {
   brown: '#8a5a35',
   yellow: '#f2ce3b',
   black: '#3a3d44',
+  purple: '#8a45bd',
 }
 
 export type Happening = {

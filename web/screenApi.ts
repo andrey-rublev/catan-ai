@@ -1,0 +1,88 @@
+import type { BoardData, Move } from './types'
+
+export type Sight = {
+  key: string
+  board: BoardData
+  players: string[]
+  colors: string[]
+  me: number
+  turn: number
+  owners: number[]
+  buildings: number[]
+  roads: number[]
+  robber: number
+  points: number[]
+  cards: number[]
+  hand: number[]
+  dev_cards: number
+  dice: [number, number] | null
+  notes: string[]
+}
+export type Pick = Move & { chance: number | null; reason: string }
+export type Advice = {
+  key: string
+  source: string
+  chances: number[] | null
+  moves: Pick[]
+  note: string | null
+  /** The moves are for the viewer's next turn. Somebody else is playing. */
+  ahead: boolean
+}
+export type Now = 'main' | 'robber' | 'discard'
+
+async function answer<T>(request: Promise<Response>): Promise<T> {
+  const response = await request.catch(() => {
+    throw new Error('Catan AI does not answer. Is it still open?')
+  })
+  const data = await response.json().catch(() => ({}))
+  if (response.ok) return data as T
+  throw new Error(typeof data.detail === 'string' ? data.detail : 'That did not work.')
+}
+
+/** The widest picture that is sent. Larger ones are shrunk first. */
+const widest = 2560
+
+/** Plain pixels of the shared window. They go to Catan AI on this computer only. */
+export function snap(video: HTMLVideoElement, canvas: HTMLCanvasElement): ImageData | null {
+  if (!video.videoWidth || !video.videoHeight) return null
+  const scale = Math.min(1, widest / video.videoWidth)
+  canvas.width = Math.round(video.videoWidth * scale)
+  canvas.height = Math.round(video.videoHeight * scale)
+  if (Math.min(canvas.width, canvas.height) < 200) return null
+  const pen = canvas.getContext('2d', { willReadFrequently: true })!
+  pen.drawImage(video, 0, 0, canvas.width, canvas.height)
+  return pen.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+export function look(picture: ImageData, now: Now, dev: number[]) {
+  const query = new URLSearchParams({
+    width: String(picture.width),
+    height: String(picture.height),
+    now,
+    agreed: 'true',
+  })
+  if (dev.some(Boolean)) query.set('dev', dev.join(','))
+  return answer<Sight | { unclear: string }>(
+    fetch('/api/screen?' + query, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Blob([picture.data as Uint8ClampedArray<ArrayBuffer>]),
+      cache: 'no-store',
+    }),
+  )
+}
+
+export const advise = (key: string) =>
+  answer<Advice>(fetch(`/api/screen/${key}/advice`, { cache: 'no-store' }))
+
+/** A clock that keeps ticking while the page lies behind the game. Browsers slow normal timers down there. */
+export function ticker(every: number, tick: () => void) {
+  const code = `setInterval(() => postMessage(0), ${every})`
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+  const worker = new Worker(url)
+  worker.onmessage = tick
+  return () => {
+    worker.terminate()
+    URL.revokeObjectURL(url)
+  }
+}
