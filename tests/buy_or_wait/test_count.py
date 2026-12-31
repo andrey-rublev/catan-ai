@@ -100,7 +100,7 @@ def test_pair_finishes_after_complete_plan_with_fresh_seats(monkeypatch) -> None
         game.state.max_turns = game.state.turn
         return A.END_TURN if A.END_TURN in moves else moves[0]
 
-    monkeypatch.setattr(exp, "hard", object)
+    monkeypatch.setattr(exp.finish, "__defaults__", (object,))  # The players of both branches
     monkeypatch.setattr(exp, "move_for", stop)
     exp.pair(d, SEED + 5, inf)
     assert calls[0] == (17, v.deck_size - 1, 1)
