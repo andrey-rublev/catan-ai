@@ -159,6 +159,9 @@ class Rejected(ValueError):
         self.verdict = verdict
 
 
+MOVES_ON = {"road", "settlement", "city", "buy", "bank", "knight", "road_building", "plenty", "monopoly"}
+
+
 @dataclass
 class Offer:
     seat: int
@@ -262,7 +265,9 @@ class Tracker:
             s.phase, s.current_player = Phase.DISCARD, seat
         offer, code = self.now.offer, self.offer_code()
         if offer and code is not None and s.phase == Phase.MAIN:
-            s.offers, s.pending_offer = (code,), code
+            if code not in s.offers:  # An offer to the player whose turn it is.
+                s.offers = (*s.offers, code)[-A.MAX_OFFERS:]
+            s.pending_offer = code
             s.accepted = tuple(q for q, yes in sorted(offer.replies.items()) if yes and q != s.turn_player)
             if seat == s.turn_player or offer.to in (None, seat) or offer.seat == seat:
                 s.current_player = seat
@@ -705,6 +710,8 @@ class Tracker:
         except Exception:
             self.now = self._before.pop()
             raise
+        if e.kind in MOVES_ON and e.seat == self.state.turn_player:
+            self.now.offer = None  # Whoever builds or plays a card has stopped waiting for answers.
         self.log.append(e)
 
     def undo(self) -> list[Event]:
@@ -771,7 +778,7 @@ class Tracker:
 
     def _do_roll(self, e: Event) -> None:
         s = self.state
-        s.dice_roll, self.now.offer = e.total, None
+        s.dice_roll, s.offers, self.now.offer = e.total, (), None
         s.current_player = s.turn_player = e.seat
         if e.total == 7:
             self.now.pending = [n // 2 if n > 7 else 0 for n in self.belief.totals()]
@@ -906,6 +913,9 @@ class Tracker:
 
     def _do_offer(self, e: Event) -> None:
         self.now.offer = Offer(e.seat, e.give, e.take, e.partner, {})
+        code = self.offer_code()
+        if e.seat == self.state.turn_player and code is not None:  # Remembered for the turn, so the advice does not repeat it.
+            self.state.offers = (*self.state.offers, code)[-A.MAX_OFFERS:]
 
     def _do_accept(self, e: Event) -> None:
         self.now.offer.replies[e.seat] = True
@@ -923,7 +933,7 @@ class Tracker:
         s = self.state
         s.turn += 1
         s.turn_player = s.current_player = self.next_seat
-        s.dice_roll = s.free_roads = 0
+        s.dice_roll, s.free_roads, s.offers = 0, 0, ()
         s.dev_played, s.bought_this_turn = False, [0] * 5
         s.phase, self.now.offer, self.now.pending = Phase.PRE_ROLL, None, [0] * len(self.names)
         self._finish(s.turn_player)

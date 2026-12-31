@@ -2,6 +2,10 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.2.2
+
+- **Real table: the advice moves on.** It no longer repeats a trade that nobody took this turn. While your offer is open, it shows what to do if nobody takes it, and while others play, it shows a plan for your next turn.
+
 ## New in 1.2.1
 
 - **Real table: the Nobody button works.** When nobody took a trade offer, one press now closes it. With three or four players it did nothing before.

@@ -302,7 +302,7 @@ def routes(folder: Path, dist: Path, recogniser: Callable[[], speech.Recogniser]
                     return table.advice[1]
                 frozen = Tracker.__new__(Tracker)
                 frozen.__dict__.update(tracker.__dict__, now=tracker.now.copy(), log=list(tracker.log))
-            result = dict(advice.advise(frozen), rev=rev)
+            result = dict(advice.for_table(frozen), rev=rev)
             with table.lock:
                 table.advice = rev, result
             return result

@@ -48,6 +48,7 @@ def test_whole_games_match_the_engine(seed, me, seats):
         assert table.state.owners == s.owners and table.state.roads == s.roads and table.state.buildings == s.buildings
         assert table.state.road_lengths == s.road_lengths and table.state.longest_road == s.longest_road
         assert table.state.largest_army == s.largest_army and table.state.trade_rates == s.trade_rates
+        assert game.is_over or table.state.offers == s.offers
         assert len(table.state.dev_deck) == len(s.dev_deck) and table.state.robber == s.robber
         if not any(s.pending_discards):
             assert table.belief.best()[me].tolist() == s.resources[me]

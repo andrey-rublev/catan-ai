@@ -252,8 +252,9 @@ function Play({
     setError('')
   }, [entries])
   useEffect(() => {
-    const best = advice?.moves[0]?.label
-    if (!voice || !best || said.current === advice.rev + best) return
+    // With a note, the moves are only a plan.
+    const best = advice && !advice.note && advice.moves[0]?.label
+    if (!voice || !advice || !best || said.current === advice.rev + best) return
     said.current = advice.rev + best
     speak(best)
   }, [advice, voice])
@@ -1085,6 +1086,7 @@ function Moves({
   )
   return (
     <>
+      {advice.note && <p>{advice.note}</p>}
       <ol className={'moves' + (thinking ? ' stale' : '')}>
         {advice.moves.slice(0, 4).map(line)}
       </ol>

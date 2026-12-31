@@ -130,6 +130,50 @@ def test_advice_follows_the_advised_seat():
     assert out["moves"] and all(m["label"] for m in out["moves"])
 
 
+def test_advice_moves_on_after_an_offer_that_nobody_took():
+    session, _ = played(60)
+    table = session.tracker
+    while table.state.turn_player != table.me or table.state.phase.name != "PRE_ROLL":
+        table.add(Event(kind="roll", total=2) if table.state.phase.name == "PRE_ROLL" else Event(kind="end"))
+    table.add(Event(kind="roll", total=2))
+    table.add(Event(kind="recount", seat=table.me, cards=[1, 0, 0, 0, 0]))
+    offer = Event(kind="offer", seat=table.me, give=[1, 0, 0, 0, 0], take=[0, 1, 0, 0, 0])
+    code = lambda: next(iter(table.view().offers), None)
+    assert code() is None
+    table.add(offer)
+    refused = code()
+    model = Policy("heuristic", None, trades=True)
+    out = advice.advise(table, model)
+    assert out["note"] == "If nobody takes your offer:" and table.now.offer is not None
+    assert out["moves"] and all(m["kind"] != "CANCEL" and m["id"] != refused for m in out["moves"])
+    table.add(Event(kind="decline", seat=table.me))
+    assert advice._refused(table.view(), refused)
+    dearer = next(i for i in range(advice.actions.OFFER, advice.actions.TRADE_ACTION_SPACE_SIZE)
+                  if (m := advice.decode(i)).kind.name == "OFFER" and advice.bundle(m[1]) == (0, 1) and advice.bundle(m[2]) == (1, 2))
+    assert advice._refused(table.view(), dearer)  # Asking for more is no better.
+    out = advice.advise(table, model)
+    assert not out["note"] and out["moves"] and all(m["id"] not in (refused, dearer) for m in out["moves"])
+    table.add(offer)
+    table.add(Event(kind="recount", seat=table.me, cards=[1, 1, 0, 0, 0]))
+    site = next(e for e in range(72) if table.check(Event(kind="road", seat=table.me, site=e)).status == "ok")
+    table.add(Event(kind="road", seat=table.me, site=site))
+    assert table.now.offer is None  # Building means that they stopped waiting.
+    table.add(Event(kind="end"))
+    assert table.state.offers == ()
+
+
+def test_a_plan_while_somebody_else_plays():
+    session, _ = played(60)
+    table = session.tracker
+    while table.state.turn_player == table.me or table.state.phase.name != "PRE_ROLL":
+        table.add(Event(kind="roll", total=2) if table.state.phase.name == "PRE_ROLL" else Event(kind="end"))
+    before = table.save()
+    out = advice.for_table(table, Policy("heuristic", None, trades=True))
+    assert out["note"].startswith(table.names[table.state.turn_player]) and out["moves"]
+    assert all(m["event"] is None and m["label"] != "End turn" for m in out["moves"])
+    assert table.save() == before and table.state.turn_player != table.me and table.state.phase.name == "PRE_ROLL"
+
+
 def test_a_table_survives_saving():
     session, _ = played(80)
     copy = Tracker.load(session.tracker.save())

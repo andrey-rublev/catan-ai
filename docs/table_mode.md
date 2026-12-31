@@ -191,6 +191,8 @@ Do not use other people's photos from the web for training without checking the 
 - `catan/table/session.py` weighs reports from camera and microphone against the log and the rules, and asks when needed.
 - `catan/server/table_api.py` holds the switch. It refuses sensors in Manual and drops reports that began before a switch.
   `web/TableSensors.tsx` is its screen side. `tests/table/test_switch.py` covers the cases above.
+- The tracker remembers this turn's offers, so the advice doesn't repeat one that nobody took. While the marked player's own
+  offer is open, it shows what to do if nobody takes it; while others play, a plan for the next turn (`advice.for_table`).
 - `catan/table/advice.py` samples rivals' hands from the counted cards and lets Expert compare moves. Expert knows four-player
   tables only. Two and three players get Medium's advice, without win chances.
 - `catan/table/talk.py` turns sentences into events. `speech.py` holds the recognisers: Whisper when its model is there, else

@@ -5,6 +5,7 @@ Only the seat's ``PublicView`` and the tracker's belief reach the model. Nothing
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import replace
 from functools import lru_cache
 import logging
@@ -143,6 +144,20 @@ def _words(tracker: Tracker, move: int, label: str) -> str:
     return label
 
 
+def _refused(view: PublicView, move: int) -> bool:
+    """Whether nobody took this offer earlier in the turn, or one that asked for no more and gave no less."""
+    kind, give, take = decode(move)
+    if kind.name != "OFFER":
+        return False
+    (g, n), (t, m) = bundle(give), bundle(take)
+    for code in view.offers:
+        _, give, take = decode(code)
+        (g2, n2), (t2, m2) = bundle(give), bundle(take)
+        if (g, t) == (g2, t2) and n <= n2 and m >= m2:
+            return True
+    return False
+
+
 def _event(tracker: Tracker, move: int) -> Event | None:
     """The entry that records a suggested move once somebody has carried it out."""
     kind, a, b = decode(move)
@@ -201,8 +216,24 @@ def waiting(tracker: Tracker) -> str | None:
     return None
 
 
+def _unanswered(tracker: Tracker) -> bool:
+    """Whether the advised seat waits for an answer to its own offer."""
+    offer = tracker.now.offer
+    return (offer is not None and offer.seat == tracker.me == tracker.state.turn_player and tracker.state.phase == Phase.MAIN
+            and not any(offer.replies.values()))
+
+
+def _moved_on(tracker: Tracker) -> Tracker:
+    after = copy(tracker)
+    after.now = tracker.now.copy()
+    after.now.offer = None
+    return after
+
+
 def advise(tracker: Tracker, model: Policy | None = None) -> dict:
     """Win chances always, moves when the advised seat has a decision."""
+    if _unanswered(tracker):  # Only waiting is left to do, so show what comes next if nobody takes it.
+        return dict(advise(_moved_on(tracker), model), note="If nobody takes your offer:")
     with _busy:
         model = model or policy(len(tracker.names))
         name = {"expert": "Expert", "neural": "Hard"}.get(model.kind, "Medium")
@@ -220,7 +251,7 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
             return out
         view = _usable(tracker.view())
         deal = dealer(tracker)
-        legal = deal(view, Random(0)).legal_actions()
+        legal = [i for i in deal(view, Random(0)).legal_actions() if not _refused(view, i)]
         if not legal:
             return dict(out, note="No move is possible")
         if len(legal) == 1:
@@ -246,13 +277,36 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
         return out
 
 
+def _keep(moves: list[dict]) -> None:
+    for move in moves:
+        if move["kind"] == "END_TURN":
+            move.update(label="Keep your cards", reason="Nothing you can do with them now is worth it.")
+
+
+def for_table(tracker: Tracker, model: Policy | None = None) -> dict:
+    """Advice for a real table. While others play, a plan for the advised seat's next turn with the cards it holds now."""
+    out, s = advise(tracker, model), tracker.state
+    if out["moves"] or tracker.over or s.turn_player == tracker.me or s.phase not in (Phase.PRE_ROLL, Phase.MAIN):
+        return out
+    after = _moved_on(tracker)
+    t = after.state
+    t.turn_player = t.current_player = tracker.me
+    t.phase, t.offers, t.dev_played, t.bought_this_turn = Phase.MAIN, (), False, [0] * 5
+    t.dice_roll = t.dice_roll or 6
+    plan = advise(after, model)
+    if not plan["moves"]:
+        return out
+    _keep(plan["moves"])
+    for move in plan["moves"]:
+        move["event"] = None  # It is not their turn, so nothing can be recorded yet.
+    return dict(plan, chances=out["chances"], note=f"{tracker.names[s.turn_player]} is playing. Your plan with the cards you have now:")
+
+
 def for_screen(sight) -> dict:
     """The three best moves for what the screen coach saw. While others play, a plan for the viewer's next turn."""
     result = advise(sight.tracker)
     ahead = None if result["moves"] else sight.ahead()
     if ahead:  # Win chances stay those of the real turn.
         result = dict(advise(ahead), chances=result["chances"])
-        for move in result["moves"]:
-            if move["kind"] == "END_TURN":
-                move.update(label="Keep your cards", reason="Nothing you can do with them now is worth it.")
+        _keep(result["moves"])
     return dict(result, moves=result["moves"][:3], key=sight.key, ahead=ahead is not None)
