@@ -1,8 +1,19 @@
 # Regret map · task 71
 
-**Ready for the orchestrator.** The laptop pilot is complete. No PC
-contact, deployment, queue submission, new player or change to Hard.
-The nine-row results table awaits the full run.
+**The full run is in the queue** as `catan-regret-map`. The nine-row
+results table awaits it.
+
+Changed on 2026-12-30, before its first game: the players are today's
+Hard (v12a-taught) instead of v11a-offers, everywhere below. A trial of
+the five pilot games on the PC (`runs/regret_map/pilot3`) took 169 CPU
+seconds a game, so the target is 1,200 cycles, 6,000 source games, chosen
+from that time and not from outcomes. The rest of the protocol stands.
+No file under catan/rl, catan/engine or catan/bots may change while it runs.
+
+```powershell
+.venv\Scripts\python.exe -B -u -m tools.regret_map --workers 22 --cycles 1200 --hours 30 --out runs/regret_map/full
+.venv\Scripts\python.exe -B -m tools.regret_map_analysis --out runs/regret_map/full
+```
 
 ## Protocol fixed before the first game
 

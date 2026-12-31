@@ -5,8 +5,8 @@ from random import Random
 import pytest
 
 from tools import regret_map_moves as moves
-from tools.buy_or_wait import hard, room_moves
-from tools.next69 import HARD
+from tools.buy_or_wait import room_moves
+from tools.regret_map_moves import HARD, player
 from catan.engine import Game, Phase, actions as A
 
 SEED = 2_899_000_000_000
@@ -43,7 +43,7 @@ def test_alternatives_ignore_equal_size_hand_swaps_deck_and_future_dice() -> Non
 
     def choices(g: Game) -> list:
         view = g.state.public_view(0)
-        trader = hard()
+        trader = player()
         listener = moves.OfferScores(trader)
         legal = room_moves(g)
         usual = trader.act(g, legal)
@@ -134,7 +134,7 @@ def test_offer_and_answer_are_binary_questions() -> None:
 @installed
 def test_opening_runner_up_and_restricted_road_choice() -> None:
     game = Game.new(seed=SEED + 200, player_trades=True)
-    seats = [hard() for _ in range(4)]
+    seats = [player() for _ in range(4)]
     while game.state.turn == 0:
         bot = seats[game.current_player]
         legal = room_moves(game)

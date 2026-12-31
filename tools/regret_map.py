@@ -13,12 +13,13 @@ from typing import Callable
 for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
     os.environ[key] = "1"
 
-from tools.buy_or_wait import Game, hard, move_for, room_moves
-from tools.next69 import ROOT, HARD, SHA, save
-from tools.regret_map_moves import OfferScores, alternative, candidates, pair
+from tools.buy_or_wait import Game, move_for, room_moves
+from tools.next69 import ROOT, save
+from tools.regret_map_moves import HARD, OfferScores, alternative, candidates, pair, player
 
 import numpy as np
 
+SHA = "608982722a0fbde7ce333505cd1e73e9a6b9a7a098ef865f38e50028b0107776"
 PILOT = 2_890_000_000_000
 FULL = 2_895_000_000_000
 DEALS = 4
@@ -41,8 +42,8 @@ def fingerprint(pilot: bool) -> dict:
         paths.extend(p for p in (ROOT / "catan" / sub).rglob("*")
                      if p.is_file() and "__pycache__" not in p.parts)
     info = json.loads(HARD.with_suffix(".json").read_bytes())
-    if info["source_sha256"] != SHA or info["trade_search"] != "offers2":
-        raise RuntimeError("Expected installed v11a-offers")
+    if info["source_sha256"] != SHA or info["trade_search"] != "offers3":
+        raise RuntimeError("Expected installed v12a-taught")
     return dict(python=sys.version, numpy=np.__version__, inputs={
         p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in sorted(paths)})
 
@@ -57,7 +58,7 @@ def read(path: Path) -> dict:
 
 def source(i: int, base: int, deadline: float) -> dict:
     game = Game.new(4, seed=base + i, player_trades=True)
-    bots = [hard() for _ in range(4)]
+    bots = [player() for _ in range(4)]
     listeners = [OfferScores(bot) for bot in bots]
     counts = {key: [0] * 4 for key in SLOTS}
     pool = {key: [] for key in SLOTS}
@@ -82,7 +83,7 @@ def source(i: int, base: int, deadline: float) -> dict:
     rng = Random(base + 1_000_000 + i)
     # Rank all sampled alternatives before the first continuation. Search
     # weights are shared, but no later trade memories enter the decision.
-    planner = hard().planner
+    planner = player().planner
     chosen = []
     for kind, items in pool.items():
         for idx, view, moves, usual, allowed in rng.sample(items, min(limits[kind], len(items))):
@@ -183,7 +184,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not (1 <= args.workers <= (5 if args.pilot else 26)
-            and 0 < args.hours <= (1.5 if args.pilot else 20)
+            and 0 < args.hours <= (1.5 if args.pilot else 30)
             and 1 <= args.cycles <= (1 if args.pilot else 200_000)):
         parser.error("Invalid workers, hours or cycle count")
     collect(args.out.resolve(), args.workers, args.cycles, args.hours, args.pilot)

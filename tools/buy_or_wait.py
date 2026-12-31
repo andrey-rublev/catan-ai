@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from random import Random
 from time import time
+from typing import Callable
 
 for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
     os.environ[key] = "1"
@@ -130,8 +131,8 @@ def step(game: Game, move: int, dice: Random) -> None:
         game.state.rng = theft
 
 
-def finish(game: Game, seed: int, deadline: float) -> int | None:
-    bots = [hard() for _ in range(4)]
+def finish(game: Game, seed: int, deadline: float, player: Callable = hard) -> int | None:
+    bots = [player() for _ in range(4)]
     dice = Random(seed)
     while not game.is_over:
         step(game, move_for(game, bots, room_moves(game), deadline), dice)

@@ -1,9 +1,11 @@
 """Task 71. Capture the runner-up from the acting seat's information only."""
 from dataclasses import dataclass, replace
+from functools import partial
 import gc
 from random import Random
 
 from tools.buy_or_wait import branches, finish, step
+from tools.next69 import ROOT, hard
 from catan.engine import Game, Phase, PublicView, actions as A
 from catan.rl import native
 from catan.rl.adaptive import race
@@ -17,6 +19,9 @@ from catan.rl.trading import TradeBot
 from catan.rl.turn_plans import MAX_ACTIONS, _best, _reach, clear_leader
 
 import numpy as np
+
+HARD = ROOT / "checkpoints/v12a-taught/hard.npz"
+player = partial(hard, HARD)
 
 
 @dataclass(frozen=True)
@@ -214,10 +219,10 @@ def pair(d: Decision, seed: int, deadline: float) -> tuple[int | None, int | Non
             game._moves = [A.ROLL]
         else:
             step(game, move, Random(seed + 1))
-        return finish(game, seed + 1, deadline)
+        return finish(game, seed + 1, deadline, player)
 
-    hard, second = redeal(d.view, seed)
-    results = play(hard, d.usual), play(second, d.other)
+    first, second = redeal(d.view, seed)
+    results = play(first, d.usual), play(second, d.other)
     # Each fresh planner and negotiator reference each other and hold
     # large native inference arrays. Bound peak memory across 26 workers.
     gc.collect()

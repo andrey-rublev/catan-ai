@@ -52,16 +52,19 @@ SAVE_S = 120  # Seconds between saves, so that a stopped job loses little.
 
 
 class Positions:
-    """Positions with one byte for each number. Only about 200 different numbers occur in them."""
+    """Positions with one byte for each number. Only about 200 different numbers occur in them.
 
-    def __init__(self, codes: Tensor, book: Tensor, device: str):
-        self.codes, self.book = codes.to(device), book.to(device)
+    They are kept in ``store``, or on the device itself, and always handed out on the device.
+    """
+
+    def __init__(self, codes: Tensor, book: Tensor, device: str, store: str | None = None):
+        self.codes, self.book = codes.to(store or device), book.to(device)
 
     def __len__(self) -> int:
         return len(self.codes)
 
     def __getitem__(self, rows) -> Tensor:
-        return self.book[self.codes[rows].int()]
+        return self.book[self.codes[rows].to(self.book.device).int()]
 
     def split(self, n: int):
         return (self[i:i + n] for i in range(0, len(self), n))
@@ -136,15 +139,15 @@ def pack(out: Path, groups: dict[str, list[Path]], most: int = 0) -> None:
         print(f"packed {name}: {ends[-1]} positions, largest rounding {off:.4f}, {monotonic() - began:.0f} s", flush=True)
 
 
-def unpack(out: Path, name: str, device: str) -> dict:
+def unpack(out: Path, name: str, device: str, store: str | None = None) -> dict:
     with np.load(out / "book.npz") as data:
         book = torch.from_numpy(data["book"])
     source = np.load(out / f"{name}.npy", mmap_mode="r")
-    codes = torch.empty(source.shape, dtype=torch.uint8, device=device)
+    codes = torch.empty(source.shape, dtype=torch.uint8, device=store or device)
     for i in range(0, len(source), 100_000):
-        codes[i:i + 100_000] = torch.from_numpy(np.array(source[i:i + 100_000])).to(device)
+        codes[i:i + 100_000] = torch.from_numpy(np.array(source[i:i + 100_000])).to(codes.device)
     with np.load(out / f"{name}.npz") as data:
-        return dict(obs=Positions(codes, book, device), won=data["won"], game=data["game"])
+        return dict(obs=Positions(codes, book, device, store), won=data["won"], game=data["game"])
 
 
 @torch.no_grad()

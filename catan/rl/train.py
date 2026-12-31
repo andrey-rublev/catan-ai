@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from random import Random
-from time import perf_counter
+from time import perf_counter, sleep
 
 import numpy as np
 
@@ -32,17 +32,27 @@ def worker_pool(workers: int) -> ProcessPoolExecutor:
     return ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn"))
 
 
+def swap(tmp: Path, path: Path) -> None:
+    """Put ``tmp`` in place of ``path``. On Windows another program reading either file blocks that for a moment."""
+    for delay in (.05, .1, .2, .4, .8, 1.6, 3.2):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            sleep(delay)
+    os.replace(tmp, path)
+
+
 def save(data: dict, path: Path) -> None:
     import torch
     tmp = path.with_suffix(".tmp")
     torch.save(data, tmp)
-    os.replace(tmp, path)
+    swap(tmp, path)
 
 
 def save_json(data: dict, path: Path) -> None:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    swap(tmp, path)
 
 
 def write_best_record(checkpoint: dict, directory: Path) -> None:
@@ -81,7 +91,7 @@ def repair_csv(path: Path, last: dict) -> None:
         writer = csv.DictWriter(f, fieldnames=COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
-    tmp.replace(path)
+    swap(tmp, path)
 
 
 def train(cfg: Config, run: str, resume: bool = False, root: Path = Path(".")) -> Path:

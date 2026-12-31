@@ -61,7 +61,9 @@ def fit(args: argparse.Namespace) -> dict:
     torch.set_num_threads(2)
     paths = sorted(GAMES.glob("*.npz"), key=lambda p: int(p.stem))
     T.pack(args.out, split(paths[:args.limit] if args.limit else paths), MOST)
-    train, held, check = (T.unpack(args.out, name, args.device) for name in ("train", "held", "check"))
+    # The choosing and judging games are only read in order, so they can wait in main memory. All three need 10 GB.
+    train = T.unpack(args.out, "train", args.device)
+    held, check = (T.unpack(args.out, name, args.device, "cpu") for name in ("held", "check"))
     print(len(train["won"]), "positions", len(held["won"]), "choosing", len(check["won"]), "judging", flush=True)
     won = torch.from_numpy(train["won"].astype(np.float32)).to(args.device)
     today = board.network(TODAY)

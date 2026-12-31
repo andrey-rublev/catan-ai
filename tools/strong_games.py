@@ -29,7 +29,7 @@ from catan.engine import Game, Phase
 from catan.rl import native
 from catan.rl.encode import INPUT_SIZE, encode
 from catan.rl.trading import room_moves
-from catan.rl.train import save_json
+from catan.rl.train import save_json, swap
 
 OUT, FIRST = S.ROOT / "runs/strong_games", 2_900_000_000_000
 
@@ -64,7 +64,7 @@ def collect(seed: int, folder: Path) -> None:
     part = path.with_suffix(".part")
     with part.open("wb") as file:
         np.savez_compressed(file, obs=np.array(rows, np.float16).reshape(-1, INPUT_SIZE), won=np.array(who) == game.winner)
-    part.replace(path)
+    swap(part, path)
 
 
 def main() -> int:

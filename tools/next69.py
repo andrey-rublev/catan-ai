@@ -21,6 +21,7 @@ from catan.rl import native
 from catan.rl.endgame import tactic
 from catan.rl.evaluate import wilson
 from catan.rl.portable import PortableModel
+from catan.rl.train import swap
 from catan.rl.trading import TradeBot, room_moves
 from catan.rl.turn_plans import MAX_ACTIONS, MAX_PLANS, _reach, _shortlist
 
@@ -97,17 +98,17 @@ def city(game: Game, bot: TradeBot, moves: list[int], usual: int) -> int | None:
     return max(sites, key=score)
 
 
-@lru_cache(maxsize=1)
-def model() -> PortableModel:
-    return PortableModel(HARD)
+@lru_cache(maxsize=2)
+def model(path: Path = HARD) -> PortableModel:
+    return PortableModel(path)
 
 
-def hard() -> TradeBot:
-    m = model()
+def hard(path: Path = HARD) -> TradeBot:
+    m = model(path)
     bot = TradeBot(m.weights, m.search, trade_search=m.trade_search,
                    trade_settings=m.trade_settings, values=m.values)
     if not native.ready(bot.planner) or not hasattr(bot.negotiator, "observe"):
-        raise RuntimeError("Native v11a-offers required")
+        raise RuntimeError("Needs the compiled library and a Hard that searches its offers")
     return bot
 
 
@@ -169,7 +170,7 @@ def rotations(seed: int, probe: Probe, deadline: float) -> dict:
 def save(path: Path, data: dict) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2))
-    tmp.replace(path)
+    swap(tmp, path)
 
 
 def freeze(directory: Path, scripts: list[Path], rule: dict) -> str:
