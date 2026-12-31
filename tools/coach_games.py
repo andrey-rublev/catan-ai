@@ -22,6 +22,7 @@ import numpy as np
 
 from catan.bots import HeuristicBot
 from catan.engine import Game, Phase
+from catan.table.belief import Belief
 from catan.table.follow import Watch
 from catan.table.screen_coach import Unclear, see
 from tests.screen.test_coach import screen
@@ -58,9 +59,15 @@ def wrong(sight, state, me: int, seats: list[int]) -> list[str]:
     return [name for name, right in checks.items() if not right]
 
 
-def follow(seed: int, most: int, skip: float) -> dict:
-    rng, bot = Random(f"coach:{seed}"), HeuristicBot(trades=False)
-    game, me, scale = Game.new(4, seed=seed), seed % 4, rng.uniform(.85, 1.3)
+def cards_off(belief: Belief, state, seats: list[int]) -> float:
+    """How many of the rivals' cards the guess gets wrong, on average over the possible hands."""
+    true = np.array([state.resources[s] for s in seats[:-1]])
+    return float(belief.weights @ np.abs(belief.hands[:, :-1] - true).sum((1, 2)) / 2)
+
+
+def follow(seed: int, most: int, skip: float, trades: bool = False) -> dict:
+    rng, bot = Random(f"coach:{seed}"), HeuristicBot(trades=trades)
+    game, me, scale = Game.new(4, seed=seed, player_trades=trades), seed % 4, rng.uniform(.85, 1.3)
     watch, before, pair, seven = Watch(), None, (1, 1), [0] * 4
     count, notes, refused, examples = Counter(), Counter(), Counter(), []
     while not game.is_over and count["looks"] < most:
@@ -88,6 +95,11 @@ def follow(seed: int, most: int, skip: float) -> dict:
             refused[str(why)] += 1
             continue
         notes.update(note.split("'s")[0].split(" part")[0] for note in before.notes if "development" not in note)
+        if (rivals := sum(sum(s.resources[q]) for q in seats[:-1])) and before.tracker.start.position:
+            blind = Belief.deal([sum(s.resources[q]) for q in seats], {3: s.resources[me]}, list(s.bank), np.random.default_rng(0))
+            count["rivals' cards"] += rivals
+            count["wrong with memory"] += cards_off(before.tracker.belief, s, seats)
+            count["wrong without"] += cards_off(blind, s, seats)
         count["asks whether you rolled"] += before.rolled is None and s.turn_player == me
         count["looks at own turn"] += s.turn_player == me
         if bad := wrong(before, s, me, seats):
@@ -104,12 +116,13 @@ def main() -> int:
     parser.add_argument("--first", type=int, default=9000)
     parser.add_argument("--most", type=int, default=10_000, help="looks in one game")
     parser.add_argument("--skip", type=float, default=.1, help="share of the moves that no picture shows")
+    parser.add_argument("--trades", action="store_true", help="the players also trade with each other")
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     total, refused = Counter(), Counter()
     with ProcessPoolExecutor(args.workers) as pool:
         for row in pool.map(follow, range(args.first, args.first + args.games), [args.most] * args.games,
-                            [args.skip] * args.games):
+                            [args.skip] * args.games, [args.trades] * args.games):
             print(json.dumps(row), flush=True)
             total.update(row["count"]), refused.update(row["refused"])
     print("all:", dict(total), dict(refused), flush=True)

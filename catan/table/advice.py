@@ -309,4 +309,6 @@ def for_screen(sight) -> dict:
     if ahead:  # Win chances stay those of the real turn.
         result = dict(advise(ahead), chances=result["chances"])
         _keep(result["moves"])
+    if sight.asking and result["moves"] and ahead is None:
+        result = dict(result, note="If nobody takes your offer:")
     return dict(result, moves=result["moves"][:3], key=sight.key, ahead=ahead is not None)

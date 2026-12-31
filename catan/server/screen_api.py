@@ -40,7 +40,7 @@ def describe(sight: Sight) -> dict:
         key=sight.key, look=sight.look, board=dict(board_data(tracker.board), harbor_edges=tracker.start.island.harbor_edges), players=tracker.names, colors=tracker.start.colors, me=tracker.me,
         turn=s.current_player, owners=s.owners, buildings=s.buildings, roads=s.roads, robber=s.robber,
         points=[tracker.points(q) for q in seats], cards=[int(x) for x in tracker.belief.totals()], hand=sight.hand,
-        dev_cards=sight.dev_cards, dice=sight.dice, notes=sight.notes,
+        dev_cards=sight.dev_cards, held=sight.held, dice=sight.dice, notes=sight.notes,
         rolled=sight.rolled, moment=sight.moment, phase=s.phase.name, discard=tracker.now.pending[tracker.me],
         offer=(o := tracker.now.offer) and dict(seat=o.seat, get=o.give, give=o.take))
 
@@ -107,6 +107,16 @@ def routes(dist: Path) -> APIRouter:
             raise HTTPException(410, "The game has moved on")
 
         return await asyncio.to_thread(advice.for_screen, sight)
+
+    @api.post("/refused")
+    def refused(watch: str = Query(pattern=r"^[\w-]{1,40}$"), offer: str = Query(pattern=r"^\d{1,2}(,\d{1,2}){9}$")) -> dict:
+        """Nobody took the viewer's offer: five cards given, then five wanted."""
+        with lock:
+            if watch not in watches:
+                raise HTTPException(410, "The game has moved on")
+            cards = [int(x) for x in offer.split(",")]
+            watches[watch].refuse(cards[:5], cards[5:])
+        return {}
 
     @api.post("/over")
     async def begin(request: Request, agreed: bool = False) -> dict:

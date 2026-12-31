@@ -173,3 +173,12 @@
   align-items: center;
   gap: 12px;
 }
+.screen-coach .move .nobody {
+  display: block;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: 10px;
+  font-weight: 750;
+}

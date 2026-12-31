@@ -2,6 +2,12 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.3
+
+- **The screen coach stops repeating trades.** When it sees your own offer in the game log, it shows what to do if nobody takes it, and doesn't suggest that trade again this turn. If it missed the offer, press **Nobody took it**.
+- **It remembers what the others collect and spend**, so it has a much better idea of their cards when it judges trades, thefts and monopolies.
+- **It follows your development cards.** Once you say which ones you hold, it takes away the ones you play, doesn't suggest a second one in the same turn, and waits a turn with one you just bought.
+
 ## New in 1.2.2
 
 - **Real table: the advice moves on.** It no longer repeats a trade that nobody took this turn. While your offer is open, it shows what to do if nobody takes it, and while others play, it shows a plan for your next turn.

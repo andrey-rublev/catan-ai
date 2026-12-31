@@ -172,6 +172,16 @@ def test_a_plan_for_later_marks_only_what_is_asked_for(image) -> None:
     assert len(mind.marks(2)) == 1 and mind.marks(2)[0].points  # The place, since the button does nothing yet.
 
 
+def test_a_click_says_that_nobody_took_the_offer(image) -> None:
+    give, take = [1, 0, 0, 0, 0], [0, 0, 0, 0, 1]
+    mind = settle(Mind(advice(move("OFFER", event=dict(give=give, take=take)))), image)
+    assert ("Nobody took it", "refused") in mind.panel(2).ask
+    mind.press("refused")
+    assert mind.watch.offers == [(tuple(give), tuple(take))]
+    mind.look(image, 3)
+    assert mind.advice is not None and mind.sight.tracker.state.offers
+
+
 def test_what_it_shows_goes_through_one_loop(image) -> None:
     over, mind = Overlay(), Mind(advice(move("BUILD_ROAD", 20)))
     over.area, over.scale = (0, 0, image.shape[1], image.shape[0]), 1.

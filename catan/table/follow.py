@@ -7,7 +7,10 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
+from .recall import Recall
+
 Dice = tuple[int, int] | None
+Swap = tuple[tuple[int, ...], tuple[int, ...]]  # Cards given and cards wanted.
 
 
 @dataclass
@@ -28,6 +31,15 @@ class Watch:
     rolled: bool | None = None  # None: the watch began in the middle of this turn.
     roll: Dice = None  # What was rolled this turn, if that was seen.
     islands: Counter = field(default_factory=Counter)
+    offers: list[Swap] = field(default_factory=list)  # What the viewer offered this turn and nobody has taken.
+    recall: Recall = field(default_factory=Recall)
+    card_played: bool = False  # A development card was played this turn. Only one is allowed.
+    _hand: tuple[int, ...] | None = None
+    _taken: Swap | None = None  # Somebody took this offer, and the log may still show it.
+    _entry: tuple[int, ...] | None = None  # The viewer's word on their development cards, and their knights at that time.
+    _entry_knights: int = 0
+    _held: list[int] | None = None  # What they held when their turn began.
+    _devs: int = 0
     _last: Dice = None  # The dice in the latest picture, and in how many in a row.
     _same: int = 0
     _settled: Dice = None  # The last dice that stood still.
@@ -73,6 +85,7 @@ class Watch:
             self._base, self._moves, self._knights, self._discard = None, 0, 0, None
             self._owing = False
             self._said = False
+            self.offers, self.card_played, self._held = [], False, None
 
     def say(self, rolled: bool | None) -> None:
         """The viewer's own word, repeated with every picture until something happens. None: they say nothing."""
@@ -87,13 +100,16 @@ class Watch:
         and the robber."""
         seen = knights.get(self.player, self._played.get(self.player, 0))
         now = Base(sum(cards), pieces, devs, seen)
+        fewer = self._base is not None and devs < self._devs
         if self._base is None:  # A knight can be played before the first clear picture of the turn.
             self._base = Base(now.cards, pieces, devs, min(seen, self._played.get(self.player, seen)))
         base = self._base
         self._played.update(knights)
+        self._devs = devs
         if (played := max(0, seen - base.knights)) > self._knights:
             self._owing = True
         self._knights = played
+        self.card_played |= fewer or played > 0
         if self._robber is not None and robber != self._robber:  # Nothing goes on before the robber has moved.
             self._moves, self._owing, self._moved, self._discard = self._moves + 1, False, (self.turns, self._last), 0
         self._robber = robber
@@ -104,6 +120,52 @@ class Watch:
             self._discard = cards[-1] if cards[-1] > 7 else 0
         elif self._discard and cards[-1] <= self._discard - self._discard // 2:
             self._discard = 0
+
+    def refuse(self, give: list[int], take: list[int]) -> None:
+        """The viewer made this offer. Until their cards show that somebody took it, nobody has."""
+        if (swap := (tuple(give), tuple(take))) not in self.offers:
+            self.offers.append(swap)
+
+    def logged(self, swap: Swap | None) -> None:
+        """The viewer's own offer, if that is the newest line of the log."""
+        if swap is None:
+            self._taken = None
+        elif (swap := (tuple(swap[0]), tuple(swap[1]))) != self._taken:
+            self.refuse(*swap)
+
+    def cards(self, hand: list[int]) -> None:
+        """The viewer's cards. If they changed the way an offer said, somebody took it."""
+        old, self._hand = self._hand, tuple(hand)
+        if old and old != self._hand:
+            for swap in self.offers:
+                if tuple(h - g + t for h, g, t in zip(old, *swap)) == self._hand:
+                    self.offers.remove(swap)
+                    self._taken = swap
+                    break
+
+    def held(self, said: list[int] | None, count: int, knights: int, playing: bool) -> tuple[list[int], list[int]]:
+        """The viewer's development cards as far as they are known, and those of them that are new this turn.
+
+        ``said`` is what the viewer entered, perhaps before they played or bought one.
+        """
+        entry = tuple(said or [0] * 5)
+        if entry != self._entry:
+            self._entry, self._entry_knights = entry, knights
+        known = list(entry)
+        if sum(known) > count:
+            known[0] -= min(known[0], sum(known) - count, max(0, knights - self._entry_knights))
+        others = [k for k in (1, 2, 3) if known[k]]
+        if sum(known) == count + 1 and len(others) == 1 and knights == self._entry_knights:
+            known[others[0]] -= 1  # Points are never played, and a knight would lie on the table.
+        if sum(known) > count:
+            return [0] * 5, [0] * 5
+        bought = max(0, count - self._base.devs + self.card_played) if playing and self._base else 0
+        if playing and self._held is None and not bought and sum(known) == count:
+            self._held = known.copy()
+        if not bought:
+            return known, [0] * 5
+        # Without a look at the cards before the purchase, any of them may be the new one.
+        return known, [max(0, k - h) if self._held else min(bought, k) for k, h in zip(known, self._held or [0] * 5)]
 
     @property
     def robber(self) -> bool:

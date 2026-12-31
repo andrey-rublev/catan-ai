@@ -6,7 +6,7 @@ import numpy as np
 from catan.engine import Phase
 from catan.engine.board import TILE_VERTICES
 from catan.table import advice
-from catan.table.follow import Watch
+from catan.table.follow import Base, Watch
 from catan.table.screen_coach import see
 from catan.table.screen_log import offer as read_offer
 
@@ -207,3 +207,83 @@ def test_the_viewers_word_holds_until_the_dice_change():
         assert watch.rolled is False
     step(watch, "blue", (5, 2)), watch.say(False)
     assert watch.rolled and watch.robber
+
+
+def own_turn(cards, seed=2, turns=18):
+    """The viewer's turn after the roll, with these cards. The others get what is needed to keep 19 of each."""
+    state, me = table(seed, turns)
+    watch = Watch()
+    look(state, me, watch)
+    state.bank = [b + old - new for b, old, new in zip(state.bank, state.resources[me], cards)]
+    state.turn_player, state.resources[me] = me, list(cards)
+    look(state, me, watch)
+    watch.say(True)
+    return state, me, watch
+
+
+def test_an_offer_nobody_took_is_not_suggested_again():
+    state, me, watch = own_turn([2, 1, 0, 0, 0])
+    first = look(state, me, watch)
+    offers = [m for m in advice.advise(first.tracker)["moves"] if m["kind"] == "OFFER"]
+    assert not first.tracker.state.offers
+    give, take = [1, 0, 0, 0, 0], [0, 0, 0, 1, 0]
+    for swap in [(m["event"]["give"], m["event"]["take"]) for m in offers] or [(give, take)]:
+        watch.refuse(*swap)
+    after = look(state, me, watch)
+    assert after.key != first.key and after.tracker.state.offers
+    again = {m["id"] for m in advice.advise(after.tracker)["moves"]}
+    assert not again & {m["id"] for m in offers} and again
+    state.turn_player = (me + 1) % 4
+    look(state, me, watch)
+    assert not watch.offers
+
+
+def test_the_viewers_own_offer_is_seen_in_the_log(monkeypatch):
+    state, me, watch = own_turn([2, 1, 0, 0, 0])
+    line = "green", [1, 0, 0, 0, 0], [0, 0, 0, 1, 0]  # The viewer is green.
+    monkeypatch.setattr("catan.table.screen_coach.screen_log.offer", lambda *_: line)
+    sight = look(state, me, watch)
+    assert sight.asking and watch.offers and sight.tracker.now.offer is None
+    assert advice.for_screen(sight)["note"] == "If nobody takes your offer:"
+    state.resources[me] = [1, 1, 0, 1, 0]  # Somebody took it, and the log is slower than the cards.
+    state.resources[(me + 1) % 4][0] += 1
+    state.resources[(me + 1) % 4][3] -= 1
+    look(state, me, watch)
+    assert not watch.offers
+
+
+def test_development_cards_are_remembered_when_one_is_played_or_bought():
+    watch = Watch()
+    watch._base = Base(20, 5, 2, 0)
+    assert watch.held([1, 0, 0, 1, 0], 2, 0, True) == ([1, 0, 0, 1, 0], [0] * 5)
+    assert watch.held([1, 0, 0, 1, 0], 3, 0, True) == ([1, 0, 0, 1, 0], [0] * 5)  # The new one is not known yet.
+    assert watch.held([2, 0, 0, 1, 0], 3, 0, True) == ([2, 0, 0, 1, 0], [1, 0, 0, 0, 0])  # One knight can still be played.
+    assert watch.held([2, 0, 0, 1, 0], 2, 1, True)[0] == [1, 0, 0, 1, 0]
+    assert watch.held([1, 0, 0, 1, 0], 1, 1, True)[0] == [1, 0, 0, 0, 0]  # Not a knight, so the monopoly.
+    assert watch.held([0, 1, 0, 1, 0], 1, 1, True)[0] == [0] * 5  # Which one? Ask.
+
+
+def test_only_one_development_card_in_a_turn():
+    state, me, watch = own_turn([1, 0, 0, 0, 0])
+    deck = state.dev_cards[me]
+    deck[:] = [2, 0, 0, 0, 0]
+    look(state, me, watch)
+    held = [2, 0, 0, 0, 0]
+    assert look(state, me, watch, dev_cards=held).tracker.state.dev_played is False
+    deck[0], state.knights[me] = 1, state.knights[me] + 1
+    towns = {v for v, o in enumerate(state.owners) if o >= 0}
+    state.robber = next(t for t in range(19) if t != state.robber and not towns & set(TILE_VERTICES[t]))
+    sight = look(state, me, watch, dev_cards=held)
+    assert sight.held == [1, 0, 0, 0, 0] and sight.tracker.state.dev_played
+    assert not any(m["kind"] == "PLAY_KNIGHT" for m in advice.advise(sight.tracker)["moves"])
+
+
+def test_drawing_level_does_not_take_the_largest_army():
+    state, me = table()
+    watch = Watch()
+    state.knights = [0] * 4
+    state.knights[me] = 3
+    first = look(state, me, watch)
+    assert first.tracker.state.largest_army == 3
+    state.knights[(me + 1) % 4] = 3
+    assert look(state, me, watch, before=first).tracker.state.largest_army == 3

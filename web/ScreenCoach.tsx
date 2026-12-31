@@ -7,6 +7,7 @@ import {
   advise,
   look,
   over,
+  refused,
   same,
   snap,
   ticker,
@@ -43,7 +44,15 @@ function task(s: Sight) {
 }
 const percent = (x: number) => Math.round(x * 100) + '%'
 
-function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
+function Moves({
+  sight,
+  advice,
+  onRefused,
+}: {
+  sight: Sight
+  advice?: Advice
+  onRefused: (give: number[], take: number[]) => void
+}) {
   if (!advice)
     return (
       <p className="muted" role="status">
@@ -57,7 +66,9 @@ function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
           ? 'Plan for your next turn'
           : advice.moves.some((m) => m.kind === 'ACCEPT' || m.kind === 'DECLINE')
             ? 'This offer'
-            : 'Your best moves'}
+            : advice.moves.length && advice.note
+              ? advice.note.replace(/:$/, '')
+              : 'Your best moves'}
       </h2>
       {advice.moves.length ? (
         <ol className="moves">
@@ -67,6 +78,14 @@ function Moves({ sight, advice }: { sight: Sight; advice?: Advice }) {
               <span>
                 {m.label}
                 {m.reason && <small>{m.reason}</small>}
+                {m.kind === 'OFFER' && !advice.ahead && m.event?.give && m.event.take && (
+                  <button
+                    className="nobody"
+                    onClick={() => onRefused(m.event!.give!, m.event!.take!)}
+                  >
+                    Nobody took it
+                  </button>
+                )}
               </span>
               {m.chance !== null && (
                 <b>
@@ -119,6 +138,7 @@ export function ScreenCoach() {
   const [starting, setStarting] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
   const wish = useRef({ now, dev, swap })
+  const game = useRef('')
   useEffect(() => {
     wish.current = { now, dev, swap }
   }, [now, dev, swap])
@@ -199,7 +219,7 @@ export function ScreenCoach() {
     let told = wish.current
     let moment = ''
     let turn = ''
-    const watch = crypto.randomUUID()
+    const watch = (game.current = crypto.randomUUID())
     video.current!.srcObject = stream
     void video.current!.play().catch(() => {})
     const stopClock = ticker(150, async () => {
@@ -224,6 +244,8 @@ export function ScreenCoach() {
         }
         setUnclear('')
         // What the viewer said by hand holds until the game moves on.
+        if (said.dev.reduce((a, b) => a + b) > found.dev_cards && found.held.some(Boolean))
+          setDev(found.held) // One was played.
         if (moment && moment !== found.moment) setNow('auto')
         if (turn && turn !== found.turn + '/' + found.hand) setSwap(noSwap)
         moment = found.moment
@@ -271,6 +293,14 @@ export function ScreenCoach() {
     }
   }
 
+  function nobody(give: number[], take: number[]) {
+    refused(game.current, give, take)
+      .then(() => {
+        wish.current = { ...wish.current } // Look again, although the picture is the same.
+      })
+      .catch((reason: Error) => setError(reason.message))
+  }
+
   const mine = sight?.turn === sight?.me
   const panel = (
     <section className="coach-panel" aria-live="polite">
@@ -304,7 +334,7 @@ export function ScreenCoach() {
               {cards(sight.offer.give)}.
             </p>
           )}
-          <Moves sight={sight} advice={advice} />
+          <Moves sight={sight} advice={advice} onRefused={nobody} />
           {sight.notes.map((note) => (
             <p key={note} className="muted">
               {note}

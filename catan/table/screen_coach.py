@@ -11,11 +11,14 @@ from hashlib import sha1
 import numpy as np
 
 from catan.engine import Phase
+from catan.engine.game import holder
+from catan.engine import actions
 from catan.engine.board import DESERT, EDGE_VERTICES, TILE_VERTICES, TILE_XY, VERTEX_TILES, VERTEX_XY
 
 from . import panels, screen, screen_log
 from .events import Event
 from .follow import Watch
+from .recall import Table
 from .tracker import Island, Offer, Position, Rejected, Start, Tracker
 
 NAMES = dict(black="Black", red="Red", blue="Blue", green="Green", orange="Orange", white="White", purple="Purple")
@@ -58,13 +61,17 @@ class Sight:
     rolled: bool | None = True  # None: nobody saw whether the viewer rolled this turn.
     moment: str = ""
     layout: Layout | None = None
+    held: list[int] = field(default_factory=lambda: [0] * 5)  # The viewer's development cards, as far as they are known.
+    asking: bool = False  # The viewer's own offer is the newest line of the log.
 
     def ahead(self) -> Tracker | None:
         """The same position as if it were the viewer's turn now, to plan the next one."""
         start, position = self.tracker.start, self.tracker.start.position
         if position is None or position.turn_player == start.me or self.tracker.over:
             return None
-        return Tracker(start.model_copy(update=dict(position=position.model_copy(update=dict(turn_player=start.me, rolled=True)))))
+        after = Tracker(start.model_copy(update=dict(position=position.model_copy(update=dict(turn_player=start.me, rolled=True)))))
+        after.now.belief = self.tracker.belief.copy()
+        return after
 
     @property
     def look(self) -> str:
@@ -76,7 +83,7 @@ class Sight:
     def key(self) -> str:
         t = self.tracker
         parts = (t.start.model_dump_json(), [e.model_dump(exclude={"time"}) for e in t.log], t.state.phase.name, t.now.pending, str(t.now.offer),
-                 self.rolled)
+                 self.rolled, t.state.offers, t.state.dev_played, t.state.bought_this_turn)
         return sha1(repr(parts).encode()).hexdigest()[:16]
 
 
@@ -93,14 +100,36 @@ def _behind_the_robber(board: dict) -> int | None:
     return corner if corner in board["towns"] and corner not in board["cities"] else None
 
 
-def _offer(image: np.ndarray, side: panels.Panels, colors: list[str], playing: int, counts: list[int],
+def _pays(tracker: Tracker, roll: tuple[int, int] | None) -> np.ndarray | None:
+    """The cards of each kind that a roll brings every seat."""
+    if roll is None or sum(roll) == 7:
+        return None
+    s, out = tracker.state, np.zeros((len(tracker.names), 5), int)
+    for t in s.board.roll_tiles[sum(roll)]:
+        if t != s.robber:
+            for v in TILE_VERTICES[t]:
+                if s.owners[v] >= 0:
+                    out[s.owners[v], s.board.resources[t]] += s.buildings[v]
+    return out
+
+
+def _codes(swaps: list) -> tuple[int, ...]:
+    """The viewer's offers in the engine's words, which only know one kind of card for another."""
+    out = []
+    for swap in swaps:
+        kinds = [[(r, n) for r, n in enumerate(side) if n] for side in swap]
+        if all(len(k) == 1 and k[0][1] <= 2 for k in kinds) and kinds[0][0][0] != kinds[1][0][0]:
+            out.append(actions.encode(actions.Action(actions.ActionType.OFFER, *(k[0][0] + 5 * (k[0][1] - 1) for k in kinds))))
+    return tuple(out[-actions.MAX_OFFERS:])
+
+
+def _offer(found: tuple[str, list[int], list[int]] | None, colors: list[str], playing: int, counts: list[int],
            said: tuple[list[int], list[int]] | None) -> Offer | None:
     """A trade that somebody offers the viewer: what the viewer entered, or the newest line of the log."""
     me = len(colors) - 1
     if said:
         seat = playing if playing != me else max(range(me), key=lambda q: counts[q])
         return Offer(seat, said[0], said[1], None if playing != me else me, {})
-    found = screen_log.offer(image, *side.corner, colors)
     if found is None or found[0] == colors[me]:
         return None
     seat = colors.index(found[0])
@@ -187,10 +216,13 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
         board["towns"][v] == player for v in board["cities"]), devs[playing[0]],
                 {c: seat.knights for c, seat in zip(colors, side.seats) if seat.knights is not None}, board["robber"])
     watch.say(dict(main=True, roll=False).get(now))
-    mine = dev_cards if dev_cards and sum(dev_cards) == devs[-1] else None
-    if mine is None and devs[-1]:
+    me = n - 1
+    watch.cards(side.hand)
+    held, new = watch.held(dev_cards, devs[-1], knights[-1], playing[0] == me)
+    mine = held.copy()
+    if sum(held) < devs[-1]:
         notes.append("Say below which development cards you hold.")
-        mine = [0, 0, 0, 0, min(5, devs[-1])]  # Nothing that could be played.
+        mine[4] = min(5, mine[4] + devs[-1] - sum(held))  # Nothing that could be played.
         devs[-1] = sum(mine)
     deck = side.bank[5]
     played = 0 if deck is None else min(6, max(0, 25 - deck - sum(devs) - sum(knights)))
@@ -199,19 +231,35 @@ def see(image: np.ndarray, now: str = "auto", dev_cards: list[int] | None = None
             owners=[towns.get(v, -1) for v in range(54)],
             buildings=[0 if v not in towns else 2 if v in board["cities"] else 1 for v in range(54)],
             roads=[roads.get(e, -1) for e in range(72)], robber=board["robber"], counts=counts, hand=side.hand, dev_counts=devs,
-            dev_cards=mine or [0] * 5, knights=knights, dev_played=played, bank=bank, turn_player=playing[0], rolled=watch.rolled is not False,
+            dev_cards=mine, knights=knights, dev_played=played, bank=bank, turn_player=playing[0], rolled=watch.rolled is not False,
             dice=sum(board["dice"] or (3, 3))))
         tracker = Tracker(start)
     except ValueError as error:
         raise Unclear("That does not add up yet: " + str(error).split("Value error, ")[-1].split(" [type")[0])
+    state = tracker.state
+    if before and before.tracker.start.island == island and before.colors == colors:
+        # Whoever was first keeps the card while others only draw level.
+        old = before.tracker.state
+        state.largest_army = start.position.largest_army = holder(state.knights, old.largest_army, 3)
+        state.longest_road = start.position.longest_road = holder(state.road_lengths, old.longest_road, 5)
+    said = screen_log.offer(image, *side.corner, colors)
+    asking = said is not None and said[0] == player == colors[me] and watch.rolled is not False
+    watch.logged(said[1:] if asking else None)
+    if bank is not None and watch.rolled is not None:
+        roll = watch.roll and (watch.turns, watch.roll)
+        showed = (playing[0], said[1]) if said and said[0] == player != colors[me] and sum(said[1]) <= counts[playing[0]] else None
+        tracker.now.belief = watch.recall.update(Table(counts, bank, side.hand, watch.turns, roll or watch.recall.table and watch.recall.table.roll),
+                                                 tracker.belief, _pays(tracker, watch.roll), playing[0], showed).copy()
+    if playing[0] == me:
+        state.offers, state.dev_played, state.bought_this_turn = _codes(watch.offers), watch.card_played, new
     if (now == "discard" or now == "auto" and watch.discard) and sum(side.hand) > 7:
         tracker.now.pending[n - 1] = sum(side.hand) // 2
     elif playing[0] == n - 1 and (now == "robber" or now == "auto" and watch.robber):
         tracker.state.phase = Phase.ROBBER
-    elif offered := _offer(image, side, colors, playing[0], counts, offer):
+    elif offered := _offer(said, colors, playing[0], counts, offer):
         tracker.now.offer = offered
     return Sight(tracker, colors, side.hand, side.seats[-1].dev_cards or 0, board["dice"],
-                 {v: board["towns"][v] for v in board["cities"]}, notes, watch.rolled, watch.moment, _layout(found, side))
+                 {v: board["towns"][v] for v in board["cities"]}, notes, watch.rolled, watch.moment, _layout(found, side), held, asking)
 
 
 def _opening(island: Island, colors: list[str], towns: dict[int, int], roads: dict[int, int], playing: int, counts: list[int],

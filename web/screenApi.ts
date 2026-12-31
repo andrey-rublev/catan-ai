@@ -17,6 +17,8 @@ export type Sight = {
   cards: number[]
   hand: number[]
   dev_cards: number
+  /** Which ones, as far as that is known. A played one is taken away. */
+  held: number[]
   dice: [number, number] | null
   notes: string[]
   /** null: the coach started watching in the middle of the turn. */
@@ -27,7 +29,11 @@ export type Sight = {
   discard: number
   offer: { seat: number; get: number[]; give: number[] } | null
 }
-export type Pick = Move & { chance: number | null; reason: string }
+export type Pick = Move & {
+  chance: number | null
+  reason: string
+  event?: { give?: number[]; take?: number[] } | null
+}
 export type Advice = {
   key: string
   source: string
@@ -94,6 +100,17 @@ export function look(picture: ImageData, watch: string, now: Now, dev: number[],
     }),
   )
 }
+
+/** Tell the coach that nobody took this offer, so that it suggests something else. */
+export const refused = (watch: string, give: number[], take: number[]) =>
+  answer<object>(
+    fetch(
+      '/api/screen/refused?' + new URLSearchParams({ watch, offer: [...give, ...take].join() }),
+      {
+        method: 'POST',
+      },
+    ),
+  )
 
 export const advise = (key: string) =>
   answer<Advice>(fetch(`/api/screen/${key}/advice`, { cache: 'no-store' }))

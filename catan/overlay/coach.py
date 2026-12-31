@@ -62,6 +62,8 @@ class Mind:
         if self._moment and self._moment != sight.moment:
             self.now = "auto"  # What the player said by hand holds until the game moves on.
         self._moment = sight.moment
+        if sum(self.dev) > sight.dev_cards and sum(sight.held):
+            self.dev = sight.held.copy()  # One was played.
         settled, self._seen = sight.look == self._seen, sight.look
         if self._asked not in ("", sight.key):  # The old advice is over. Never point at a move from an earlier position.
             self.advice, self._asked, self.chosen = None, "", None
@@ -96,6 +98,8 @@ class Mind:
             i = int(rest)
             others = sum(self.dev) - self.dev[i]
             self.dev[i] = (self.dev[i] + 1) % (max(0, self.latest.dev_cards - others) + 1)
+        elif kind == "refused" and (i := self._pick()) is not None and (event := self.advice["moves"][i].get("event")):
+            self.watch.refuse(event["give"], event["take"])
         elif kind in ("main", "roll"):
             self.now = kind
 
@@ -150,7 +154,9 @@ class Mind:
             out.lines.append(f"{tracker.names[offer.seat]} offers {_cards(offer.give)} for your {_cards(offer.take)}.")
             if i is not None and self.image is not None and s.layout and not guide.answers(self.image, s.layout):
                 out.lines.append("I cannot find the buttons for this offer, so I do not mark one.")
-        out.heading = "PLAN FOR YOUR NEXT TURN" if self.advice["ahead"] else "THIS OFFER" if judged else "YOUR BEST MOVES" if moves else ""
+        if i is not None and moves[i]["kind"] == "OFFER" and not self.advice["ahead"]:
+            out.ask.append(("Nobody took it", "refused"))
+        out.heading = self.advice["note"].rstrip(":").upper() if moves and self.advice["note"] else "PLAN FOR YOUR NEXT TURN" if self.advice["ahead"] else "THIS OFFER" if judged else "YOUR BEST MOVES" if moves else ""
         out.moves = [(m["label"], m["reason"], "" if m["chance"] is None else f"{m['chance']:.0%}") for m in moves]
         out.chosen = -1 if i is None else i
         if not moves:

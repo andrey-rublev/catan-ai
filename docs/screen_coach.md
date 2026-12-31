@@ -16,7 +16,11 @@ bots, or games where every player knows about it and agreed; the page asks for t
    the island, so a covered number does no harm. Buttons correct it, and they hold until the game moves on.
 6. `catan/table/screen_log.py` reads a trade offer when it is the newest line of the game log. Words are told apart by their length. Offers of one
    kind for another go through the search; mixed ones are judged by the chance to win with and without the swap.
-7. A position is judged once it looks the same in two pictures. On another player's turn, the moves shown are for the viewer, as if it were their turn.
+   The viewer's own offers are remembered for the turn, from the log or the **Nobody took it** button, and not suggested again. If the viewer's cards
+   change just as an offer said, somebody took it and it is forgotten.
+7. `catan/table/recall.py` carries the rivals' possible hands from look to look: a roll pays in public, what the bank gains or loses belongs to the
+   player whose turn it is, and an offer shows cards. In 8 drawn games with trading, 19% of the rivals' cards were guessed wrong, instead of 36% from the counts alone.
+8. A position is judged once it looks the same in two pictures. On another player's turn, the moves shown are for the viewer, as if it were their turn.
 
 Pictures stay in memory for one reading. Nothing is saved or trained on. **Keep on top** shows the advice in a small window above the game.
 
@@ -41,7 +45,8 @@ marks its move and stays out of its own pictures, and keeps a photograph with th
 
 ## What it cannot know
 
-- **Which development cards the viewer holds.** The page asks. Until then they count as victory points.
+- **Which development cards the viewer holds.** The page asks. Until then they count as victory points. After that, a played card is taken away by itself,
+  and the coach asks again after a purchase.
 - **Whether the viewer rolled, if the coach starts in the middle of their turn.** The page asks. The same dice twice in a row are only noticed once somebody gets cards.
 - **A building behind the robber.** The robber hides what makes a city. The coach remembers a city seen there before, and otherwise says it is unsure.
 - Offers that the log does not show, or shows in other words. They can be entered by hand. The other maps are not supported, because Hard and Expert do not know them.
@@ -55,6 +60,8 @@ marks its move and stays out of its own pictures, and keeps a photograph with th
 - 12 whole drawn games (`tools/coach_games.py --first 9100 --games 12`), with one move in ten never shown: 34 of 3,150 looks had a mistake. In 29 a city was
   built behind the robber, which the page says it can't see. The other 5: the same dice twice in a row, a quick 7, and a discard. It asked whether the
   viewer had rolled in 15 of 779 looks at their own turn. The first run, before the fixes of version 1.1.2, had 53 mistakes in 1,630 looks with three moves in ten missed.
+- 8 new drawn games with trading (`--first 9410` and `9420 --games 4 --trades`, version 1.3): 12 of 2,835 looks had a mistake, all after the same dice
+  twice in a row.
 - 192 drawn pictures of openings, at every step: all right, including whose turn it is and which settlement paid the first cards.
 - In Edge, with a shared tab that shows a screenshot: a whole turn (before the roll, a 7, the robber, a normal move) and an offer, each about 2 s after the picture changed on a busy PC, the small window, desktop and phone width.
 - **Not yet tried in a live game.** Unknown: white and purple pieces, the robber without its winter costume, and other window themes.
