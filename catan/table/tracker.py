@@ -652,7 +652,14 @@ class Tracker:
             return Verdict("needs", e, "Who answered?", "seat", [q for q in range(len(self.names)) if q != offer.seat])
         return Verdict("impossible", e, "A trade needs two players") if e.seat == offer.seat else None
 
-    _check_accept = _check_decline = _reply
+    _check_accept = _reply
+
+    def _check_decline(self, e: Event) -> Verdict | None:
+        offer = self.now.offer
+        if offer is not None and e.source == "manual" and e.seat == offer.seat:
+            e.partner = e.seat  # Entered for the proposer: nobody took the offer.
+            return None
+        return self._reply(e)
 
     def _check_end(self, e: Event) -> Verdict | None:
         s = self.state
@@ -904,6 +911,9 @@ class Tracker:
         self.now.offer.replies[e.seat] = True
 
     def _do_decline(self, e: Event) -> None:
+        if e.seat == self.now.offer.seat:
+            self.now.offer = None
+            return
         self.now.offer.replies[e.seat] = False
         others = {self.now.offer.to} if self.now.offer.to is not None else set(range(len(self.names))) - {self.now.offer.seat}
         if others <= {q for q, yes in self.now.offer.replies.items() if not yes}:
@@ -970,6 +980,8 @@ class Tracker:
                 if not any(e.give or []):
                     return f"{who} asked{target} for {wants}"
                 return f"{who} offered{target} {gives}" + (f" for {wants}" if any(e.take or []) else "")
+            case "decline" if e.partner is not None and e.partner == e.seat:
+                return f"Nobody took {who}'s offer"
             case "accept" | "decline":
                 return f"{who} said " + ("yes" if e.kind == "accept" else "no")
             case "end":

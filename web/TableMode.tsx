@@ -850,7 +850,7 @@ function OfferLine({
           ))}
         <button
           className="secondary"
-          onClick={() => void enter({ kind: 'decline', seat: others[0] })}
+          onClick={() => void enter({ kind: 'decline', seat: offer.seat })}
         >
           Nobody
         </button>

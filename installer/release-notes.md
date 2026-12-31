@@ -2,6 +2,10 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.2.1
+
+- **Real table: the Nobody button works.** When nobody took a trade offer, one press now closes it. With three or four players it did nothing before.
+
 ## New in 1.2
 
 - **The coach works on a single screen.** Choose **Show it over my game**, then switch to your game. A small panel beside the board shows your three best moves, and gold frames show where to click: the button first, then the road, corner or tile. It still never clicks for you. Your own screen shows it, but recordings and people you share the screen with don't.

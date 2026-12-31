@@ -210,6 +210,23 @@ def test_corrections_replay_and_flag_what_no_longer_fits():
     assert [e.model_dump() for e in table.log] == log
 
 
+@pytest.mark.parametrize("to", [None, 2])
+def test_one_entry_closes_an_offer_that_nobody_took(to):
+    table = opening()
+    table.add(Event(kind="roll", total=2))
+    table.add(Event(kind="recount", seat=1, cards=[2, 0, 0, 0, 0]))
+    before = table.belief.totals()
+    table.add(Event(kind="offer", seat=1, partner=to, give=cards((0, 1)), take=cards((2, 1))))
+    with pytest.raises(Rejected):  # A proposer who is heard saying no hasn't closed it.
+        table.add(Event(kind="decline", seat=1, source="voice"))
+    table.add(Event(kind="decline", seat=1))
+    assert table.now.offer is None and table.belief.totals() == before
+    assert table.describe(table.log[-1]) == f"Nobody took {table.names[1]}'s offer"
+    assert Tracker.load(table.save()).now.offer is None
+    table.undo()
+    assert table.now.offer is not None
+
+
 def test_offers_reach_the_model_in_both_directions():
     table = opening()
     table.add(Event(kind="roll", total=2))
