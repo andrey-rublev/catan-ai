@@ -1,7 +1,34 @@
 # Regret map · task 71
 
-**The full run is in the queue** as `catan-regret-map`. The nine-row
-results table awaits it.
+**Finished on 2026-12-31: no kind meets the rule, so nothing is built from it.**
+`catan-regret-map` played all 6,000 source games and 262,760 pairs in 25.1
+active hours, exit code 0. Positive numbers mean that the alternative won more
+often than Hard's own move in the decisions selected on the other deals.
+Brackets are the corrected intervals.
+
+| Kind | Pairs | Repeat % | Wins per 100 decisions | Wins per 100 games |
+|---|---:|---:|---:|---:|
+| first | 4,800 | 32.9 | +1.23 [-0.27, +2.83] | +1.23 [-0.27, +2.83] |
+| second | 4,800 | 18.4 | -0.79 [-1.92, +0.38] | -0.79 [-1.92, +0.38] |
+| robber | 28,800 | 18.0 | -0.30 [-0.70, +0.11] | -1.59 [-3.67, +0.56] |
+| knight | 14,392 | 18.7 | -0.05 [-0.60, +0.53] | -0.12 [-1.56, +1.37] |
+| build | 43,200 | 20.0 | -0.25 [-0.60, +0.10] | -2.28 [-5.42, +0.86] |
+| road | 28,800 | 21.2 | -0.06 [-0.48, +0.38] | -0.44 [-3.57, +2.84] |
+| answer | 57,600 | 13.7 | -0.13 [-0.32, +0.07] | -6.78 [-17.14, +3.50] |
+| offer | 57,600 | 13.6 | -0.01 [-0.13, +0.11] | -0.35 [-4.06, +3.34] |
+| discard | 22,768 | 24.7 | +0.17 [-0.19, +0.54] | +0.68 [-0.74, +2.15] |
+
+How to read it:
+
+- The rule asks for a lower end above 0 and at least 1.5 wins per 100 games.
+  No lower end is above 0. The largest estimate is the first settlement, +1.23.
+- The upper ends rule out a gain of 1.5 for the second settlement, robber,
+  knight and build rows, for this alternative and this way of selecting.
+- The first settlement, road, answer, offer and discard rows still allow a
+  gain of 1.5 or more. Trade answers are by far the widest.
+- It only tests swapping one move for Hard's own runner-up. It does not say
+  that Hard plays these decisions perfectly, and a better judge of positions
+  could still choose differently in many places at once.
 
 Changed on 2026-12-30, before its first game: the players are today's
 Hard (v12a-taught) instead of v11a-offers, everywhere below. A trial of
