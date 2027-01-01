@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from catan.engine import (ISLANDS, MAP_ACTION_SPACE_SIZE, TRADE_ACTION_SPACE_SIZE, Game, Phase, PublicView, State,
                           decode, make_board)
 
-from .coach import advisor, network, reason, suggest
+from .coach import advisor, reason, suggest, win_chances
 from .luck import dice_luck
 from .policies import Seat
 from .views import action_data, board_data, describe, turn_events
@@ -230,7 +230,7 @@ def analyze(replay: Replay, decisions: list[Decision], directory: Path, code: st
     if policy.kind == "neural":
         for start in range(0, len(decisions), 64):
             batch = [v for views, _, _ in decisions[start:start+64] for v in views]
-            values = network(policy, batch)[1].reshape(-1, n)
+            values = win_chances(policy, batch, n)
             for step, row in zip(replay.steps[start:], values):
                 step.chances = [round(float(x), 5) for x in row]
         replay.steps[-1].chances = [float(i == replay.winner) for i in range(n)]

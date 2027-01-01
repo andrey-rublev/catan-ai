@@ -156,7 +156,6 @@ alternative beat the advised move by more than three points in 7%; in 9 setup po
   photos to be read worse than the table above, and correct the island by hand if needed.
 - A live camera on a phone was tried only as a phone-sized page in a desktop browser.
 - Development cards and hands are never seen. They are entered by hand or heard.
-- Expert's advice for two and three players.
 
 ## Measure it on your own set
 
@@ -193,8 +192,8 @@ Do not use other people's photos from the web for training without checking the 
   `web/TableSensors.tsx` is its screen side. `tests/table/test_switch.py` covers the cases above.
 - The tracker remembers this turn's offers, so the advice doesn't repeat one that nobody took. While the marked player's own
   offer is open, it shows what to do if nobody takes it; while others play, a plan for the next turn (`advice.for_table`).
-- `catan/table/advice.py` samples rivals' hands from the counted cards and lets Expert compare moves. Expert knows four-player
-  tables only. Two and three players get Medium's advice, without win chances.
+- `catan/table/advice.py` samples rivals' hands from the counted cards and lets Expert compare moves. At two and three
+  players it plays with empty seats (`docs/small_tables.md`).
 - `catan/table/talk.py` turns sentences into events. `speech.py` holds the recognisers: Whisper when its model is there, else
   Windows' own offline one with a list of table sentences. Another recogniser needs one class with a `hear` method.
 - `catan/table/vision/` finds the island with one small network, straightens it, reads every tile, corner and edge with a

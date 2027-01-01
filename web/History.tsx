@@ -260,7 +260,7 @@ function Chart({
           ? 'Each player sees different cards, so estimates may not add up to 100%.'
           : game.pending
             ? 'Calculating win chances…'
-            : 'Win estimates need four seats and a trained model.'}
+            : 'Win estimates need the standard island and a trained model.'}
       </small>
       <h3>Key moments</h3>
       {neural && <small>Changes in percentage points</small>}

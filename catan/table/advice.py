@@ -32,14 +32,14 @@ def _files() -> tuple:
     return tuple((str(p), p.stat().st_mtime_ns) for p in candidates())
 
 
-@lru_cache(maxsize=2)
-def _load(files: tuple) -> Policy:
-    return Policy("expert", None, trades=True)
+@lru_cache(maxsize=3)
+def _load(files: tuple, seats: int) -> Policy:
+    return Policy("expert", None, trades=True, seats=seats)
 
 
 def policy(seats: int) -> Policy:
-    """Expert for four seats. The model never learned smaller tables, so Medium advises those."""
-    return _load(_files()) if seats == 4 else Policy("heuristic", None, trades=True)
+    """Expert, which plays with empty seats at smaller tables (docs/small_tables.md)."""
+    return _load(_files(), seats)
 
 
 def _worlds(tracker: Tracker, rng: Random) -> list[np.ndarray]:
@@ -259,6 +259,8 @@ def advise(tracker: Tracker, model: Policy | None = None) -> dict:
         elif model.kind in ("neural", "expert"):
             try:
                 picks = coach.compare(model, view, legal, deal, samples=SAMPLES)
+                if len(tracker.names) < 4:
+                    scale = 1.  # Already scaled to all seats.
             except Exception:
                 logging.exception("Expert could not analyse this position")
                 picks, model = [], Policy("heuristic", None, trades=True)

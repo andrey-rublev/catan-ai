@@ -32,7 +32,7 @@ class Position(Record):
     @model_validator(mode="after")
     def valid(self) -> Self:
         v = self.view
-        if (v.player != v.current_player or v.num_players != 4 or v.player not in range(4) or
+        if (v.player != v.current_player or v.num_players not in (2, 3, 4) or v.player not in range(v.num_players) or
                 self.played == self.better or not {self.played, self.better} <= set(self.legal) or
                 len(v.owners) != 54 or len(v.roads) != 72 or len(v.board.numbers) != 19 or
                 len(v.resources) != 5 or len(v.trade_rates) != v.num_players):
@@ -107,7 +107,7 @@ def frame(p: Position) -> dict:
                 offers_left=MAX_OFFERS - len(v.offers) if v.player_trades else 0,
                 offer=action_data(v.pending_offer, v) if v.pending_offer is not None else None,
                 accepted=v.accepted, seats=seats, requested=seats, colors=list(range(4)),
-                search=[False]*4, log=[], events=[], paused=True, delay_ms=0, rev=1,
+                search=[False]*v.num_players, log=[], events=[], paused=True, delay_ms=0, rev=1,
                 roll=None, trade_result=None)
 
 

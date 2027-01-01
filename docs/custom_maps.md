@@ -19,7 +19,7 @@ number, and it plays as fast as before.
 
 ## Who plays
 
-Medium, Easy and the five styles. Hard and Expert take the standard board as fixed inputs, so Medium plays in their place, as with two or three players. The coach
+Medium, Easy and the five styles. Hard and Expert take the standard board as fixed inputs, so Medium plays in their place. The coach
 gives Medium's advice, and these games don't count for the profile's rating.
 
 Medium values a corner by its known tiles. Each hidden tile now adds 12 (`UNKNOWN` in `catan/bots/heuristic.py`). One seat with that value against three that see

@@ -17,13 +17,13 @@ from .views import RESOURCES, action_data
 _acting = Lock()
 
 
-@lru_cache(maxsize=4)
-def _load(path: str | None, files: tuple[tuple[str, int], ...], trades: bool) -> Policy:
-    return Policy("neural", path, trades=trades)
+@lru_cache(maxsize=6)
+def _load(path: str | None, files: tuple[tuple[str, int], ...], trades: bool, count: int = 4) -> Policy:
+    return Policy("neural", path, trades=trades, seats=count)
 
 
 def advisor(count: int, trades: bool, path: str | None = None, island: str | None = None) -> Policy:
-    if count == 4 and not island:
+    if not island:
         # Preserve automatic selection on a failed load. Cache invalidation also
         # includes the manifest, which can change without changing any tensor.
         files = []
@@ -36,7 +36,7 @@ def advisor(count: int, trades: bool, path: str | None = None, island: str | Non
             except OSError:
                 continue
         if files:
-            return _load(path, tuple(files), trades)
+            return _load(path, tuple(files), trades, count)
     return Policy("heuristic", None, trades=trades)
 
 
@@ -84,15 +84,17 @@ def reason(v: PublicView, move: int) -> str:
     }[k]
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=6)
 def _networks(policy: Policy) -> tuple[dict, dict | None]:
     return policy.bot.model.networks()
 
 
 def network(policy: Policy, views: list[PublicView]) -> tuple[np.ndarray, np.ndarray]:
+    from catan.rl.empty_seats import fill_view
     from catan.rl.encode import TO_ENGINE, TRADE_TO_ENGINE, encode
     from catan.rl.rollout import predict, predict_values
 
+    views = [fill_view(v) for v in views]  # The networks know four seats.
     trades = policy.bot.model.trades
     weights, judge = _networks(policy)
     order = TRADE_TO_ENGINE if trades else TO_ENGINE
@@ -105,6 +107,15 @@ def network(policy: Policy, views: list[PublicView]) -> tuple[np.ndarray, np.nda
             values[later] = predict_values(judge, x[later])
     # Relative seats in the policy head map to absolute engine action IDs.
     return logits[0, np.argsort(order[views[0].player])], values
+
+
+def win_chances(policy: Policy, views: list[PublicView], n: int) -> np.ndarray:
+    """One row per position from the views of all its ``n`` seats in order.
+
+    With empty seats the network promises about 140% in all, so those rows are scaled to add up to one (docs/small_tables.md).
+    """
+    values = network(policy, views)[1].reshape(-1, n)
+    return values if n == 4 else values / values.clip(1e-4).sum(axis=1, keepdims=True)
 
 
 def sample(v: PublicView, rng: Random) -> Game:
@@ -195,10 +206,14 @@ def paired(policy: Policy, v: PublicView, moves: list[int], rng: Random, samples
             if branch.is_over:
                 scores[trial, j] = branch.winner == v.player
             else:
-                leaves.append(branch.state.public_view(v.player))
+                # Smaller tables also need the sampled rivals' chances to scale ours.
+                seats = [v.player] if v.num_players == 4 else range(v.num_players)
+                leaves += [branch.state.public_view(p) for p in seats]
                 indices.append((trial, j))
     if leaves:
-        for index, value in zip(indices, network(policy, leaves)[1]):
+        values = (network(policy, leaves)[1] if v.num_players == 4
+                  else win_chances(policy, leaves, v.num_players)[:, v.player])
+        for index, value in zip(indices, values):
             scores[index] = value
     return scores
 

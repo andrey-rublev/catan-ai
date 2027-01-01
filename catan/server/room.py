@@ -58,10 +58,10 @@ class Room:
         board = make_board(config.island, config.seed, separate_red=config.separate_red)
         self.game = Game(State(board, len(config.seats), Random(entropy), 500,
                                player_trades=config.player_trades))
-        # The trained networks only know the standard island with four players.
-        untrained = config.island is not None or len(config.seats) != 4
+        # The trained networks only know the standard island.
+        untrained = config.island is not None
         self.policies = {i: Policy("heuristic" if k in TRAINED and untrained else k,
-                                  config.checkpoint, trades=config.player_trades)
+                                  config.checkpoint, trades=config.player_trades, seats=len(config.seats))
                          for i, k in enumerate(config.seats)
                          if k != "human"}
         self.spectator = len(self.policies) == len(config.seats)

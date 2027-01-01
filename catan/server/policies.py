@@ -82,8 +82,9 @@ def portable_checkpoint() -> Path | None:
 
 
 class Policy:
-    def __init__(self, kind: str, path: str | None, *, trades: bool = False):
+    def __init__(self, kind: str, path: str | None, *, trades: bool = False, seats: int = 4):
         self.kind = kind
+        self.seats = seats
         self.backend: str | None = None
         self.trades = trades
         self.bot: Any = None
@@ -110,6 +111,8 @@ class Policy:
                     self.backend = "portable"
                 if self.kind == "expert":
                     self._deepen()
+                if self.seats < 4:
+                    self.bot = import_module("catan.rl.empty_seats").EmptySeats(self.bot)
                 return
             except Exception:
                 # A readable file can still be corrupt or require unavailable torch.

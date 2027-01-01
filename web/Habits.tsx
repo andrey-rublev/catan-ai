@@ -95,7 +95,7 @@ export function Habits({ practice }: { practice: (theme: string) => void }) {
             {3 - count} more {count === 2 ? 'review' : 'reviews'} needed
           </strong>
           <p>
-            After a four-seat solo game, let <b>Your decisions</b> finish in the recap. Reviews need
+            After a solo game, let <b>Your decisions</b> finish in the recap. Reviews need
             the Hard model.
           </p>
         </div>

@@ -102,7 +102,7 @@ export function Mistakes({ focus, start }: { focus: boolean; start: (ids: string
         )
       ) : !data.items.length ? (
         <p>
-          Finish a four-seat solo game with Hard available. Let <b>Your decisions</b> finish in the
+          Finish a solo game with Hard available. Let <b>Your decisions</b> finish in the
           recap to save any costly moves here.
         </p>
       ) : (

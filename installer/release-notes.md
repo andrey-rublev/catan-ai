@@ -2,6 +2,11 @@
 
 Windows may warn that it doesn't recognise the installer, as it isn't signed: choose **More info**, then **Run anyway**.
 
+## New in 1.4
+
+- **Hard and Expert play two- and three-player games.** Until now Medium took their place. Against Medium, Hard won 71% of 6,000 three-player games (an equal player wins 33%) and 73% of 4,000 two-player games (an equal player wins 50%).
+- **Every coach uses Hard or Expert there too**, in the app, at a real table and on your screen, with win chances that add up to 100%. The recap and decision review work as well.
+
 ## New in 1.3
 
 - **The screen coach stops repeating trades.** When it sees your own offer in the game log, it shows what to do if nobody takes it, and doesn't suggest that trade again this turn. If it missed the offer, press **Nobody took it**.

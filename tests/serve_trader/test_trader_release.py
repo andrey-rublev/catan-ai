@@ -33,7 +33,7 @@ def test_named_order_and_coach(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert policies.Policy("neural", str(other), trades=True).bot.model.trade_search == "active"
     assert policies.Policy("neural", str(tmp_path / "missing.pt")).kind == "heuristic"
     assert coach.advisor(4, True).bot.model.trade_search == "selective"
-    assert coach.advisor(3, True).kind == "heuristic"
+    assert coach.advisor(3, True).kind == "neural"
     export(default, default.with_name("hard.npz"))
     default.write_bytes(b"broken")
     assert policies.Policy("neural", None).backend == "portable"

@@ -399,7 +399,7 @@ function Lobby({
         </div>
         {hard && (
           <div className="grid gap-2 min-w-0">
-            {!map && count === 4 && models.length > 0 && (
+            {!map && models.length > 0 && (
               <label>
                 Hard AI model
                 <select className="entry" value={model} onChange={(e) => setModel(e.target.value)}>
@@ -415,8 +415,6 @@ function Lobby({
             <small>
               {map
                 ? 'Hard and Expert only know the standard island. Medium AI will play instead.'
-                : count !== 4
-                ? 'Hard and Expert need four seats. Medium AI will play instead.'
                 : !model && !models.some((p) => p.endsWith('/best.pt'))
                   ? 'Automatic uses portable Hard when available. Check Players for the active AI.'
                   : 'Search depends on the model. Medium takes over if the model cannot play.'}
@@ -486,9 +484,9 @@ function Lobby({
               {Object.entries({
                 random: 'Picks legal moves at random.',
                 heuristic: 'Balances expansion, upgrades and trades.',
-                neural: 'The default Hard AI plans builds and negotiates trades with four seats.',
+                neural: 'The default Hard AI plans builds and negotiates trades.',
                 expert:
-                  'Hard, but it thinks longer about its own trade offers. Stronger than Hard when player trades are on. Needs four seats.',
+                  'Hard, but it thinks longer about its own trade offers. Stronger than Hard when player trades are on.',
                 city: 'Saves wheat and ore for city upgrades.',
                 road: 'Extends routes to claim Longest Road.',
                 army: 'Buys cards to race for Largest Army.',

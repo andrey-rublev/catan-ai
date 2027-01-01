@@ -16,7 +16,7 @@ from catan.server.policies import Policy
 from catan.server.room import Config, Room
 
 
-@pytest.mark.parametrize("count", [2, 4])
+@pytest.mark.parametrize("count", [2, 3, 4])
 def test_public_legal(count: int) -> None:
     game = Game.new(count, seed=42, player_trades=True)
     policy = advisor(count, True)
@@ -46,7 +46,7 @@ def test_public_legal(count: int) -> None:
 
 def policy_choice(policy: Policy, game: Game) -> int:
     moves = game.legal_actions()
-    if game.state.pending_offer is None and game.state.turn <= 12:
+    if game.state.pending_offer is None and game.state.turn <= 3 * game.state.num_players:
         moves = [m for m in moves if m < 330]
     return policy.bot.act(game, moves)
 

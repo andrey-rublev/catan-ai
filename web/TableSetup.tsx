@@ -710,8 +710,6 @@ export function TableSetup({
             </ul>
             <small>
               Catan AI helps one player and only ever needs that player’s cards.
-              {count < 4 &&
-                ' Expert only plays four-player tables. Smaller ones get the Medium advisor, without win chances.'}
             </small>
           </>
         )}

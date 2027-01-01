@@ -80,8 +80,7 @@ function Comparison({ game, item, close }: { game: Archive; item: Item; close: (
   )
 }
 
-const unavailable = 
-  'Decision review needs the standard island, four seats and a working Hard model.'
+const unavailable = 'Decision review needs the standard island and a working Hard model.'
 
 function Decisions({ game, token }: { game: Archive; token: string }) {
   const practice = useContext(OpenMistakes)
@@ -170,7 +169,7 @@ export function PrivateReview({ game, tokens }: { game: Archive; tokens: Session
   const seats = Object.entries(tokens)
   const [token, choose] = useState('')
   const [ready, reveal] = useState(false)
-  if (game.seats.length !== 4 || (!game.pending && !game.steps[0].chances))
+  if (!game.pending && !game.steps[0].chances)
     return <small>{unavailable}</small>
   if (seats.length === 1) return <Decisions game={game} token={seats[0][0]} />
   return (

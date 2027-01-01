@@ -100,8 +100,8 @@ def test_a_model_without_whole_turns_plays_as_hard(monkeypatch: pytest.MonkeyPat
     assert planner.config == SearchConfig()
 
 
-def test_missing_model_or_small_table_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    room = Room(Config(seats=["human", "expert", "random"], seed=3), "TEST", 3)
+def test_missing_model_or_custom_island_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    room = Room(Config(seats=["human", "expert", "random"], seed=3, island="woodland"), "TEST", 3)
     assert room.message(0)["seats"][1] == "heuristic" and room.message(0)["requested"][1] == "expert"
     monkeypatch.setattr(policies, "candidates", lambda path=None: iter([]))
     room = Room(Config(seats=["human", "expert", "random", "random"], seed=3), "TEST", 3)

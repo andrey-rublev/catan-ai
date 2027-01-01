@@ -66,7 +66,7 @@ export function Coach({
             </button>
           ))}
           {advice.source === 'Medium' && (
-            <small>Win estimates need four seats and a trained model.</small>
+            <small>Win estimates need the standard island and a trained model.</small>
           )}
         </>
       ) : (
